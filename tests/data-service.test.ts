@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DataService, DataServiceError } from '../src/db/data-service';
+import { openDatabase, type Db } from '../src/db/open';
+import { computeItemStock, computePartyBalance, refreshPartyBalance } from '../src/db/ledger';
+import { SYNCED_TABLES } from '../src/db/tables';
+
+let db: Db;
+let ds: DataService;
+
+const outbox = () =>
+  db.prepare('SELECT * FROM sync_outbox ORDER BY id').all() as {
+    table_name: string;
+    row_id: string;
+    operation: string;
+    payload: string;
+    is_initial_load: number;
+    sent_at: string | null;
+    attempts: number;
+  }[];
+
+beforeEach(() => {
+  db = openDatabase(':memory:');
+  ds = new DataService(db);
+});
+afterEach(() => db.close());
+
+describe('database setup', () => {
+  it('gives the install one device id that stays the same', () => {
+    const row = db.prepare('SELECT device_id FROM device').get() as { device_id: string };
+    expect(row.device_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new DataService(db).deviceId).toBe(row.device_id);
+  });
+
+  it('has the sync fields on every synced table', () => {
+    for (const t of SYNCED_TABLES) {
+      const cols = (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string; type: string }[]).map((c) => c.name);
+      for (const c of ['id', 'legacy_id', 'created_at', 'updated_at', 'deleted_at', 'device_id', 'version']) {
+        expect(cols, `${t}.${c}`).toContain(c);
+      }
+    }
+  });
+});
+
+describe('data service writes', () => {
+  it('insert fills sync fields and adds one outbox row', () => {
+    const row = ds.insert('units', { name: 'Box', short_name: 'Box' });
+    expect(row.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(row.version).toBe(1);
+    expect(row.device_id).toBe(ds.deviceId);
+    expect(row.created_at).toMatch(/Z$/);
+    expect(row.deleted_at).toBeNull();
+    const ob = outbox();
+    expect(ob).toHaveLength(1);
+    expect(ob[0]).toMatchObject({ table_name: 'units', row_id: row.id, operation: 'insert', is_initial_load: 0, sent_at: null, attempts: 0 });
+    expect(JSON.parse(ob[0].payload)).toEqual(row);
+  });
+
+  it('every write on every synced table adds an outbox row', () => {
+    // Build one valid row per table, update it, delete it: 3 outbox rows each.
+    const unit = ds.insert('units', { name: 'Kg', short_name: 'Kg' });
+    const unit2 = ds.insert('units', { name: 'Gm', short_name: 'Gm' });
+    const party = ds.insert('parties', { name: 'Test Party' });
+    const item = ds.insert('items', { name: 'Test Item' });
+    const txn = ds.insert('transactions', { txn_type: 'sale', txn_date: '2026-01-01' });
+    const samples: Record<string, Record<string, unknown>> = {
+      business_profile: { name: 'Test Shop' },
+      unit_conversions: { base_unit_id: unit.id, secondary_unit_id: unit2.id, rate: 1000 },
+      item_categories: { name: 'General' },
+      party_groups: { name: 'General' },
+      party_addresses: { party_id: party.id, address: 'Somewhere' },
+      expense_categories: { name: 'Rent' },
+      payment_types: { kind: 'cash', name: 'Cash' },
+      payment_terms: { name: 'Net 15', days: 15 },
+      custom_fields: { name: 'Note' },
+      extra_charges: { name: 'Delivery' },
+      transaction_lines: { transaction_id: txn.id, line_no: 1, item_id: item.id },
+      stock_adjustments: { item_id: item.id, adjustment_type: 'add', quantity_milli: 1000, adjustment_date: '2026-01-01' },
+      party_item_rates: { party_id: party.id, item_id: item.id, sale_price_paise: 100 },
+    };
+    const created = [unit, unit2, party, item, txn];
+    for (const [table, values] of Object.entries(samples)) created.push(ds.insert(table as any, values));
+    expect(outbox()).toHaveLength(created.length);
+
+    const tables = ['units', 'units', 'parties', 'items', 'transactions', ...Object.keys(samples)];
+    expect(new Set(tables)).toEqual(new Set(SYNCED_TABLES));
+    tables.forEach((table, i) => {
+      const before = outbox().length;
+      ds.update(table as any, created[i].id, {});
+      ds.softDelete(table as any, created[i].id);
+      const after = outbox().slice(before);
+      expect(after.map((o) => o.operation)).toEqual(['update', 'delete']);
+      expect(after.every((o) => o.row_id === created[i].id && o.table_name === table)).toBe(true);
+    });
+  });
+
+  it('update bumps version and updated_at and writes the outbox', async () => {
+    const row = ds.insert('parties', { name: 'A' });
+    await new Promise((r) => setTimeout(r, 5));
+    const updated = ds.update('parties', row.id, { phone: '123' });
+    expect(updated.version).toBe(2);
+    expect(updated.phone).toBe('123');
+    expect(String(updated.updated_at) > String(row.updated_at)).toBe(true);
+    expect(updated.created_at).toBe(row.created_at);
+    const last = outbox().at(-1)!;
+    expect(last.operation).toBe('update');
+    expect(JSON.parse(last.payload).version).toBe(2);
+  });
+
+  it('soft delete keeps the row and marks it deleted', () => {
+    const row = ds.insert('items', { name: 'Old item' });
+    const deleted = ds.softDelete('items', row.id);
+    expect(deleted.deleted_at).not.toBeNull();
+    expect(deleted.version).toBe(2);
+    const stillThere = db.prepare('SELECT * FROM items WHERE id = ?').get(row.id) as any;
+    expect(stillThere).toBeTruthy();
+    expect(stillThere.name).toBe('Old item');
+    expect(ds.list('items')).toHaveLength(0);
+    expect(ds.list('items', { includeDeleted: true })).toHaveLength(1);
+    expect(outbox().at(-1)!.operation).toBe('delete');
+    expect(() => ds.update('items', row.id, { name: 'x' })).toThrow(DataServiceError);
+  });
+
+  it('rolls back the row and the outbox together', () => {
+    expect(() =>
+      ds.transaction(() => {
+        ds.insert('units', { name: 'Box', short_name: 'Box' });
+        throw new Error('boom');
+      }),
+    ).toThrow('boom');
+    expect(ds.list('units', { includeDeleted: true })).toHaveLength(0);
+    expect(outbox()).toHaveLength(0);
+  });
+
+  it('refuses unknown tables, unknown columns and sync columns', () => {
+    expect(() => ds.insert('sync_outbox' as any, {})).toThrow(DataServiceError);
+    expect(() => ds.insert('units', { name: 'a', short_name: 'a', nope: 1 })).toThrow(DataServiceError);
+    const row = ds.insert('units', { name: 'a', short_name: 'a' });
+    expect(() => ds.update('units', row.id, { version: 9 })).toThrow(DataServiceError);
+    expect(() => ds.update('units', row.id, { deleted_at: 'x' })).toThrow(DataServiceError);
+    expect(() => ds.insert('units', { name: 'b', short_name: 'b', device_id: 'x' })).toThrow(DataServiceError);
+  });
+
+  it('marks initial-load outbox rows when asked', () => {
+    ds.insert('units', { name: 'a', short_name: 'a' }, { initialLoad: true });
+    expect(outbox()[0].is_initial_load).toBe(1);
+  });
+});
+
+describe('balance and stock formulas', () => {
+  it('computes party balance and item stock from entries, ignoring deleted ones', () => {
+    const p = ds.insert('parties', { name: 'P' });
+    const item = ds.insert('items', { name: 'I' });
+    ds.insert('stock_adjustments', { item_id: item.id, adjustment_type: 'opening_stock', quantity_milli: 10_000, adjustment_date: '2026-01-01' });
+    const sale = ds.insert('transactions', { txn_type: 'sale', txn_date: '2026-01-02', party_id: p.id, total_paise: 500, paid_paise: 200, balance_paise: 300 });
+    ds.insert('transaction_lines', { transaction_id: sale.id, line_no: 1, item_id: item.id, quantity_milli: 2_500 });
+    ds.insert('transactions', { txn_type: 'payment_in', txn_date: '2026-01-03', party_id: p.id, total_paise: 100, paid_paise: 100 });
+    expect(computePartyBalance(db, p.id)).toBe(200);
+    expect(computeItemStock(db, item.id)).toBe(7_500);
+
+    refreshPartyBalance(db, ds, p.id);
+    expect(ds.get('parties', p.id)!.current_balance_paise).toBe(200);
+
+    ds.softDelete('transactions', sale.id);
+    expect(computePartyBalance(db, p.id)).toBe(-100);
+    expect(computeItemStock(db, item.id)).toBe(10_000);
+  });
+});

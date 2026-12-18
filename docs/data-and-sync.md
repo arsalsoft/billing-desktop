@@ -1,0 +1,153 @@
+# Data and sync
+
+This explains how Shop Billing stores its data and how every change is
+recorded so it can be sent to other places later (backup and other devices).
+
+## Where the data lives
+
+One SQLite file, `shop-billing.db`, in the app's user data folder. The
+schema is created by the migrations in `src/db/migrations/`. The number of
+migrations applied is kept in SQLite's `user_version`.
+
+## Rules for every business table
+
+Every business table ("synced table") has these columns:
+
+| Column | Meaning |
+|---|---|
+| `id` | A random UUID (text). Never an auto number, so two devices can create rows without clashing. |
+| `created_at` | When the row was first saved, UTC, ISO-8601 text (`2026-12-18T10:15:00.000Z`). |
+| `updated_at` | When the row was last changed, UTC. |
+| `deleted_at` | Empty while the row is live. Set when the row is deleted. Rows are never really removed. |
+| `device_id` | The device that made the last change. |
+| `version` | Starts at 1 and goes up by 1 on every change, including delete. |
+| `legacy_id` | For rows brought over from the previous software: the row's number there, so every row can be traced. Empty for new rows. |
+
+Other rules:
+
+- **Money** is stored as whole paise (`_paise` columns, 1 rupee = 100 paise). No floating point money anywhere.
+- **Quantities** are stored as whole thousandths (`_milli` columns, 1.5 kg = 1500).
+- **Percentages** are stored as whole thousandths of a percent (`_pct_milli` columns, 6.666% = 6666).
+  Where both a percent and an amount are stored, the amount in paise is the true value.
+- **Business dates** (bill date, due date) are `YYYY-MM-DD` in shop local time.
+  The time of a bill is `txn_time_seconds`, seconds after local midnight.
+
+## The tables
+
+| Table | What it holds |
+|---|---|
+| `business_profile` | The shop: name, address, phone, tax numbers, invoice prefix and next number, bank and UPI details. |
+| `units` | Units of measure (Kg, Pcs, ...). |
+| `unit_conversions` | Pairs of units and the rate between them (1 base unit = `rate` secondary units). |
+| `item_categories` | Item categories. |
+| `items` | Products: prices (sale, purchase, wholesale, MRP), stock, minimum stock, units, HSN/SAC code, tax, category. |
+| `party_groups` | Groups of parties. |
+| `parties` | Customers and suppliers (`party_type`: customer, supplier, both), contact details, opening balance and current balance. |
+| `party_addresses` | Extra addresses of a party. |
+| `expense_categories` | Names used to group expenses. |
+| `payment_types` | How money moves: cash, cheque, bank accounts. |
+| `payment_terms` | Due-day terms (e.g. 15 days). |
+| `custom_fields` | Extra fields that can be shown on bills. |
+| `extra_charges` | Names of extra charges on bills (up to three per bill). |
+| `transactions` | Every entry: sale, purchase, payment in, payment out, party opening balance (and sale return, purchase return, expense, estimate, orders, delivery challan for later). |
+| `transaction_lines` | The item lines of a bill. |
+| `stock_adjustments` | Opening stock and manual stock added or reduced. |
+| `party_item_rates` | Special sale or purchase price of an item for one party. |
+
+Local-only tables (not synced): `device`, `sync_outbox`, `legacy_settings`
+(settings copied from the previous software for reference).
+
+## Amounts on a transaction
+
+- `total_paise` = `paid_paise` + `balance_paise`.
+- `paid_paise` is what was paid at the time of the entry; `balance_paise` is what was left unpaid.
+- `payment_status` is `paid` (nothing left), `unpaid` (nothing paid) or `partial`.
+- Bill total = sum of line totals - discount + round off + extra charges + tax.
+
+## Party balance
+
+Positive means the party owes the shop. It is worked out from the party's
+live (not deleted) transactions:
+
+| Type | Effect |
+|---|---|
+| sale | + amount left unpaid |
+| purchase | - amount left unpaid |
+| payment in | - amount received |
+| payment out | + amount paid |
+| party opening balance | + the opening balance (negative if the shop owes) |
+| sale return | - amount left unpaid |
+| purchase return | + amount left unpaid |
+
+`parties.current_balance_paise` keeps the result so lists are fast; it must
+always equal the formula (`src/db/ledger.ts`). `parties.opening_balance_paise`
+is a copy of the party's opening balance entry, for display.
+
+## Item stock
+
+Stock is in the item's base unit:
+
+- opening stock and "add" adjustments: +, "reduce" adjustments: -
+- purchase and sale return lines: +, sale and purchase return lines: -
+- free quantity counts the same as quantity.
+
+`items.stock_qty_milli` keeps the result and must equal the formula.
+
+## All writes go through the data service
+
+`src/db/data-service.ts` is the only code that writes business data. The
+screens never run SQL; they ask the main process, which calls the data
+service. The data service:
+
+1. Checks the table is a synced table and every column exists.
+2. Refuses any attempt to set `id` (except on insert), `created_at`,
+   `updated_at`, `deleted_at`, `device_id` or `version` directly.
+3. Fills those columns itself.
+4. Writes the change and one `sync_outbox` row **in the same SQL
+   transaction**. If either fails, neither is saved.
+
+Deleting is `softDelete`: it sets `deleted_at` and bumps `version`. The row
+stays in the table.
+
+## The outbox
+
+`sync_outbox` has one row per change:
+
+| Column | Meaning |
+|---|---|
+| `id` | Order of the changes (auto number, local only). |
+| `table_name`, `row_id` | Which row changed. |
+| `operation` | `insert`, `update` or `delete` (soft delete). |
+| `payload` | The whole row after the change, as JSON. |
+| `is_initial_load` | 1 for rows written by the data import, so the first upload can send the full history. |
+| `created_at` | When the change was made (UTC). |
+| `sent_at` | Empty until the change has been sent. |
+| `attempts`, `last_error` | How many times sending was tried, and the last error. |
+
+A sender (next task) reads rows where `sent_at` is empty, in `id` order,
+sends them, and sets `sent_at`. If the internet is off, the rows simply wait.
+
+Because every row carries `id`, `version`, `updated_at` and `device_id`,
+another device receiving a change can tell whether it is new, and which
+copy is newer.
+
+## Device id
+
+On first start the app creates a random UUID for this install and keeps it
+in the `device` table. Every change it makes is stamped with it.
+
+## Bringing over old data
+
+`npm run import:legacy -- <old data file> <new database>` reads the
+previous software's data file **read only** and writes a new database:
+
+- every row keeps its old number in `legacy_id`
+- every row gets an outbox row marked `is_initial_load = 1`
+- rows that cannot be mapped are listed and not imported
+- search index tables and deleted records are not imported
+- imported rows get `created_at` / `updated_at` of the import time; the
+  original bill dates are kept in `txn_date` and `txn_time_seconds`
+
+`npm run import:verify -- <old data file> <new database>` compares the two:
+count and amounts of each transaction type, line items, each party's
+balance and each item's stock. It prints every difference it finds.
