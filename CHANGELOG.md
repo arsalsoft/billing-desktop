@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.6 (2026-12-18)
+
+- No more activation keys: ArsalSoft turns this computer on from its side
+- Close the day: add the cash already in the drawer in the morning
+
 ## 0.1.5 (2026-12-18)
 
 - See who owes how long (ageing), overdue and due today on Home, optional credit limits
