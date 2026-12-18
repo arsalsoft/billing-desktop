@@ -9,7 +9,7 @@ Electron + React + TypeScript, SQLite through better-sqlite3.
 
 ## Run
 
-    npm run dev          # opens the app window (rebuilds the SQLite module for Electron first)
+    ARSALSOFT_DEV_UNLOCK=1 npm run dev   # opens the app window from source, lock skipped
 
 Set `SHOP_BILLING_DB=/path/to/copy.db` to open another database file
 (for checks on a copy). Otherwise the app uses its own file in the user
@@ -33,6 +33,17 @@ Hand check with the keyboard and screenshots (build first, use a copy):
 Sample receipt PDFs for every paper size from a made-up shop (build first):
 
     node scripts/sample-receipts.mjs <output folder>
+
+## Activation
+
+The app opens only on activated computers. See `docs/activation.md` for how it works and
+how to make keys (`npm run license:keygen`, `license:make`, `license:check`).
+From source, `ARSALSOFT_DEV_UNLOCK=1 npm run dev` skips the lock (a packaged build ignores it).
+
+Lock check with screenshots (made-up shop; needs the private key that matches the
+public key in the repo, kept outside the repo):
+
+    node scripts/lock-check.mjs <screenshot folder> <private.pem>
 
 ## Bring over old data
 

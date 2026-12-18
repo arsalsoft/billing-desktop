@@ -93,7 +93,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    window.shop.appInfo().then(setInfo);
+    window.shop.appInfo().then((i) => i && setInfo(i));
     reloadLookups();
   }, [reloadLookups]);
 

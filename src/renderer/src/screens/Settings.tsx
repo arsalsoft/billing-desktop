@@ -6,6 +6,7 @@ import { Balance, PageHeader, ShortcutBar } from '../components/common';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi } from '../ui';
+import type { LicenseView } from '../../../shared/ipc';
 import { ReceiptTab } from './ReceiptSettings';
 
 type Tab = 'business' | 'bills' | 'receipt' | 'data';
@@ -52,8 +53,10 @@ function BusinessTab() {
   const [logo, setLogo] = useState<string | null | undefined>(undefined); // undefined = unchanged
   const fileRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const [lic, setLic] = useState<LicenseView | null>(null);
 
   useEffect(() => {
+    window.shop.license.status().then(setLic);
     api.businessProfile().then((p) => {
       setProfile(p);
       setName(p.name);
@@ -133,6 +136,28 @@ function BusinessTab() {
           <dd className="mono">{ui.info?.deviceId}</dd>
           <dt>Data file</dt>
           <dd className="mono small">{ui.info?.dbPath}</dd>
+          <dt>Machine code</dt>
+          <dd className="mono">{lic?.machineCode}</dd>
+          <dt>License</dt>
+          <dd>
+            {lic?.devUnlocked
+              ? 'Development (not activated)'
+              : lic?.license
+                ? `${lic.license.shopName} (${lic.license.shopId}) · ${lic.license.expiresAt ? `until ${lic.license.expiresAt}` : 'no end date'}`
+                : ''}
+          </dd>
+          {lic?.license && (
+            <>
+              <dt>License id</dt>
+              <dd className="mono small">{lic.license.licenseId}</dd>
+            </>
+          )}
+          {lic?.lastRevocationCheckAt && (
+            <>
+              <dt>Last online check</dt>
+              <dd>{new Date(lic.lastRevocationCheckAt).toLocaleString('en-GB')}</dd>
+            </>
+          )}
         </dl>
       </section>
     </div>

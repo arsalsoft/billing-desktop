@@ -16,7 +16,7 @@ mkdirSync(outDir, { recursive: true });
 
 // First start: switch off "print right after save" so the check never prints, then start again.
 {
-  const first = await electron.launch({ args: ['.'], env: { ...process.env, SHOP_BILLING_DB: dbPath } });
+  const first = await electron.launch({ args: ['.'], env: { ...process.env, ARSALSOFT_DEV_UNLOCK: '1', SHOP_BILLING_DB: dbPath } });
   const w = await first.firstWindow();
   await w.waitForSelector('.sidebar');
   await w.evaluate(async () => {
@@ -26,7 +26,7 @@ mkdirSync(outDir, { recursive: true });
   await first.close();
 }
 
-const app = await electron.launch({ args: ['.'], env: { ...process.env, SHOP_BILLING_DB: dbPath } });
+const app = await electron.launch({ args: ['.'], env: { ...process.env, ARSALSOFT_DEV_UNLOCK: '1', SHOP_BILLING_DB: dbPath } });
 const page = await app.firstWindow();
 await page.setViewportSize({ width: 1366, height: 768 }).catch(() => undefined);
 await page.waitForSelector('.sidebar');
@@ -90,6 +90,12 @@ note(`Item A price ${rs(plainItem.salePricePaise)}; item B default ${rs(rateItem
 
 await shot('01-home');
 
+/** New sales load the counter party first; wait for it so keys go where they should. */
+const saleReady = async () => {
+  await page.waitForSelector('.sale-screen');
+  await page.waitForSelector('.tag-counter', { timeout: 3000 }).catch(() => undefined);
+  await page.waitForTimeout(150);
+};
 const pickParty = async (name) => {
   await key('Alt+a'); // new sales start on the counter party; go to the party box (its text is selected)
   await type(name);
@@ -111,7 +117,7 @@ const lastBill = async () => (await call('listBills', { txnType: 'sale', limit: 
 // -------------------------------------------- sale 1: credit party, 6.666 %
 let t0 = Date.now();
 await key('Alt+s');
-await page.waitForSelector('.sale-screen');
+await saleReady();
 const openMs = Date.now() - t0;
 await pickParty(creditParty.name);
 await addItem(plainItem.name, '4');
@@ -128,7 +134,7 @@ note(`Timing: sale screen opened in ${openMs} ms, save to back on Home in ${save
 
 // ---------------------------------------------- sale 2: walk-in, save and new
 await key('Alt+s');
-await page.waitForSelector('.sale-screen');
+await saleReady();
 await pickParty('Walk-in Test Buyer');
 await addItem(plainItem.name, '1');
 await shot('03-sale-walk-in');

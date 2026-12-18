@@ -11,12 +11,16 @@ import { ReportsScreen } from './screens/Reports';
 import { SaleForm } from './screens/SaleForm';
 import { SettingsScreen } from './screens/Settings';
 import { UiProvider, useUi, type Route } from './ui';
+import { LicenseGate } from './LicenseGate';
 
 export function App() {
+  // Nothing of the shop opens (or is even read) until this computer is activated.
   return (
-    <UiProvider>
-      <Shell />
-    </UiProvider>
+    <LicenseGate>
+      <UiProvider>
+        <Shell />
+      </UiProvider>
+    </LicenseGate>
   );
 }
 

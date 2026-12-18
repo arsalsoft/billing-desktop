@@ -29,7 +29,9 @@ function paperFor(doc: ReceiptDoc, settings: ReceiptSettings, override?: Paper):
   return settings.paper;
 }
 
-function prepare(db: Db, req: ReceiptRequest, override?: Paper) {
+function prepare(getDb: () => Db | null, req: ReceiptRequest, override?: Paper) {
+  const db = getDb();
+  if (!db) throw new PrintError('This computer is not activated.');
   const doc = buildReceipt(db, req);
   if (!doc) throw new PrintError('This entry was not found.');
   const settings = getReceiptSettings(db);
@@ -38,8 +40,8 @@ function prepare(db: Db, req: ReceiptRequest, override?: Paper) {
   return { doc, settings, paper, html };
 }
 
-async function savePdf(db: Db, req: ReceiptRequest, opts: ReceiptCallOptions, ask: boolean): Promise<string | null> {
-  const { doc, settings, paper, html } = prepare(db, req, opts.paper);
+async function savePdf(getDb: () => Db | null, req: ReceiptRequest, opts: ReceiptCallOptions, ask: boolean): Promise<string | null> {
+  const { doc, settings, paper, html } = prepare(getDb, req, opts.paper);
   let file = opts.filePath;
   if (file !== undefined && (!isAbsolute(file) || !file.toLowerCase().endsWith('.pdf'))) {
     throw new PrintError('A PDF path must be a full path ending in .pdf.');
@@ -66,12 +68,13 @@ const fail = (err: unknown): ReceiptResult => {
     : { ok: false, error: `Could not make the receipt: ${(err as Error).message}`, code: 'other' };
 };
 
-export function registerReceiptHandlers(db: Db, mainWindow: () => BrowserWindow | null): void {
+/** getDb returns null while the app is locked: then nothing prints. */
+export function registerReceiptHandlers(getDb: () => Db | null, mainWindow: () => BrowserWindow | null): void {
   ipcMain.handle('receipt:printers', () => listPrinters(mainWindow()));
 
   ipcMain.handle('receipt:print', async (_e, req: ReceiptRequest, opts: ReceiptCallOptions = {}): Promise<ReceiptResult> => {
     try {
-      const { doc, settings, paper, html } = prepare(db, req, opts.paper);
+      const { doc, settings, paper, html } = prepare(getDb, req, opts.paper);
       const printer = isThermal(paper) ? settings.thermalPrinter : settings.pagePrinter;
       const r = await printHtml(html, { paper, printer, copies: doc.kind === 'statement' ? 1 : settings.copies }, mainWindow());
       return { ok: true, warning: r.warning };
@@ -82,7 +85,7 @@ export function registerReceiptHandlers(db: Db, mainWindow: () => BrowserWindow 
 
   ipcMain.handle('receipt:pdf', async (_e, req: ReceiptRequest, opts: ReceiptCallOptions = {}): Promise<ReceiptResult> => {
     try {
-      const path = await savePdf(db, req, opts, true);
+      const path = await savePdf(getDb, req, opts, true);
       return path ? { ok: true, path } : { ok: false, error: '' }; // '' = cancelled, nothing to show
     } catch (err) {
       return fail(err);
@@ -91,7 +94,7 @@ export function registerReceiptHandlers(db: Db, mainWindow: () => BrowserWindow 
 
   ipcMain.handle('receipt:share', async (_e, req: ReceiptRequest, opts: ReceiptCallOptions = {}): Promise<ReceiptResult> => {
     try {
-      const path = (await savePdf(db, req, { paper: opts.paper }, false))!;
+      const path = (await savePdf(getDb, req, { paper: opts.paper }, false))!;
       shell.showItemInFolder(path);
       return { ok: true, path };
     } catch (err) {

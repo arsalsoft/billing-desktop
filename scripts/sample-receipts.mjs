@@ -25,7 +25,7 @@ async function withShop(logoKind, fn) {
   const idsFile = join(work, `ids-${logoKind}.json`);
   execFileSync('npx', ['tsx', 'scripts/fake-shop.ts', db, idsFile, logoKind], { stdio: 'inherit' });
   const ids = JSON.parse(readFileSync(idsFile, 'utf8'));
-  const app = await electron.launch({ args: ['.'], env: { ...process.env, SHOP_BILLING_DB: db } });
+  const app = await electron.launch({ args: ['.'], env: { ...process.env, ARSALSOFT_DEV_UNLOCK: '1', SHOP_BILLING_DB: db } });
   const page = await app.firstWindow();
   await page.waitForSelector('.sidebar');
   const r = (action, req, opts) => page.evaluate(([a, q, o]) => window.shop.receipt[a](q, o), [action, req, opts]);

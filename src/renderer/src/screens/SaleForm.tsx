@@ -138,10 +138,13 @@ export function SaleForm({ id }: { id?: string }) {
       return;
     }
     const rates = await api.partyRates(counter.id);
-    setF((cur) => ({ ...cur, party: counter, partyText: counter.name, rates }));
+    // Only if the user has not started typing or picking a party meanwhile.
+    setF((cur) => (cur.party || cur.partyText ? cur : { ...cur, party: counter, partyText: counter.name, rates }));
     requestAnimationFrame(() => {
-      const first = document.querySelector<HTMLInputElement>('.lines tbody input');
-      first?.focus();
+      // Do not pull the cursor away from where the user already is (e.g. Alt+A to the party box).
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      document.querySelector<HTMLInputElement>('.lines tbody input')?.focus();
     });
   };
 

@@ -272,3 +272,23 @@ ul.plain { margin: 0; padding-left: 18px; }
 
 .toast { display: flex; flex-direction: column; gap: 8px; }
 .toast-action { align-self: flex-start; background: #fff; color: var(--ink); border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-weight: 600; }
+
+/* activation lock */
+.lock-screen { height: 100%; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, #eef2ff, #f8fafc); }
+.lock-card { width: 560px; max-width: 92vw; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 28px 32px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 50px rgba(30, 58, 138, 0.12); }
+.lock-logo { width: 200px; align-self: center; }
+.lock-card h1 { font-size: 22px; text-align: center; color: var(--navy); }
+.lock-code { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.lock-code > span { font-size: 12px; color: var(--muted); }
+.code-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.code-row code { font-family: Consolas, 'SF Mono', monospace; font-size: 28px; font-weight: 700; letter-spacing: 2px; color: var(--ink); }
+.lock-call { margin: 0; font-size: 15px; }
+.lock-card textarea { font-family: Consolas, 'SF Mono', monospace; font-size: 12px; word-break: break-all; }
+.lock-error { margin: 0; color: var(--red); font-weight: 600; }
+.lock-test { margin: 0; font-size: 12px; color: var(--amber); text-align: center; }
+.app-frame { height: 100%; display: flex; flex-direction: column; }
+.app-main { flex: 1; min-height: 0; }
+.license-banner { display: flex; flex-direction: column; }
+.banner { padding: 5px 14px; font-size: 13px; text-align: center; }
+.banner-warn { background: #fef3c7; color: #78350f; }
+.banner-info { background: #e0e7ff; color: var(--navy); }

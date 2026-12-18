@@ -10,3 +10,6 @@ export const COLORS = {
   ink: '#0F172A',
   white: '#FFFFFF',
 } as const;
+
+/** Phone number shown on the lock screen ("Call ArsalSoft"). Arslan fills this in. */
+export const ARSALSOFT_PHONE = '';
