@@ -29,6 +29,7 @@ function sampleDoc(shopName: string): ReceiptDoc {
     number: '1',
     date: '2026-01-01',
     timeSeconds: 36000,
+    billType: 'sale',
     customer: { name: 'Sample customer', phone: null },
     showBalances: true,
     lines: [
@@ -161,6 +162,10 @@ export function ReceiptTab() {
             <label className="field">
               <span>Sale title</span>
               <input value={s.titles.sale} onChange={(e) => set({ titles: { ...s.titles, sale: e.target.value } })} />
+            </label>
+            <label className="field">
+              <span>Purchase title</span>
+              <input value={s.titles.purchase} onChange={(e) => set({ titles: { ...s.titles, purchase: e.target.value } })} />
             </label>
             <label className="field">
               <span>Payment in title</span>

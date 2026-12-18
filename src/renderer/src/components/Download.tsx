@@ -30,10 +30,11 @@ export function DownloadButton({ request, formats = ['xlsx', 'pdf'] }: { request
       ui.toast(r.error, 'error');
       return;
     }
-    ui.toast(`Saved ${r.path.split(/[\\/]/).pop()} (${r.rows.toLocaleString('en-US')} rows)`, 'ok', {
-      label: 'Open folder',
-      run: () => void window.shop.download.showFile(r.path),
-    });
+    const folder = r.path.replace(/[\\/][^\\/]*$/, '');
+    ui.toast(`Saved to ${folder}: ${r.path.split(/[\\/]/).pop()} (${r.rows.toLocaleString('en-US')} rows)`, 'ok', [
+      { label: 'Open folder', run: () => void window.shop.download.showFile(r.path) },
+      { label: 'Open file', run: () => void window.shop.download.openFile(r.path) },
+    ]);
   };
 
   return (

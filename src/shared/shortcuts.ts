@@ -1,5 +1,6 @@
 // Keys used on the bill and payment forms. Screens, on-screen hints and tests use these.
-// Combos are written as comboOf() in the renderer produces them: 'ctrl+s', 'alt+d', 'ctrl+enter'.
+// Combos are written as comboOf() in the renderer produces them: 'ctrl+s', 'alt+delete', 'ctrl+enter'.
+// One rule everywhere: Alt+Delete deletes; Alt+D opens the date range (only where there is one).
 
 export const FORM_KEYS = {
   save: 'ctrl+s',
@@ -7,7 +8,8 @@ export const FORM_KEYS = {
   print: 'ctrl+p',
   pdf: 'alt+f',
   share: 'alt+w',
-  delete: 'alt+d',
+  delete: 'alt+delete',
+  dateRange: 'alt+d',
   restore: 'ctrl+r',
 } as const;
 

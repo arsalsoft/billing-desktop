@@ -6,6 +6,7 @@ import { Money, PageHeader, ShortcutBar, useRowNav } from '../components/common'
 import { DateField, MoneyField, QtyField } from '../components/fields';
 import { useKeys } from '../keys';
 import { Modal, useUi } from '../ui';
+import { FORM_KEYS } from '../../../shared/shortcuts';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 
@@ -154,7 +155,7 @@ export function ItemScreen({ id }: { id: string }) {
   useKeys({
     f2: () => ui.go({ name: 'itemForm', id }),
     'ctrl+j': () => !item?.deleted && setAdjusting(true),
-    'alt+delete': () => remove(),
+    [FORM_KEYS.delete]: () => remove(),
   });
 
   if (!item) return <div className="loading">Loading…</div>;

@@ -13,6 +13,7 @@ const shop = { name: 'Sample Traders', phone: '0300-0000000', address: 'Shop 1, 
 
 const saleDoc = (over: Partial<SaleReceipt> = {}): SaleReceipt => ({
   kind: 'sale',
+  billType: 'sale',
   shop,
   number: '3614',
   date: '2026-12-18',
@@ -183,6 +184,23 @@ describe('receipt HTML', () => {
     expect(st).toContain('Closing balance Rs 1,300.00');
   });
 
+  it('purchase bills: own title, "Supplier", "Paid", balances as what we owe, no "you save", no maker name', () => {
+    const doc = saleDoc({ billType: 'purchase', previousBalancePaise: -500_000, billBalancePaise: 227_000, totalBalancePaise: -273_000 });
+    for (const paper of ['thermal80', 'a4'] as const) {
+      const t = text(html(doc, S, paper));
+      expect(t).toContain('Purchase');
+      expect(t).not.toContain('Invoice');
+      expect(t).toMatch(/Supplier:/);
+      expect(t).toContain('Paid (Cash) 1,000.00');
+      expect(t).toContain('Previous balance Rs 5,000.00 (we owe)');
+      expect(t).toContain('Total balance now Rs 7,270.00 (we owe)');
+      expect(t).not.toContain('You save');
+      expect(html(doc, S, paper)).not.toMatch(/arsal|soft/i);
+    }
+    expect(text(html(doc, { ...S, titles: { ...S.titles, purchase: 'Supplier Bill' } }))).toContain('Supplier Bill');
+    expect(receiptFileName(doc, S)).toBe('Purchase 3614.pdf');
+  });
+
   it('file names', () => {
     expect(receiptFileName(saleDoc(), S)).toBe('Invoice 3614.pdf');
     expect(receiptFileName(paymentDoc(), S)).toBe('Payment Receipt 358.pdf');
@@ -246,6 +264,14 @@ describe('receipt data from the database', () => {
     s.api.saveSale({ ...s.sale({ txnDate: '2026-06-01', dueDate: '2026-06-01' }), id: first.id, version: v, description: 'later note' });
     expect(s.api.receiptDoc({ kind: 'sale', id: bill.id })).toMatchObject({ previousBalancePaise: 10000, totalBalancePaise: 18000 });
     expect(balance(s, s.ids.customer)).toBe(10000 + 8000 - 15000 + 10000); // today's balance differs
+  });
+
+  it('a purchase bill builds a receipt with the supplier and what we owe', () => {
+    const p = s.api.saveSale(s.sale({ kind: 'purchase', partyId: s.ids.other, refNumber: 'SUP-9', receivedPaise: 2000 } as never));
+    expect(s.api.receiptDoc({ kind: 'sale', id: p.id })).toMatchObject({
+      kind: 'sale', billType: 'purchase', number: 'SUP-9', customer: { name: 'Second Party' }, showBalances: true,
+      totalPaise: 10000, receivedPaise: 2000, billBalancePaise: 8000, previousBalancePaise: 0,
+    });
   });
 
   it('counter sale and walk-in: typed name, no balances', () => {

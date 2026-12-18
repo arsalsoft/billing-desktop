@@ -65,8 +65,9 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
   const receipts = useReceipts();
   const selectedReq = () => {
     const r = nav.selected;
-    if (!r || r.txnType === 'purchase') return null; // purchase bills are not printed as receipts
-    return r.txnType === 'sale' ? ({ kind: 'sale', id: r.id } as const) : ({ kind: 'payment', id: r.id } as const);
+    if (!r) return null;
+    // 'sale' receipts cover sale and purchase bills
+    return r.txnType === 'sale' || r.txnType === 'purchase' ? ({ kind: 'sale', id: r.id } as const) : ({ kind: 'payment', id: r.id } as const);
   };
   const act = (action: ReceiptAction) => {
     const req = selectedReq();

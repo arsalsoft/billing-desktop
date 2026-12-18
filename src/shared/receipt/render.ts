@@ -168,19 +168,33 @@ const row = (label: string, value: string, cls = '') => `<tr class="${cls}"><td>
 
 // ------------------------------------------------------------------- sale
 
+/** Purchase: balances from the shop's side (what we owe the supplier). */
+const owe = (paise: number) => (paise < 0 ? `${rs(-paise)} (we owe)` : paise > 0 ? `${rs(paise)} (they owe us)` : rs(0));
+
 function saleTotals(doc: SaleReceipt, s: ReceiptSettings): string {
+  const purchase = doc.billType === 'purchase';
   const rows = [row('Subtotal', amt(doc.subtotalPaise))];
   if (doc.discountPaise !== 0) rows.push(row(`Discount (${esc(formatPercent(doc.discountPctMilli))}%)`, `-${amt(doc.discountPaise)}`));
   if (doc.roundOffPaise !== 0) rows.push(row('Round off', `${doc.roundOffPaise > 0 ? '+' : ''}${amt(doc.roundOffPaise)}`));
   rows.push(row('Total', rs(doc.totalPaise), 'big'));
-  rows.push(row(`Received${doc.paymentType ? ` (${esc(doc.paymentType)})` : ''}`, amt(doc.receivedPaise)));
+  rows.push(row(`${purchase ? 'Paid' : 'Received'}${doc.paymentType ? ` (${esc(doc.paymentType)})` : ''}`, amt(doc.receivedPaise)));
   rows.push(row('Balance of this bill', bal(doc.billBalancePaise), 'strong'));
   if (doc.showBalances && s.show.previousBalance && doc.previousBalancePaise !== null && doc.totalBalancePaise !== null && !doc.cancelled) {
-    rows.push(row('Previous balance', bal(doc.previousBalancePaise)));
-    rows.push(row('Total balance now', bal(doc.totalBalancePaise), 'strong'));
+    if (purchase) {
+      // The party balance after a purchase is lower by the unpaid part (we owe it).
+      rows.push(row('Previous balance', owe(doc.previousBalancePaise)));
+      rows.push(row('Total balance now', owe(doc.previousBalancePaise - doc.billBalancePaise), 'strong'));
+    } else {
+      rows.push(row('Previous balance', bal(doc.previousBalancePaise)));
+      rows.push(row('Total balance now', bal(doc.totalBalancePaise), 'strong'));
+    }
   }
   return `<table class="kv totals">${rows.join('')}</table>`;
 }
+
+const billTitle = (doc: SaleReceipt, s: ReceiptSettings) => (doc.billType === 'purchase' ? s.titles.purchase : s.titles.sale);
+const partyWord = (doc: SaleReceipt) => (doc.billType === 'purchase' ? 'Supplier' : 'Customer');
+const youSave = (doc: SaleReceipt, s: ReceiptSettings) => s.show.youSave && doc.billType !== 'purchase' && doc.discountPaise > 0;
 
 function saleThermal(doc: SaleReceipt, s: ReceiptSettings, paper: Paper): string {
   const lines = doc.lines
@@ -192,16 +206,16 @@ function saleThermal(doc: SaleReceipt, s: ReceiptSettings, paper: Paper): string
     .join('');
   return [
     shopHeaderThermal(doc, s),
-    `<div class="title">${esc(s.titles.sale)}</div>`,
+    `<div class="title">${esc(billTitle(doc, s))}</div>`,
     doc.cancelled ? cancelledBlock(paper) : '',
     `<div class="meta"><span>No. ${esc(doc.number)}</span><span>${when(doc.date, doc.timeSeconds)}</span></div>`,
-    `<div>Customer: ${txt(doc.customer.name)}${doc.customer.phone ? ` (${esc(doc.customer.phone)})` : ''}</div>`,
+    `<div>${partyWord(doc)}: ${txt(doc.customer.name)}${doc.customer.phone ? ` (${esc(doc.customer.phone)})` : ''}</div>`,
     '<hr>',
     `<div class="ihead"><span>Item</span><span>Amount</span></div>`,
     lines,
     '<hr>',
     saleTotals(doc, s),
-    s.show.youSave && doc.discountPaise > 0 ? `<div class="save">You save ${rs(doc.discountPaise)}</div>` : '',
+    youSave(doc, s) ? `<div class="save">You save ${rs(doc.discountPaise)}</div>` : '',
     s.show.note && doc.note ? `<div class="note">Note: ${txt(doc.note)}</div>` : '',
     closingBlocks(s, paper),
   ].join('\n');
@@ -220,14 +234,14 @@ function salePage(doc: SaleReceipt, s: ReceiptSettings, paper: Paper): string {
     .join('');
   const meta = `<div>No. ${esc(doc.number)}</div><div>${when(doc.date, doc.timeSeconds)}</div>`;
   const left = [
-    s.show.youSave && doc.discountPaise > 0 ? `<div class="save">You save ${rs(doc.discountPaise)}</div>` : '',
+    youSave(doc, s) ? `<div class="save">You save ${rs(doc.discountPaise)}</div>` : '',
     s.show.note && doc.note ? `<div class="note">Note: ${txt(doc.note)}</div>` : '',
     s.show.terms && s.terms ? `<div class="terms">${txt(s.terms)}</div>` : '',
   ].join('');
   return [
-    shopHeaderPage(doc, s, s.titles.sale, meta),
+    shopHeaderPage(doc, s, billTitle(doc, s), meta),
     doc.cancelled ? cancelledBlock(paper) : '',
-    `<div class="billto"><b>Bill to:</b> ${txt(doc.customer.name)}${doc.customer.phone ? ` · ${esc(doc.customer.phone)}` : ''}</div>`,
+    `<div class="billto"><b>${doc.billType === 'purchase' ? 'Supplier' : 'Bill to'}:</b> ${txt(doc.customer.name)}${doc.customer.phone ? ` · ${esc(doc.customer.phone)}` : ''}</div>`,
     `<table class="lines"><thead>${head}</thead><tbody>${body}</tbody></table>`,
     `<div class="bottom"><div class="left">${left}</div>${saleTotals(doc, s)}</div>`,
     closingBlocks({ ...s, show: { ...s.show, terms: false } }, paper),
@@ -334,7 +348,7 @@ export function renderReceiptHtml(doc: ReceiptDoc, settings: ReceiptSettings, op
   let title: string;
   if (doc.kind === 'sale') {
     body = isThermal(paper) ? saleThermal(doc, settings, paper) : salePage(doc, settings, paper);
-    title = `${settings.titles.sale} ${doc.number ?? ''}`;
+    title = `${billTitle(doc, settings)} ${doc.number ?? ''}`;
   } else if (doc.kind === 'payment') {
     body = paymentBody(doc, settings, paper);
     title = `${doc.direction === 'in' ? settings.titles.paymentIn : settings.titles.paymentOut} ${doc.number ?? ''}`;

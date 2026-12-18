@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('shop', {
     folder: () => ipcRenderer.invoke('download:folder'),
     chooseFolder: () => ipcRenderer.invoke('download:chooseFolder'),
     showFile: (path?: string) => ipcRenderer.invoke('download:showFile', path),
+    openFile: (path: string) => ipcRenderer.invoke('download:openFile', path),
     onProgress: (cb: (p: unknown) => void) => {
       const listener = (_e: unknown, p: unknown) => cb(p);
       ipcRenderer.on('download:progress', listener);

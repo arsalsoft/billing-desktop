@@ -19,7 +19,7 @@ const KINDS: { kind: RecordKind; label: string }[] = [
   { kind: 'expense', label: 'Expenses' },
   { kind: 'stock', label: 'Stock adjustments' },
   { kind: 'opening', label: 'Opening balances' },
-  { kind: 'sale_return', label: 'Sale returns' },
+  // Sale and purchase returns get chips when returns can be made.
 ];
 const KIND_LABEL: Record<string, string> = {
   sale: 'Sale', purchase: 'Purchase', payment_in: 'Payment in', payment_out: 'Payment out', expense: 'Expense',

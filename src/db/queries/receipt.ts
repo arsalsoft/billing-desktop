@@ -112,7 +112,8 @@ export function buildReceipt(db: Db, req: ReceiptRequest): ReceiptDoc | undefine
     };
   }
 
-  if (t.txn_type !== 'sale') return undefined;
+  if (t.txn_type !== 'sale' && t.txn_type !== 'purchase') return undefined;
+  const isPurchase = t.txn_type === 'purchase';
   const lines = db
     .prepare(
       `SELECT COALESCE(i.name, l.description, '') AS name, l.quantity_milli AS quantityMilli, u.short_name AS unit,
@@ -124,10 +125,11 @@ export function buildReceipt(db: Db, req: ReceiptRequest): ReceiptDoc | undefine
     )
     .all({ id: t.id, deletedAt: t.deleted_at }) as SaleLines;
   const counter = counterPartyId(db);
-  const savedParty = !!t.party_id && t.party_id !== counter;
+  const savedParty = !!t.party_id && (isPurchase || t.party_id !== counter);
   const before = savedParty ? balanceBefore(db, t as any) : null;
   return {
     kind: 'sale',
+    billType: isPurchase ? 'purchase' : 'sale',
     shop,
     number: t.ref_number,
     date: t.txn_date,

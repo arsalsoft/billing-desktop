@@ -193,7 +193,7 @@ note(`Edit sale 1: quantity now ${sale1b.lines[0].quantityMilli / 1000}, total $
 await rowWithNumber(sale2.refNumber).dblclick();
 await page.waitForSelector('.sale-screen');
 await page.waitForTimeout(300);
-await key('Alt+d');
+await key('Alt+Delete');
 await page.waitForSelector('.modal');
 await shot('07-delete-confirm');
 await key('Enter');

@@ -35,7 +35,7 @@ interface Toast {
   id: number;
   text: string;
   kind: 'ok' | 'warn' | 'error';
-  action?: ToastAction;
+  actions: ToastAction[];
 }
 
 interface ConfirmRequest {
@@ -60,7 +60,7 @@ interface Ui {
   /** Replaces the current screen. */
   replace: (r: Route) => void;
   back: () => void;
-  toast: (text: string, kind?: Toast['kind'], action?: ToastAction) => void;
+  toast: (text: string, kind?: Toast['kind'], action?: ToastAction | ToastAction[]) => void;
   confirm: (title: string, opts?: { body?: ReactNode; yes?: string; danger?: boolean }) => Promise<boolean>;
   /** Runs a request; shows its error as a toast and returns undefined on failure. */
   run: <T>(p: Promise<T>) => Promise<T | undefined>;
@@ -100,10 +100,11 @@ export function UiProvider({ children }: { children: ReactNode }) {
     reloadLookups();
   }, [reloadLookups]);
 
-  const toast = useCallback((text: string, kind: Toast['kind'] = 'ok', action?: ToastAction) => {
+  const toast = useCallback((text: string, kind: Toast['kind'] = 'ok', action?: ToastAction | ToastAction[]) => {
     const id = ++toastId.current;
-    setToasts((t) => [...t, { id, text, kind, action }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 15000 : kind === 'ok' ? 3500 : 8000);
+    const actions = action ? (Array.isArray(action) ? action : [action]) : [];
+    setToasts((t) => [...t, { id, text, kind, actions }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), actions.length ? 15000 : kind === 'ok' ? 3500 : 8000);
   }, []);
   const dismiss = (id: number) => setToasts((t) => t.filter((x) => x.id !== id));
 
@@ -164,17 +165,22 @@ export function UiProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.kind}`}>
             {t.text}
-            {t.action && (
-              <button
-                type="button"
-                className="toast-action"
-                onClick={() => {
-                  t.action!.run();
-                  dismiss(t.id);
-                }}
-              >
-                {t.action.label}
-              </button>
+            {t.actions.length > 0 && (
+              <span className="toast-actions">
+                {t.actions.map((a) => (
+                  <button
+                    key={a.label}
+                    type="button"
+                    className="toast-action"
+                    onClick={() => {
+                      a.run();
+                      dismiss(t.id);
+                    }}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </span>
             )}
           </div>
         ))}

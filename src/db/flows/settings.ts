@@ -79,6 +79,7 @@ export function saveReceiptSettings(db: Db, ds: DataService, input: ReceiptSetti
     footer: cap(input.footer, 300),
     titles: {
       sale: cap(input.titles?.sale, 40) || 'Invoice',
+      purchase: cap(input.titles?.purchase, 40) || 'Purchase',
       paymentIn: cap(input.titles?.paymentIn, 40) || 'Payment Receipt',
       paymentOut: cap(input.titles?.paymentOut, 40) || 'Payment Out',
       statement: cap(input.titles?.statement, 40) || 'Statement',

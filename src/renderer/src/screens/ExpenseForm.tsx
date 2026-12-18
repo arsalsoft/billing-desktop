@@ -123,7 +123,7 @@ export function ExpenseForm({ id }: { id?: string }) {
   useKeys({
     [FORM_KEYS.save]: () => save(false),
     [FORM_KEYS.saveAndNew]: () => save(true),
-    'alt+d': () => remove(),
+    [FORM_KEYS.delete]: () => remove(),
     'ctrl+r': () => restore(),
   });
 
@@ -139,7 +139,7 @@ export function ExpenseForm({ id }: { id?: string }) {
           <>
             {f.version !== undefined && (
               <button type="button" className="btn btn-danger-outline" onClick={remove}>
-                Delete <kbd>Alt+D</kbd>
+                Delete <kbd>Alt+Del</kbd>
               </button>
             )}
             <button type="button" className="btn" onClick={() => save(true)}>

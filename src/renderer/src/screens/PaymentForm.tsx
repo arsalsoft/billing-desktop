@@ -247,7 +247,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
     [FORM_KEYS.print]: () => receiptAction('print'),
     [FORM_KEYS.pdf]: () => receiptAction('pdf'),
     [FORM_KEYS.share]: () => receiptAction('share'),
-    'alt+d': () => remove(),
+    [FORM_KEYS.delete]: () => remove(),
     'ctrl+r': () => restore(),
     'alt+l': () => update({ linkOn: !f.linkOn }),
   });
@@ -280,7 +280,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
           <>
             {f.version !== undefined && (
               <button type="button" className="btn btn-danger-outline" onClick={remove}>
-                Delete <kbd>Alt+D</kbd>
+                Delete <kbd>Alt+Del</kbd>
               </button>
             )}
             <button type="button" className="btn" onClick={() => receiptAction('print')}>

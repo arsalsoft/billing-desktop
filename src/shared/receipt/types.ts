@@ -33,7 +33,7 @@ export interface ReceiptSettings {
   thermalPrinter: string | null;
   pagePrinter: string | null;
   show: ReceiptShow;
-  titles: { sale: string; paymentIn: string; paymentOut: string; statement: string };
+  titles: { sale: string; purchase: string; paymentIn: string; paymentOut: string; statement: string };
   /** Line under the shop name, e.g. what the shop sells. */
   headerLine: string;
   terms: string;
@@ -57,7 +57,7 @@ export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
     signature: true,
     unit: true,
   },
-  titles: { sale: 'Invoice', paymentIn: 'Payment Receipt', paymentOut: 'Payment Out', statement: 'Statement' },
+  titles: { sale: 'Invoice', purchase: 'Purchase', paymentIn: 'Payment Receipt', paymentOut: 'Payment Out', statement: 'Statement' },
   headerLine: '',
   terms: 'Thanks for doing business with us!',
   footer: '',
@@ -99,6 +99,8 @@ export interface ReceiptLine {
 
 export interface SaleReceipt {
   kind: 'sale';
+  /** A sale bill, or a purchase bill (supplier's bill, money we owe). */
+  billType: 'sale' | 'purchase';
   shop: ReceiptShop;
   number: string | null;
   date: string; // YYYY-MM-DD
@@ -165,7 +167,10 @@ export type ReceiptRequest =
 /** File name for a PDF of the receipt (no folders). */
 export function receiptFileName(doc: ReceiptDoc, settings: ReceiptSettings): string {
   const clean = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  if (doc.kind === 'sale') return `${clean(settings.titles.sale)} ${clean(doc.number ?? '')}.pdf`.replace(/\s+\./, '.');
+  if (doc.kind === 'sale') {
+    const title = doc.billType === 'purchase' ? settings.titles.purchase : settings.titles.sale;
+    return `${clean(title)} ${clean(doc.number ?? '')}.pdf`.replace(/\s+\./, '.');
+  }
   if (doc.kind === 'payment') {
     const title = doc.direction === 'in' ? settings.titles.paymentIn : settings.titles.paymentOut;
     return `${clean(title)} ${clean(doc.number ?? '')}.pdf`.replace(/\s+\./, '.');

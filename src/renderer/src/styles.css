@@ -325,3 +325,5 @@ ul.plain { margin: 0; padding-left: 18px; }
 .totals-bar span { color: var(--muted); }
 .totals-bar b { color: var(--ink); margin-left: 4px; }
 tr.deleted-row td { color: var(--muted); text-decoration: line-through; }
+
+.toast-actions { display: flex; gap: 6px; }

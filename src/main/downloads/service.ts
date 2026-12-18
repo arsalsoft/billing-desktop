@@ -92,6 +92,11 @@ export function registerDownloadHandlers(getDb: () => Db | null, mainWindow: () 
     setDownloadFolder(r.filePaths[0]);
     return r.filePaths[0];
   });
+  ipcMain.handle('download:openFile', async (_e, path: string) => {
+    // Only files in the download folder, opened with the computer's own program (Excel, PDF reader).
+    if (typeof path === 'string' && path.startsWith(downloadFolder()) && existsSync(path)) return (await shell.openPath(path)) || null;
+    return 'File not found.';
+  });
   ipcMain.handle('download:showFile', (_e, path: string) => {
     if (typeof path === 'string' && path.startsWith(downloadFolder())) shell.showItemInFolder(path);
     else {

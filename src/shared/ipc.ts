@@ -63,6 +63,8 @@ export interface ShopBridge {
     chooseFolder(): Promise<string>;
     /** Shows the file in its folder (or opens the folder). */
     showFile(path?: string): Promise<void>;
+    /** Opens a downloaded file with the computer's own program; returns an error text or null. */
+    openFile(path: string): Promise<string | null>;
     onProgress(cb: (p: DownloadProgress) => void): () => void;
   };
   receipt: {

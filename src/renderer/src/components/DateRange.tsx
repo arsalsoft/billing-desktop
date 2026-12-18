@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PRESETS, presetRange, rangeProblem, rangeText, type DateRangeValue, type Preset } from '../../../shared/date-presets';
 import { isoDate } from '../../../shared/format';
 import { useKeys } from '../keys';
+import { FORM_KEYS } from '../../../shared/shortcuts';
 import { DateField } from './fields';
 
 const storeKey = (screen: string) => `range:${screen}`;
@@ -38,7 +39,7 @@ export function DateRange({ value, onChange, hotkey = true }: { value: DateRange
   const listRef = useRef<HTMLUListElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
-  useKeys(hotkey ? { 'alt+d': () => setOpen((o) => !o) } : {});
+  useKeys(hotkey ? { [FORM_KEYS.dateRange]: () => setOpen((o) => !o) } : {});
 
   useEffect(() => {
     if (!open) return;

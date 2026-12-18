@@ -8,6 +8,7 @@ import { DateField, MoneyField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi } from '../ui';
+import { FORM_KEYS } from '../../../shared/shortcuts';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { presetRange } from '../../../shared/date-presets';
@@ -188,7 +189,7 @@ export function PartyScreen({ id }: { id: string }) {
     f2: () => ui.go({ name: 'partyForm', id }),
     'alt+p': () => ui.go({ name: 'payment', kind: 'in', partyId: id }),
     'alt+o': () => ui.go({ name: 'payment', kind: 'out', partyId: id }),
-    'alt+delete': () => remove(),
+    [FORM_KEYS.delete]: () => remove(),
     'ctrl+a': () => allDates(),
   });
 
