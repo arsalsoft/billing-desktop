@@ -76,6 +76,9 @@ describe('data service writes', () => {
       transaction_lines: { transaction_id: txn.id, line_no: 1, item_id: item.id },
       stock_adjustments: { item_id: item.id, adjustment_type: 'add', quantity_milli: 1000, adjustment_date: '2026-01-01' },
       party_item_rates: { party_id: party.id, item_id: item.id, sale_price_paise: 100 },
+      payment_links: { payment_id: txn.id, bill_id: txn.id, amount_paise: 100 },
+      number_series: { owner_device_id: ds.deviceId, txn_type: 'sale', next_number: 1 },
+      settings: { key: 'some.key', value: '1' },
     };
     const created = [unit, unit2, party, item, txn];
     for (const [table, values] of Object.entries(samples)) created.push(ds.insert(table as any, values));
@@ -118,6 +121,15 @@ describe('data service writes', () => {
     expect(ds.list('items', { includeDeleted: true })).toHaveLength(1);
     expect(outbox().at(-1)!.operation).toBe('delete');
     expect(() => ds.update('items', row.id, { name: 'x' })).toThrow(DataServiceError);
+  });
+
+  it('restore brings a soft-deleted row back and writes the outbox', () => {
+    const row = ds.insert('items', { name: 'Back again' });
+    ds.softDelete('items', row.id);
+    const back = ds.restore('items', row.id);
+    expect(back.deleted_at).toBeNull();
+    expect(back.version).toBe(3);
+    expect(outbox().map((o) => o.operation)).toEqual(['insert', 'delete', 'update']);
   });
 
   it('rolls back the row and the outbox together', () => {

@@ -1,6 +1,6 @@
 # Data and sync
 
-This explains how Shop Billing stores its data and how every change is
+This explains how Billing by ArsalSoft stores its data and how every change is
 recorded so it can be sent to other places later (backup and other devices).
 
 ## Where the data lives
@@ -53,9 +53,15 @@ Other rules:
 | `transaction_lines` | The item lines of a bill. |
 | `stock_adjustments` | Opening stock and manual stock added or reduced. |
 | `party_item_rates` | Special sale or purchase price of an item for one party. |
+| `payment_links` | Part of a payment set against one bill (see below). |
+| `number_series` | Bill number series of one device and entry type (see below). |
+| `settings` | Shop-wide settings as key / value (default round off, default payment type). |
 
 Local-only tables (not synced): `device`, `sync_outbox`, `legacy_settings`
-(settings copied from the previous software for reference).
+(settings copied from the previous software for reference), `images` (image
+bytes such as the business logo; too big for the outbox, so they will be
+backed up as files in a later task; `business_profile.logo_image_id` points
+at one).
 
 ## Amounts on a transaction
 
@@ -63,6 +69,28 @@ Local-only tables (not synced): `device`, `sync_outbox`, `legacy_settings`
 - `paid_paise` is what was paid at the time of the entry; `balance_paise` is what was left unpaid.
 - `payment_status` is `paid` (nothing left), `unpaid` (nothing paid) or `partial`.
 - Bill total = sum of line totals - discount + round off + extra charges + tax.
+
+## Payments set against bills
+
+A payment counts in full in the party balance as soon as it is saved. It can
+also be set against one or more bills (`payment_links`): this only changes
+what those bills show as still due, never the balance.
+
+- Due on a bill = total - paid on the bill - live links to it.
+- `transactions.payment_status` (paid / partial / unpaid) is kept in line with that.
+- If a bill is edited below what was set against it, the newest links are cut
+  back; the rest of the payment stays with the party as advance.
+- If a bill is deleted, its links are removed; the payment stays as advance.
+  Restoring the bill does not bring the links back.
+
+## Bill numbers
+
+Each device has its own series per entry type in `number_series`
+(owner device, type, prefix, next number). The first time, a series starts
+after the highest number already used for that type (deleted entries
+included), with the business invoice prefix for sales. `next_number` only
+goes up, and a number already present is skipped, so numbers never repeat.
+A phone can have its own series, for example prefix `M-`.
 
 ## Party balance
 
@@ -107,7 +135,20 @@ service. The data service:
    transaction**. If either fails, neither is saved.
 
 Deleting is `softDelete`: it sets `deleted_at` and bumps `version`. The row
-stays in the table.
+stays in the table. `restore` clears `deleted_at` (an `update` in the outbox).
+
+On top of the data service sit:
+
+- `src/db/queries/`: read functions (lists, statement, reports).
+- `src/db/flows/`: business writes (sale, payment, party, item, stock
+  adjustment, settings). Each runs in one SQL transaction and recomputes
+  the cached balance and stock with the formulas above.
+- `src/db/api.ts`: the list of requests the screen may make over IPC.
+
+Saving a new bill or payment uses an id made by the screen when the form
+opens. Saving the same id again (double click, second press) changes nothing.
+Editing must send the version that was opened; if the row changed since, the
+save is refused.
 
 ## The outbox
 
@@ -142,6 +183,7 @@ in the `device` table. Every change it makes is stamped with it.
 previous software's data file **read only** and writes a new database:
 
 - every row keeps its old number in `legacy_id`
+- the business logo goes to the local `images` table
 - every row gets an outbox row marked `is_initial_load = 1`
 - rows that cannot be mapped are listed and not imported
 - search index tables and deleted records are not imported

@@ -58,12 +58,12 @@ export const IMPORTED_TABLES = [
   'kb_item_adjustments',
   'kb_party_item_rate',
   'kb_settings',
+  'kb_images',
 ];
 
 /** Tables we do not import on purpose. */
 export const SKIPPED_TABLES: Record<string, string> = {
   recycle_bin: 'deleted records, not imported (task rule)',
-  kb_images: 'image data (logo/attachments), not imported in this task',
   kb_txn_message_config: 'message template settings of the previous software, not imported',
 };
 

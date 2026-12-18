@@ -18,7 +18,7 @@ export const EXPECTED = {
 export function buildFakeSource(path: string, opts: FakeOptions = {}): void {
   const db = new Database(path);
   db.exec(`
-    CREATE TABLE kb_firms (firm_id INTEGER PRIMARY KEY, firm_name TEXT, firm_phone TEXT, firm_invoice_prefix TEXT, firm_invoice_number INTEGER, firm_gstin_number TEXT, firm_state TEXT);
+    CREATE TABLE kb_firms (firm_id INTEGER PRIMARY KEY, firm_logo INTEGER, firm_name TEXT, firm_phone TEXT, firm_invoice_prefix TEXT, firm_invoice_number INTEGER, firm_gstin_number TEXT, firm_state TEXT);
     CREATE TABLE kb_item_units (unit_id INTEGER PRIMARY KEY, unit_name TEXT, unit_short_name TEXT, unit_full_name_editable INTEGER, unit_deletable INTEGER);
     CREATE TABLE kb_item_units_mapping (unit_mapping_id INTEGER PRIMARY KEY, base_unit_id INTEGER, secondary_unit_id INTEGER, conversion_rate REAL);
     CREATE TABLE kb_item_categories (item_category_id INTEGER PRIMARY KEY, item_category_name TEXT);
@@ -39,7 +39,7 @@ export function buildFakeSource(path: string, opts: FakeOptions = {}): void {
     CREATE TABLE kb_fts_vtable_content (docid INTEGER PRIMARY KEY, c0 TEXT);
     CREATE TABLE kb_images (image_id INTEGER PRIMARY KEY, image_bitmap BLOB);
 
-    INSERT INTO kb_firms VALUES (1, 'Test Mart', '0000000000', 'TM', 8, NULL, 'Test State');
+    INSERT INTO kb_firms VALUES (1, 1, 'Test Mart', '0000000000', 'TM', 8, NULL, 'Test State');
     INSERT INTO kb_item_units VALUES (1, 'KILOGRAMS', 'Kg', 0, 0), (2, 'GRAMMES', 'Gm', 0, 0);
     INSERT INTO kb_item_units_mapping VALUES (1, 1, 2, 1000);
     INSERT INTO kb_item_categories VALUES (1, 'General');
@@ -76,7 +76,7 @@ export function buildFakeSource(path: string, opts: FakeOptions = {}): void {
     INSERT INTO kb_settings VALUES (1, 'SOME.KEY', '1'), (2, 'OTHER.KEY', 'abc');
     INSERT INTO recycle_bin VALUES (1, '{}');
     INSERT INTO kb_fts_vtable_content VALUES (1, 'apple');
-    INSERT INTO kb_images VALUES (1, x'00');
+    INSERT INTO kb_images VALUES (1, x'89504E470D0A1A0A00');
   `);
   if (opts.withUnknownType) {
     db.exec(`INSERT INTO kb_transactions VALUES (7, 1, 10, 0, 99, '2026-01-05 00:00:00', 0, 0, 0, 1, NULL, 0, NULL);`);

@@ -1,0 +1,451 @@
+// Shapes passed between the main process and the screen. Money in paise,
+// quantities in thousandths, percentages in thousandths of a percent,
+// dates 'YYYY-MM-DD'.
+
+import type { DiscountMode } from './bill-math';
+
+export type TxnType =
+  | 'sale'
+  | 'purchase'
+  | 'payment_in'
+  | 'payment_out'
+  | 'party_opening_balance'
+  | 'sale_return'
+  | 'purchase_return'
+  | 'expense';
+
+export type PartyType = 'customer' | 'supplier' | 'both';
+export type PayStatus = 'paid' | 'partial' | 'unpaid';
+
+export const TXN_LABELS: Record<string, string> = {
+  sale: 'Sale invoice',
+  purchase: 'Purchase bill',
+  payment_in: 'Payment receipt',
+  payment_out: 'Payment out',
+  party_opening_balance: 'Opening balance',
+  sale_return: 'Sale return',
+  purchase_return: 'Purchase return',
+  expense: 'Expense',
+};
+
+export interface AppInfo {
+  productName: string;
+  windowTitle: string;
+  version: string;
+  deviceId: string;
+  today: string;
+  dbPath: string;
+}
+
+// ------------------------------------------------------------------ lookups
+
+export interface Option {
+  id: string;
+  name: string;
+}
+
+export interface PaymentTypeOption extends Option {
+  kind: string;
+}
+
+export interface UnitOption extends Option {
+  shortName: string;
+}
+
+export interface PaymentTermOption extends Option {
+  days: number;
+  isDefault: boolean;
+}
+
+export interface Lookups {
+  paymentTypes: PaymentTypeOption[];
+  units: UnitOption[];
+  categories: Option[];
+  paymentTerms: PaymentTermOption[];
+}
+
+// ------------------------------------------------------------------ parties
+
+export interface PartyOption {
+  id: string;
+  name: string;
+  phone: string | null;
+  balancePaise: number;
+  paymentTermDays: number | null;
+}
+
+export interface PartyRow extends PartyOption {
+  partyType: PartyType;
+  lastBillDate: string | null;
+}
+
+export interface PartyRate {
+  itemId: string;
+  itemName: string;
+  salePricePaise: number;
+}
+
+export interface PartyDetail {
+  id: string;
+  version: number;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  partyType: PartyType;
+  paymentTermId: string | null;
+  openingBalancePaise: number;
+  openingBalanceDate: string | null;
+  balancePaise: number;
+  deleted: boolean;
+  rates: PartyRate[];
+}
+
+export interface PartyInput {
+  id: string;
+  /** Present when editing. */
+  version?: number;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  partyType: PartyType;
+  paymentTermId: string | null;
+  openingBalancePaise: number;
+  openingBalanceDate: string;
+  rates: { itemId: string; salePricePaise: number }[];
+}
+
+export interface StatementRow {
+  id: string;
+  txnType: string;
+  date: string;
+  refNumber: string | null;
+  description: string | null;
+  totalPaise: number;
+  /** + raises what the party owes, - lowers it. */
+  effectPaise: number;
+  runningPaise: number;
+}
+
+export interface PartyStatement {
+  party: { id: string; name: string; phone: string | null; deleted: boolean };
+  from: string;
+  to: string;
+  openingPaise: number;
+  rows: StatementRow[];
+  closingPaise: number;
+}
+
+// -------------------------------------------------------------------- items
+
+export interface ItemOption {
+  id: string;
+  name: string;
+  code: string | null;
+  unitId: string | null;
+  unitShort: string | null;
+  salePricePaise: number;
+  purchasePricePaise: number;
+  stockMilli: number;
+  minStockMilli: number;
+}
+
+export interface ItemRow extends ItemOption {
+  categoryName: string | null;
+  lowStock: boolean;
+}
+
+export interface ItemDetail {
+  id: string;
+  version: number;
+  name: string;
+  code: string | null;
+  categoryId: string | null;
+  unitId: string | null;
+  salePricePaise: number;
+  purchasePricePaise: number;
+  openingStockMilli: number;
+  openingStockDate: string | null;
+  minStockMilli: number;
+  stockMilli: number;
+  deleted: boolean;
+}
+
+export interface ItemInput {
+  id: string;
+  version?: number;
+  name: string;
+  code: string | null;
+  categoryId: string | null;
+  unitId: string | null;
+  salePricePaise: number;
+  purchasePricePaise: number;
+  openingStockMilli: number;
+  openingStockDate: string;
+  minStockMilli: number;
+}
+
+export interface StockAdjustInput {
+  itemId: string;
+  direction: 'add' | 'reduce';
+  quantityMilli: number;
+  date: string;
+  reason: string | null;
+}
+
+export interface ItemHistoryRow {
+  id: string;
+  kind: 'adjustment' | 'line';
+  date: string;
+  label: string;
+  refNumber: string | null;
+  partyName: string | null;
+  changeMilli: number;
+  runningMilli: number;
+}
+
+// -------------------------------------------------------------------- bills
+
+export interface SaleLineInput {
+  /** Existing line id when editing; new lines leave it out. */
+  id?: string;
+  itemId: string;
+  quantityMilli: number;
+  unitId: string | null;
+  pricePaise: number;
+}
+
+export interface SaleInput {
+  /** Made by the screen when the form opens; saving twice with it is a no-op. */
+  id: string;
+  /** Present when editing an existing bill (must match the saved version). */
+  version?: number;
+  partyId: string | null;
+  walkInName: string | null;
+  txnDate: string;
+  txnTimeSeconds: number;
+  dueDate: string;
+  description: string | null;
+  lines: SaleLineInput[];
+  discountMode: DiscountMode;
+  discountPctMilli: number;
+  discountPaise: number;
+  roundOff: boolean;
+  receivedPaise: number;
+  paymentTypeId: string | null;
+}
+
+export interface SaveResult {
+  id: string;
+  refNumber: string | null;
+  /** True when the same id was already saved (double click); nothing changed. */
+  duplicate: boolean;
+  warnings: string[];
+}
+
+export interface BillLineDetail {
+  id: string;
+  itemId: string | null;
+  itemName: string;
+  itemDeleted: boolean;
+  quantityMilli: number;
+  unitId: string | null;
+  unitShort: string | null;
+  pricePaise: number;
+  totalPaise: number;
+}
+
+export interface LinkDetail {
+  id: string;
+  paymentId: string;
+  billId: string;
+  refNumber: string | null;
+  date: string;
+  amountPaise: number;
+}
+
+export interface BillDetail {
+  id: string;
+  version: number;
+  txnType: string;
+  refNumber: string | null;
+  partyId: string | null;
+  partyName: string;
+  partyDeleted: boolean;
+  walkInName: string | null;
+  txnDate: string;
+  txnTimeSeconds: number | null;
+  dueDate: string | null;
+  description: string | null;
+  paymentTypeId: string | null;
+  lines: BillLineDetail[];
+  subtotalPaise: number;
+  discountPctMilli: number;
+  discountPaise: number;
+  roundOffPaise: number;
+  totalPaise: number;
+  paidPaise: number;
+  linkedPaise: number;
+  duePaise: number;
+  status: PayStatus;
+  deleted: boolean;
+  links: LinkDetail[];
+}
+
+export interface BillFilter {
+  txnType: 'sale' | 'purchase' | 'payment_in' | 'payment_out';
+  from?: string;
+  to?: string;
+  partyId?: string;
+  status?: PayStatus;
+  deleted?: boolean;
+  limit?: number;
+}
+
+export interface BillRow {
+  id: string;
+  txnType: string;
+  refNumber: string | null;
+  txnDate: string;
+  partyName: string;
+  totalPaise: number;
+  receivedPaise: number;
+  duePaise: number;
+  status: PayStatus;
+  deletedAt: string | null;
+}
+
+export interface BillList {
+  rows: BillRow[];
+  count: number;
+  totalPaise: number;
+  receivedPaise: number;
+  duePaise: number;
+}
+
+export interface UnpaidBill {
+  id: string;
+  refNumber: string | null;
+  txnDate: string;
+  totalPaise: number;
+  duePaise: number;
+}
+
+// ----------------------------------------------------------------- payments
+
+export interface PaymentInput {
+  id: string;
+  version?: number;
+  kind: 'in' | 'out';
+  partyId: string;
+  amountPaise: number;
+  paymentTypeId: string | null;
+  txnDate: string;
+  txnTimeSeconds: number;
+  description: string | null;
+  links: { billId: string; amountPaise: number }[];
+}
+
+export interface PaymentDetail {
+  id: string;
+  version: number;
+  kind: 'in' | 'out';
+  refNumber: string | null;
+  partyId: string | null;
+  partyName: string;
+  amountPaise: number;
+  paymentTypeId: string | null;
+  txnDate: string;
+  txnTimeSeconds: number | null;
+  description: string | null;
+  deleted: boolean;
+  links: LinkDetail[];
+}
+
+// ------------------------------------------------------------------ reports
+
+export interface Dashboard {
+  today: string;
+  salesCount: number;
+  salesTotalPaise: number;
+  receivedTodayPaise: number;
+  toCollectPaise: number;
+  topToCollect: PartyOption[];
+  lowStock: ItemRow[];
+}
+
+export interface SalesDayRow {
+  date: string;
+  count: number;
+  totalPaise: number;
+  receivedPaise: number;
+  unpaidPaise: number;
+}
+
+export interface SalesByDay {
+  rows: SalesDayRow[];
+  totals: Omit<SalesDayRow, 'date'>;
+}
+
+export interface PartyBalances {
+  rows: PartyRow[];
+  toCollectPaise: number;
+  toPayPaise: number;
+  netPaise: number;
+}
+
+export interface StockRow {
+  id: string;
+  name: string;
+  unitShort: string | null;
+  stockMilli: number;
+  purchasePricePaise: number;
+  valuePaise: number;
+}
+
+export interface StockSummary {
+  rows: StockRow[];
+  totalQtyMilli: number;
+  totalValuePaise: number;
+}
+
+export interface DayBookRow {
+  id: string;
+  txnType: string;
+  refNumber: string | null;
+  partyName: string;
+  totalPaise: number;
+  paidPaise: number;
+  balancePaise: number;
+  timeSeconds: number | null;
+}
+
+export interface DayBook {
+  date: string;
+  rows: DayBookRow[];
+  adjustments: { id: string; itemName: string; type: string; quantityMilli: number; description: string | null }[];
+  totalsByType: Record<string, { count: number; totalPaise: number; paidPaise: number }>;
+}
+
+// ----------------------------------------------------------------- settings
+
+export interface BusinessProfile {
+  id: string | null;
+  version: number;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  logoDataUrl: string | null;
+}
+
+export interface BusinessProfileInput {
+  name: string;
+  phone: string | null;
+  address: string | null;
+  /** undefined = keep, null = remove, string = new logo as a data URL. */
+  logoDataUrl?: string | null;
+}
+
+export interface AppSettings {
+  roundOffDefault: boolean;
+  defaultPaymentTypeId: string | null;
+}

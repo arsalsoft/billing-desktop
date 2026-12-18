@@ -12,19 +12,28 @@ import type { Db } from './open';
  *   sale_return           - amount left unpaid on the return
  *   purchase_return       + amount left unpaid on the return
  * Other types do not change a party's balance.
+ * balanceEffectSql gives this as an SQL expression for one row (alias t).
  */
+export const balanceEffectSql = (t = 't') => `CASE ${t}.txn_type
+    WHEN 'sale' THEN ${t}.balance_paise
+    WHEN 'purchase' THEN -${t}.balance_paise
+    WHEN 'payment_in' THEN -${t}.paid_paise
+    WHEN 'payment_out' THEN ${t}.paid_paise
+    WHEN 'party_opening_balance' THEN ${t}.balance_paise
+    WHEN 'sale_return' THEN -${t}.balance_paise
+    WHEN 'purchase_return' THEN ${t}.balance_paise
+    ELSE 0 END`;
+
 export const PARTY_BALANCE_SQL = `
-  SELECT COALESCE(SUM(CASE txn_type
-    WHEN 'sale' THEN balance_paise
-    WHEN 'purchase' THEN -balance_paise
-    WHEN 'payment_in' THEN -paid_paise
-    WHEN 'payment_out' THEN paid_paise
-    WHEN 'party_opening_balance' THEN balance_paise
-    WHEN 'sale_return' THEN -balance_paise
-    WHEN 'purchase_return' THEN balance_paise
-    ELSE 0 END), 0) AS balance
-  FROM transactions
-  WHERE party_id = ? AND deleted_at IS NULL`;
+  SELECT COALESCE(SUM(${balanceEffectSql('t')}), 0) AS balance
+  FROM transactions t
+  WHERE t.party_id = ? AND t.deleted_at IS NULL`;
+
+/** SQL expression: how one line (alias l, of transaction t) moves its item's stock. */
+export const stockEffectSql = (l = 'l', t = 't') => `(CASE ${t}.txn_type
+    WHEN 'purchase' THEN 1 WHEN 'sale_return' THEN 1
+    WHEN 'sale' THEN -1 WHEN 'purchase_return' THEN -1 ELSE 0 END
+    * (${l}.quantity_milli + ${l}.free_quantity_milli))`;
 
 /**
  * How stock moves. Line quantities are in the item's base unit.
@@ -36,10 +45,7 @@ export const ITEM_STOCK_SQL = `
   SELECT
     COALESCE((SELECT SUM(CASE adjustment_type WHEN 'reduce' THEN -quantity_milli ELSE quantity_milli END)
               FROM stock_adjustments WHERE item_id = @item AND deleted_at IS NULL), 0)
-  + COALESCE((SELECT SUM(CASE t.txn_type
-                  WHEN 'purchase' THEN 1 WHEN 'sale_return' THEN 1
-                  WHEN 'sale' THEN -1 WHEN 'purchase_return' THEN -1 ELSE 0 END
-                * (l.quantity_milli + l.free_quantity_milli))
+  + COALESCE((SELECT SUM(${stockEffectSql('l', 't')})
               FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id
               WHERE l.item_id = @item AND l.deleted_at IS NULL AND t.deleted_at IS NULL), 0)
   AS stock`;

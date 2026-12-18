@@ -1,0 +1,41 @@
+import type { AppSettings, BusinessProfile } from '../../shared/api-types';
+import type { Db } from '../open';
+
+export const SETTING_KEYS = {
+  roundOffDefault: 'sale.round_off_default',
+  defaultPaymentTypeId: 'payment.default_type_id',
+} as const;
+
+export function getSetting(db: Db, key: string): string | null {
+  const r = db
+    .prepare(`SELECT value FROM settings WHERE key = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1`)
+    .get(key) as { value: string | null } | undefined;
+  return r ? r.value : null;
+}
+
+export function getAppSettings(db: Db): AppSettings {
+  const round = getSetting(db, SETTING_KEYS.roundOffDefault);
+  let payType = getSetting(db, SETTING_KEYS.defaultPaymentTypeId);
+  if (!payType) {
+    const cash = db
+      .prepare(`SELECT id FROM payment_types WHERE deleted_at IS NULL ORDER BY kind = 'cash' DESC, legacy_id LIMIT 1`)
+      .get() as { id: string } | undefined;
+    payType = cash?.id ?? null;
+  }
+  return { roundOffDefault: round === null ? true : round === '1', defaultPaymentTypeId: payType };
+}
+
+export function getBusinessProfile(db: Db): BusinessProfile {
+  const p = db
+    .prepare(`SELECT * FROM business_profile WHERE deleted_at IS NULL ORDER BY created_at LIMIT 1`)
+    .get() as Record<string, any> | undefined;
+  if (!p) return { id: null, version: 0, name: '', phone: null, address: null, logoDataUrl: null };
+  let logo: string | null = null;
+  if (p.logo_image_id) {
+    const img = db.prepare(`SELECT mime, data FROM images WHERE id = ?`).get(p.logo_image_id) as
+      | { mime: string; data: Buffer }
+      | undefined;
+    if (img) logo = `data:${img.mime};base64,${img.data.toString('base64')}`;
+  }
+  return { id: p.id, version: p.version, name: p.name, phone: p.phone, address: p.address, logoDataUrl: logo };
+}

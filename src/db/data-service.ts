@@ -98,6 +98,21 @@ export class DataService {
     });
   }
 
+  /** Brings back a soft-deleted row. Written to the outbox as an update. */
+  restore(table: SyncedTable, id: string, opts: WriteOptions = {}): Row {
+    this.columns(table);
+    return this.transaction(() => {
+      const current = this.get(table, id);
+      if (!current) throw new DataServiceError(`${table} ${id} not found`);
+      if (!current.deleted_at) return current;
+      const saved = this.stmt(
+        `UPDATE ${table} SET deleted_at = NULL, updated_at = @now, device_id = @device_id, version = version + 1 WHERE id = @id RETURNING *`,
+      ).get({ id, now: nowIso(), device_id: this.deviceId }) as Row;
+      this.writeOutbox(table, saved, 'update', opts);
+      return saved;
+    });
+  }
+
   get(table: SyncedTable, id: string): Row | undefined {
     this.columns(table);
     return this.stmt(`SELECT * FROM ${table} WHERE id = ?`).get(id) as Row | undefined;

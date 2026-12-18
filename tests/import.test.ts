@@ -39,7 +39,7 @@ describe('legacy import', () => {
     expect(summary.tables.kb_names).toEqual({ read: 3, written: 3 });
     expect(summary.tables.kb_settings).toEqual({ read: 2, written: 2 });
     expect(Object.keys(summary.skippedTables)).toEqual(
-      expect.arrayContaining(['recycle_bin', 'kb_fts_vtable_content', 'kb_images']),
+      expect.arrayContaining(['recycle_bin', 'kb_fts_vtable_content']),
     );
     expect(summary.unknownTablesWithRows).toEqual({});
 
@@ -77,6 +77,9 @@ describe('legacy import', () => {
         JOIN parties p ON p.id = r.party_id JOIN items i ON i.id = r.item_id`)).toEqual({ sale_price_paise: 4500, p: 1, i: 1 });
       expect(one(db, 'SELECT * FROM stock_adjustments WHERE legacy_id = 1')).toMatchObject({ adjustment_type: 'opening_stock', quantity_milli: 100000 });
       expect(one(db, 'SELECT name FROM business_profile').name).toBe('Test Mart');
+      // the business logo goes to the local images table
+      expect(summary.tables.kb_images).toEqual({ read: 1, written: 1 });
+      expect(one(db, `SELECT i.mime FROM business_profile b JOIN images i ON i.id = b.logo_image_id`).mime).toBe('image/png');
       // every imported row has a uuid and an initial-load outbox row
       const synced = [
         'business_profile', 'units', 'unit_conversions', 'item_categories', 'items', 'party_groups', 'parties', 'party_addresses',

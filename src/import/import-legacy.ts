@@ -4,6 +4,7 @@ import { computeItemStock, computePartyBalance } from '../db/ledger';
 import { openDatabase, type Db } from '../db/open';
 import type { SyncedTable } from '../db/tables';
 import { toPctMilli, toMilli, toPaise } from '../db/units';
+import { storeImage } from '../db/flows/settings';
 import {
   IMPORTED_TABLES,
   LEGACY_ADJ_TYPES,
@@ -125,7 +126,28 @@ export function runImport(src: Db, db: Db): ImportSummary {
 
   ds.transaction(() => {
     // ---------------------------------------------------------- business
+    // Only the business logo is imported from the image table (local images table).
+    const images = count('kb_images');
+    const logoIds = new Map<number, string>();
+    for (const img of legacyRows(src, 'kb_images', 'image_id')) {
+      images.read++;
+      const used = legacyRows(src, 'kb_firms', 'firm_id').some((f) => f.firm_logo === img.image_id);
+      const data = img.image_bitmap as Buffer | null;
+      if (!used) {
+        unmapped('kb_images', img.image_id, 'not the business logo');
+        continue;
+      }
+      const mime = !data ? null : data[0] === 0x89 && data[1] === 0x50 ? 'image/png' : data[0] === 0xff && data[1] === 0xd8 ? 'image/jpeg' : null;
+      if (!data || !mime) {
+        unmapped('kb_images', img.image_id, 'logo is not a PNG or JPEG image');
+        continue;
+      }
+      logoIds.set(img.image_id, storeImage(db, mime, data));
+      images.written++;
+    }
+
     importTable('kb_firms', 'firm_id', 'business_profile', (r) => ({
+      logo_image_id: logoIds.get(r.firm_logo) ?? null,
       name: str(r.firm_name) ?? '',
       phone: str(r.firm_phone),
       email: str(r.firm_email),

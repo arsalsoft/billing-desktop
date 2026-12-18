@@ -1,0 +1,220 @@
+import type { SaleInput, SaveResult } from '../../shared/api-types';
+import { calcBill, paymentStatus } from '../../shared/bill-math';
+import { formatAmount, formatQty } from '../../shared/format';
+import type { DataService, Row } from '../data-service';
+import type { Db } from '../open';
+import { FlowError, checkVersion, clean, linkedTotal, refreshAll, refreshBillStatus, requireDate } from './common';
+import { takeNumber } from './numbering';
+
+/**
+ * Creates or edits a sale bill. Everything happens in one SQL transaction:
+ * bill, lines, number, links, stock and balance.
+ *
+ * Saving again with the same id and no version (double click, second window)
+ * changes nothing and returns the saved bill.
+ */
+export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult {
+  return ds.transaction(() => {
+    const existing = ds.get('transactions', input.id);
+    if (existing && input.version === undefined) {
+      return { id: existing.id, refNumber: existing.ref_number as string, duplicate: true, warnings: [] };
+    }
+    if (existing) {
+      if (existing.txn_type !== 'sale') throw new FlowError('This is not a sale bill.');
+      checkVersion(existing, input.version, 'bill');
+    } else if (input.version !== undefined) {
+      throw new FlowError('This bill no longer exists.');
+    }
+
+    const warnings: string[] = [];
+    requireDate(input.txnDate, 'bill date');
+    requireDate(input.dueDate, 'due date');
+    if (input.dueDate < input.txnDate) throw new FlowError('Due date cannot be before the bill date.');
+    if (input.lines.length === 0) throw new FlowError('Add at least one item.');
+
+    // Party: a saved party, or a walk-in name.
+    let partyId: string | null = input.partyId;
+    if (partyId) {
+      const party = ds.get('parties', partyId);
+      if (!party) throw new FlowError('Party not found.');
+      if (party.deleted_at && partyId !== existing?.party_id) throw new FlowError('This party was deleted.');
+    } else {
+      partyId = null;
+    }
+
+    // Lines: new lines need a live item; old lines may keep a deleted item.
+    const oldLines = existing
+      ? (db
+          .prepare(`SELECT * FROM transaction_lines WHERE transaction_id = ? AND deleted_at IS NULL`)
+          .all(existing.id) as Row[])
+      : [];
+    const oldById = new Map(oldLines.map((l) => [l.id, l]));
+    for (const l of input.lines) {
+      if (!(l.quantityMilli > 0)) throw new FlowError('Quantity must be more than 0.');
+      if (l.pricePaise < 0) throw new FlowError('Price cannot be negative.');
+      const item = ds.get('items', l.itemId);
+      if (!item) throw new FlowError('Item not found.');
+      const old = l.id ? oldById.get(l.id) : undefined;
+      if (item.deleted_at && old?.item_id !== l.itemId) throw new FlowError(`Item "${item.name}" was deleted.`);
+    }
+
+    const math = calcBill({
+      lines: input.lines,
+      discountMode: input.discountMode,
+      discountPctMilli: input.discountPctMilli,
+      discountPaise: input.discountPaise,
+      roundOff: input.roundOff,
+    });
+    if (math.discountPaise > math.subtotalPaise) throw new FlowError('Discount is more than the bill.');
+    if (input.receivedPaise < 0) throw new FlowError('Received cannot be negative.');
+    if (!partyId && input.receivedPaise !== math.totalPaise) {
+      throw new FlowError('A walk-in sale must be paid in full. Pick a saved party to sell on credit.');
+    }
+    const balance = math.totalPaise - input.receivedPaise;
+    if (balance < 0) {
+      warnings.push(`Received is Rs ${formatAmount(-balance)} more than the bill; it is kept as advance for the party.`);
+    }
+
+    const fields = {
+      party_id: partyId,
+      party_display_name: partyId ? null : clean(input.walkInName),
+      txn_date: input.txnDate,
+      txn_time_seconds: input.txnTimeSeconds,
+      due_date: input.dueDate,
+      description: clean(input.description),
+      payment_type_id: input.paymentTypeId,
+      discount_pct_milli: math.discountPctMilli,
+      discount_paise: math.discountPaise,
+      round_off_paise: math.roundOffPaise,
+      total_paise: math.totalPaise,
+      paid_paise: input.receivedPaise,
+      balance_paise: balance,
+      payment_status: paymentStatus(math.totalPaise, balance),
+    };
+
+    let saved: Row;
+    if (!existing) {
+      const ref = takeNumber(db, ds, 'sale');
+      saved = ds.insert('transactions', { id: input.id, txn_type: 'sale', ref_number: ref, ...fields });
+    } else {
+      saved = ds.update('transactions', existing.id, fields);
+      // Links of another party's payments cannot stay on this bill.
+      const links = db
+        .prepare(`SELECT * FROM payment_links WHERE bill_id = ? AND deleted_at IS NULL ORDER BY created_at DESC`)
+        .all(existing.id) as Row[];
+      let unlinked = 0;
+      if (partyId !== existing.party_id) {
+        for (const l of links) {
+          ds.softDelete('payment_links', l.id);
+          unlinked += l.amount_paise as number;
+        }
+      } else {
+        // Total went below what was paid: free the newest links first.
+        let over = linkedTotal(db, existing.id) - Math.max(0, balance);
+        for (const l of links) {
+          if (over <= 0) break;
+          const amount = l.amount_paise as number;
+          if (amount <= over) {
+            ds.softDelete('payment_links', l.id);
+            over -= amount;
+            unlinked += amount;
+          } else {
+            ds.update('payment_links', l.id, { amount_paise: amount - over });
+            unlinked += over;
+            over = 0;
+          }
+        }
+      }
+      if (unlinked > 0) {
+        warnings.push(`Rs ${formatAmount(unlinked)} of linked payments no longer fits this bill; it stays with the party as advance.`);
+      }
+      refreshBillStatus(db, ds, existing.id);
+    }
+
+    // Lines: update kept ones, add new ones, soft delete removed ones.
+    const keep = new Set<string>();
+    input.lines.forEach((l, i) => {
+      const values = {
+        line_no: i + 1,
+        item_id: l.itemId,
+        quantity_milli: l.quantityMilli,
+        unit_id: l.unitId,
+        price_paise: l.pricePaise,
+        total_paise: math.lineTotals[i],
+      };
+      const old = l.id ? oldById.get(l.id) : undefined;
+      if (old) {
+        keep.add(old.id);
+        const changed = Object.entries(values).some(([k, v]) => old[k] !== v);
+        if (changed) ds.update('transaction_lines', old.id, values);
+      } else {
+        ds.insert('transaction_lines', { transaction_id: saved.id, ...values });
+      }
+    });
+    for (const old of oldLines) if (!keep.has(old.id)) ds.softDelete('transaction_lines', old.id);
+
+    const itemIds = [...input.lines.map((l) => l.itemId), ...oldLines.map((l) => l.item_id as string)];
+    refreshAll(db, ds, [partyId, existing?.party_id as string | null], itemIds);
+
+    // Warn (never block) when stock went below zero.
+    for (const id of new Set(input.lines.map((l) => l.itemId))) {
+      const item = ds.get('items', id)!;
+      if ((item.stock_qty_milli as number) < 0) {
+        warnings.push(`"${item.name}" stock is now ${formatQty(item.stock_qty_milli as number)}.`);
+      }
+    }
+    return { id: saved.id, refNumber: saved.ref_number as string, duplicate: false, warnings };
+  });
+}
+
+/**
+ * Soft deletes a sale with its lines. Payments linked to it are unlinked and stay
+ * with the party as advance. Returns warnings to show.
+ */
+export function deleteSale(db: Db, ds: DataService, id: string): { warnings: string[] } {
+  return ds.transaction(() => {
+    const bill = ds.get('transactions', id);
+    if (!bill || bill.txn_type !== 'sale') throw new FlowError('Bill not found.');
+    if (bill.deleted_at) return { warnings: [] };
+    const warnings: string[] = [];
+    const links = db
+      .prepare(`SELECT * FROM payment_links WHERE bill_id = ? AND deleted_at IS NULL`)
+      .all(id) as Row[];
+    let unlinked = 0;
+    for (const l of links) {
+      ds.softDelete('payment_links', l.id);
+      unlinked += l.amount_paise as number;
+    }
+    if (unlinked > 0) {
+      warnings.push(`Rs ${formatAmount(unlinked)} of payments was linked to this bill. It stays with the party as advance.`);
+    }
+    // Bill first, then its lines: lines deleted with the bill have deleted_at >= the bill's.
+    ds.softDelete('transactions', id);
+    const lines = db
+      .prepare(`SELECT * FROM transaction_lines WHERE transaction_id = ? AND deleted_at IS NULL`)
+      .all(id) as Row[];
+    for (const l of lines) ds.softDelete('transaction_lines', l.id);
+    refreshAll(db, ds, [bill.party_id as string], lines.map((l) => l.item_id as string));
+    return { warnings };
+  });
+}
+
+/** Brings a deleted sale back with the lines deleted with it. Its number is kept. */
+export function restoreSale(db: Db, ds: DataService, id: string): void {
+  ds.transaction(() => {
+    const bill = ds.get('transactions', id);
+    if (!bill || bill.txn_type !== 'sale') throw new FlowError('Bill not found.');
+    if (!bill.deleted_at) return;
+    if (bill.party_id) {
+      const party = ds.get('parties', bill.party_id as string);
+      if (party?.deleted_at) throw new FlowError('The party of this bill was deleted. Restore the party first.');
+    }
+    const lines = db
+      .prepare(`SELECT * FROM transaction_lines WHERE transaction_id = ? AND deleted_at >= ?`)
+      .all(id, bill.deleted_at) as Row[];
+    ds.restore('transactions', id);
+    for (const l of lines) ds.restore('transaction_lines', l.id);
+    refreshBillStatus(db, ds, id);
+    refreshAll(db, ds, [bill.party_id as string], lines.map((l) => l.item_id as string));
+  });
+}
