@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.2 (2026-12-18)
+
+- Money shows in lakh and crore (2,38,45,990.68)
+- A new sale starts in Credit and remembers your last choice
+- All reports: profit and loss, bill-wise profit, cash flow, balance sheet, party and item reports, low stock, discounts, expenses
+- Find any report by typing its name; download as Excel or PDF, or print
+
 ## 0.1.1 (2026-12-18)
 
 - New Home screen with sales, money to receive and pay, low stock, stock value and cash in hand

@@ -1,7 +1,7 @@
 {
   "name": "shop-billing",
   "productName": "ArsalSoft Billing",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Billing by ArsalSoft: billing and stock for the shop.",
   "author": "Arslan",
