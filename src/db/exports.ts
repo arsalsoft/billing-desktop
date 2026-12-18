@@ -2,7 +2,7 @@
 // screen shows, all of them (no paging), plus totals.
 import { TXN_LABELS, type BillFilter } from '../shared/api-types';
 import { rangeForFileName } from '../shared/date-presets';
-import { formatDate } from '../shared/format';
+import { formatDate, formatMoney } from '../shared/format';
 import type { Db } from './open';
 import { listBills } from './queries/bills';
 import { expensesByCategory } from './queries/expenses';
@@ -346,7 +346,7 @@ export function buildExportTable(db: Db, req: ExportRequest): ExportTable {
   }
 }
 
-const rs = (paise: number) => `Rs ${(paise / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const rs = (paise: number) => formatMoney(paise);
 
 /** "Sales 2026-12-01 to 2026-12-18" (no extension), safe for Windows. */
 export function exportFileBase(t: ExportTable): string {

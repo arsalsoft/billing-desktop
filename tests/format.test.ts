@@ -6,8 +6,16 @@ import {
 
 describe('display', () => {
   it('money with 3-digit grouping and 2 decimals', () => {
-    expect(formatMoney(12345600)).toBe('Rs 123,456.00');
-    expect(formatAmount(1234567890)).toBe('12,345,678.90');
+    expect(formatMoney(12345600)).toBe('Rs 1,23,456.00');
+    expect(formatAmount(1234567890)).toBe('1,23,45,678.90');
+    // lakh / crore, the way the shop reads money
+    expect(formatAmount(2384599068)).toBe('2,38,45,990.68');
+    expect(formatAmount(647723245)).toBe('64,77,232.45');
+    expect(formatAmount(51229000)).toBe('5,12,290.00');
+    expect(formatAmount(99999)).toBe('999.99');
+    expect(formatAmount(100000)).toBe('1,000.00');
+    expect(formatAmount(-1916375113)).toBe('-1,91,63,751.13');
+    expect(formatQty(123456789)).toBe('1,23,456.789');
     expect(formatAmount(-5)).toBe('-0.05');
     expect(formatAmount(0)).toBe('0.00');
   });

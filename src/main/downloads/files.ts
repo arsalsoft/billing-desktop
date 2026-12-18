@@ -25,9 +25,16 @@ export function excelValue(c: ExportColumn, v: Cell): string | number | Date | n
   }
 }
 
+/**
+ * Excel keeps real numbers; these show them in lakh / crore (1,23,45,678.00).
+ * Excel allows two conditions, so a negative below -1 lakh shows 3-digit groups.
+ */
+export const INDIAN_MONEY_FORMAT = '[>=10000000]##\\,##\\,##\\,##0.00;[>=100000]##\\,##\\,##0.00;##,##0.00';
+export const INDIAN_QTY_FORMAT = '[>=10000000]##\\,##\\,##\\,##0.00#;[>=100000]##\\,##\\,##0.00#;##,##0.00#';
+
 const FORMATS: Partial<Record<ExportColumn['type'], string>> = {
-  money: '#,##0.00',
-  qty: '#,##0.00#',
+  money: INDIAN_MONEY_FORMAT,
+  qty: INDIAN_QTY_FORMAT,
   number: '0',
   date: 'dd/mm/yyyy',
 };

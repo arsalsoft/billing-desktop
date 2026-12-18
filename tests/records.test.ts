@@ -229,7 +229,8 @@ describe('downloads', () => {
     expect((row.getCell(1).value as Date).toISOString().slice(0, 10)).toBe(TODAY);
     expect(row.getCell(3).value).toBe('نمونہ گاہک');
     expect(row.getCell(4).value).toBe(308.63); // a number, not text
-    expect(ws.getColumn(4).numFmt).toBe('#,##0.00');
+    // lakh / crore display (exceljs drops the \ before the commas when reading back)
+    expect(ws.getColumn(4).numFmt).toMatch(/^\[>=10000000\]##.?,##.?,##.?,##0\.00;\[>=100000\]##.?,##.?,##0\.00;##,##0\.00$/);
     const totals = ws.getRow(7);
     expect(totals.getCell(4).value).toBe(308.63);
     expect(totals.font?.bold).toBe(true);

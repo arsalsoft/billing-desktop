@@ -91,10 +91,18 @@ note(`Item A price ${rs(plainItem.salePricePaise)}; item B default ${rs(rateItem
 await shot('01-home');
 
 /** New sales load the counter party first; wait for it so keys go where they should. */
-const saleReady = async () => {
+const saleReady = async (counter = false) => {
   await page.waitForSelector('.sale-screen');
-  await page.waitForSelector('.tag-counter', { timeout: 3000 }).catch(() => undefined);
+  if (counter) await page.waitForSelector('.tag-counter', { timeout: 3000 }).catch(() => undefined);
   await page.waitForTimeout(150);
+};
+/** Cash / Credit is remembered on this computer: set the one wanted. */
+const saleMode = async (mode) => {
+  const on = (await page.textContent('.mode-switch button.on'))?.trim().toLowerCase();
+  if (on !== mode) {
+    await key('Alt+c');
+    await page.waitForTimeout(300);
+  }
 };
 const pickParty = async (name) => {
   await key('Alt+a'); // new sales start on the counter party; go to the party box (its text is selected)
@@ -119,8 +127,8 @@ let t0 = Date.now();
 await key('Alt+s');
 await saleReady();
 const openMs = Date.now() - t0;
-await key('Alt+c'); // Credit: the party pays later (the cursor goes to the party box)
-await page.waitForTimeout(150);
+await saleMode('credit'); // the cursor is in the party box
+await key('Alt+a');
 await type(creditParty.name);
 await key('Enter');
 await page.waitForTimeout(300);
@@ -139,6 +147,8 @@ note(`Timing: sale screen opened in ${openMs} ms, save to back on Home in ${save
 // ---------------------------------------------- sale 2: walk-in, save and new
 await key('Alt+s');
 await saleReady();
+await saleMode('cash'); // counter sale (remembered for the next bills)
+await saleReady(true);
 await pickParty('Walk-in Test Buyer');
 await addItem(plainItem.name, '1');
 await shot('03-sale-walk-in');

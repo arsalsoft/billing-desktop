@@ -1,14 +1,18 @@
 // Display and parsing of money, quantities, percentages and dates.
 // Stored values are integers: paise, thousandths of a unit, thousandths of a percent.
-// Grouping is 3 digits everywhere (123,456.00), never 1,23,456.00.
+// Grouping is lakh / crore, the way the shop reads money: 2,38,45,990.68 (not 23,845,990.68).
+// The last 3 digits make one group, then groups of 2.
 
 export const CURRENCY = 'Rs';
 
-function group(intPart: string): string {
-  return intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+export function group(intPart: string): string {
+  if (intPart.length <= 3) return intPart;
+  const last3 = intPart.slice(-3);
+  const rest = intPart.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+  return `${rest},${last3}`;
 }
 
-/** 12345678 paise -> "123,456.78" (no currency sign). */
+/** 12345678 paise -> "1,23,456.78" (no currency sign). */
 export function formatAmount(paise: number): string {
   const neg = paise < 0;
   const abs = Math.abs(Math.round(paise));
@@ -17,7 +21,7 @@ export function formatAmount(paise: number): string {
   return `${neg ? '-' : ''}${group(String(rupees))}.${rest}`;
 }
 
-/** 12345678 paise -> "Rs 123,456.78" */
+/** 12345678 paise -> "Rs 1,23,456.78" */
 export const formatMoney = (paise: number): string => `${CURRENCY} ${formatAmount(paise)}`;
 
 /** Quantity in thousandths -> "12.50" (3 decimals only when needed). */

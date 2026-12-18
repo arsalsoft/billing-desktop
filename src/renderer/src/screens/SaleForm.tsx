@@ -76,6 +76,23 @@ const emptyLine = (): Line => ({
   baseUnitId: null,
 });
 
+const SALE_MODE_KEY = 'sale.mode';
+/** The last Cash / Credit choice on this computer; Credit when none was made yet. */
+export function lastSaleMode(): SaleMode {
+  try {
+    return localStorage.getItem(SALE_MODE_KEY) === 'cash' ? 'cash' : 'credit';
+  } catch {
+    return 'credit';
+  }
+}
+function rememberSaleMode(mode: SaleMode) {
+  try {
+    localStorage.setItem(SALE_MODE_KEY, mode);
+  } catch {
+    /* not remembered: fine */
+  }
+}
+
 /** Sale bills, and purchase bills (kind = 'purchase': supplier, supplier bill no., purchase prices). */
 export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sale' | 'purchase'; tabId?: string }) {
   const isPurchase = kind === 'purchase';
@@ -89,7 +106,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
   const blank = (): Form => {
     const today = isoDate();
     return {
-      mode: 'cash',
+      mode: isPurchase ? 'credit' : lastSaleMode(),
       id: newId(),
       refNumber: null,
       deleted: false,
@@ -154,7 +171,8 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
 
   /** New bills start with the counter party (if the shop has one), ready for items. */
   const startNew = async () => {
-    if (isPurchase) {
+    // Credit (the default, like the old program): the party is picked first.
+    if (isPurchase || lastSaleMode() === 'credit') {
       requestAnimationFrame(() => partyRef.current?.focus());
       return;
     }
@@ -342,6 +360,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
   /** Cash: the counter party (or walk-in), paid in full. Credit: pick the party, nothing received. */
   const setMode = async (mode: SaleMode) => {
     if (isPurchase || f.mode === mode || f.deleted) return;
+    rememberSaleMode(mode);
     if (mode === 'credit') {
       const keepParty = f.party && f.party.id !== settings.counterPartyId;
       update((cur) => ({ mode, receivedTouched: false, receivedPaise: 0, ...(keepParty ? {} : { party: null, partyText: '', nameOnBill: '', rates: {} }) }));
@@ -354,6 +373,8 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
       if (counter) {
         const rates = await api.partyRates(counter.id);
         update((cur) => (cur.party ? {} : { party: counter, partyText: counter.name, rates }));
+        // like a new cash sale: ready for items (Alt+A goes back to the party box, text selected)
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.lines tbody input')?.focus());
       }
     }
   };
