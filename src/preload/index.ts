@@ -6,6 +6,17 @@ contextBridge.exposeInMainWorld('shop', {
   problem: () => ipcRenderer.invoke('app:problem'),
   importOld: () => ipcRenderer.invoke('data:importOld'),
   makeReminders: (partyIds: string[]) => ipcRenderer.invoke('reminder:make', partyIds),
+  localBackup: {
+    status: () => ipcRenderer.invoke('localBackup:status'),
+    chooseFolder: () => ipcRenderer.invoke('localBackup:chooseFolder'),
+    now: () => ipcRenderer.invoke('localBackup:now'),
+    restore: (name: string) => ipcRenderer.invoke('localBackup:restore', name),
+    onChanged: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on('localBackup:changed', listener);
+      return () => ipcRenderer.removeListener('localBackup:changed', listener);
+    },
+  },
   auth: {
     status: () => ipcRenderer.invoke('auth:status'),
     login: (userId: string, pin: string) => ipcRenderer.invoke('auth:login', userId, pin),

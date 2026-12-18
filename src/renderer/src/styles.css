@@ -496,3 +496,6 @@ tr.deleted-row td { color: var(--muted); text-decoration: line-through; }
 /* names and other data keep their own direction inside the right-to-left page */
 .lang-ur td, .lang-ur .hc-list span, .lang-ur .opt b, .lang-ur .party-card h2 { unicode-bidi: plaintext; }
 .lang-ur .ellipsis { direction: rtl; }
+.kv-list { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+.kv-list dt { color: var(--muted); }
+.kv-list dd { margin: 0; word-break: break-all; }

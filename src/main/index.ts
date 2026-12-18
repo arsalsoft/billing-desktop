@@ -1,5 +1,5 @@
 import { app, BrowserWindow, clipboard, ipcMain, Menu, powerMonitor } from 'electron';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createApi, type ApiImpl, type ApiMethod } from '../db/api';
 import { DataService } from '../db/data-service';
 import { FlowError } from '../db/flows/common';
@@ -9,6 +9,8 @@ import { appMadeSales, prepareImport, switchToImported } from '../db/import-swit
 import { dialog } from 'electron';
 import { UpdateService } from './update/service';
 import { checkCall, forSalesman, OWNER_ONLY_MESSAGE, type Session } from './permissions';
+import { backupFileName, checkBackupFile, KEEP_DAYS, listBackups, makeLocalBackup, readConfig, restoreLocalBackup, writeConfig } from './local-backup';
+import { existsSync } from 'node:fs';
 import { checkPin, listUsers, loginRequired } from '../db/flows/users';
 import { safetyCopyBeforeMigrate } from './update/safety';
 import type { AppInfo } from '../shared/api-types';
@@ -44,6 +46,27 @@ const needsLogin = () => !!db && loginRequired(db);
 const currentSession = (): Session | null => (needsLogin() ? session : null);
 
 const safetyDir = () => join(app.getPath('userData'), 'safety');
+const localBackupConfig = () => join(app.getPath('userData'), 'local-backup.json');
+
+/**
+ * The second backup (folder or USB drive). Quietly does nothing until a folder is chosen; a
+ * missing folder is recorded for Settings > Backup, never shown as an error popup.
+ */
+async function runLocalBackup(onlyIfNoneToday = false): Promise<void> {
+  if (!db || !unlocked()) return;
+  const cfg = readConfig(localBackupConfig());
+  if (!cfg.folder) return;
+  const today = isoDate();
+  if (onlyIfNoneToday && cfg.lastFile === backupFileName(today) && listBackups(cfg.folder).some((f) => f.day === today)) return;
+  try {
+    const file = await makeLocalBackup(db, cfg.folder, today);
+    writeConfig(localBackupConfig(), { ...cfg, lastAt: new Date().toISOString(), lastFile: basename(file), lastError: null });
+  } catch (err) {
+    console.error('Local backup:', err);
+    writeConfig(localBackupConfig(), { ...cfg, lastError: (err as Error).message });
+  }
+  win?.webContents.send('localBackup:changed');
+}
 
 const LOCKED_MESSAGE = 'This computer is not activated.';
 const unlocked = () => !!license && license.status.unlocked;
@@ -248,6 +271,8 @@ if (!app.requestSingleInstanceLock()) {
       try {
         ds.actor = who ? { id: who.id, name: who.name } : null;
         const value = fn(...list);
+        // the day is closed: the second backup now
+        if (method === 'closeDay') void runLocalBackup();
         return { ok: true, value: who?.role === 'salesman' ? forSalesman(String(method), value) : value };
       } catch (err) {
         // Messages from flows are for the user; others are logged and shown plainly.
@@ -316,8 +341,58 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('backup:online', () => withBackup((b) => b.kick()));
     powerMonitor.on('resume', () => backup?.kick());
 
+    // Second backup (folder / USB drive): owner only
+    const ownerOnly = () => (currentSession()?.role === 'salesman' ? OWNER_ONLY_MESSAGE : null);
+    const localStatus = () => {
+      const cfg = readConfig(localBackupConfig());
+      return { ...cfg, folderFound: !!cfg.folder && existsSync(cfg.folder), files: listBackups(cfg.folder), keepDays: KEEP_DAYS };
+    };
+    ipcMain.handle('localBackup:status', () => (ownerOnly() ? null : localStatus()));
+    ipcMain.handle('localBackup:chooseFolder', async () => {
+      if (ownerOnly() || !win) return localStatus();
+      const r = await dialog.showOpenDialog(win, { title: 'Folder for the daily backup (another disk or a USB drive)', properties: ['openDirectory', 'createDirectory'] });
+      if (!r.canceled && r.filePaths[0]) {
+        writeConfig(localBackupConfig(), { ...readConfig(localBackupConfig()), folder: r.filePaths[0], lastError: null });
+        await runLocalBackup();
+      }
+      return localStatus();
+    });
+    ipcMain.handle('localBackup:now', async () => {
+      if (ownerOnly()) return localStatus();
+      await runLocalBackup();
+      return localStatus();
+    });
+    ipcMain.handle('localBackup:restore', async (_e, name: string) => {
+      const no = ownerOnly();
+      if (no) return { ok: false, error: no };
+      const cfg = readConfig(localBackupConfig());
+      const file = cfg.folder ? listBackups(cfg.folder).find((f) => f.name === name) : undefined;
+      if (!cfg.folder || !file) return { ok: false, error: 'That backup is not in the folder.' };
+      const path = join(cfg.folder, file.name);
+      const problem = checkBackupFile(path);
+      if (problem) return { ok: false, error: problem };
+      try {
+        // stop everything that uses the data, put the copy in place, open again
+        backup?.stop();
+        backup = null;
+        db?.close();
+        db = null;
+        ds = null;
+        api = null;
+        const kept = restoreLocalBackup(databasePath(), path, safetyDir());
+        openShop();
+        return { ok: true, keptAt: kept, day: file.day };
+      } catch (err) {
+        console.error(err);
+        if (!db) openShop();
+        return { ok: false, error: `Restore failed: ${(err as Error).message}` };
+      }
+    });
+
     createWindow();
     if (unlocked() && !shopProblem) updates.start();
+    // the first start of the day makes the day's second backup
+    if (unlocked() && !shopProblem) setTimeout(() => void runLocalBackup(true), 5_000);
 
     // Revocation list (online only; offline keeps working), then a check every hour
     // (expiry, latest time seen).
@@ -332,7 +407,9 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  app.on('window-all-closed', () => {
+  app.on('window-all-closed', async () => {
+    // closing: the second backup first (at most 20 seconds)
+    await Promise.race([runLocalBackup(), new Promise((r) => setTimeout(r, 20_000))]);
     backup?.stop();
     db?.close();
     db = null;

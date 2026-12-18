@@ -1,3 +1,4 @@
+import type { LocalBackupStatus } from '../../../shared/ipc';
 import { useEffect, useState } from 'react';
 import type { SyncConflictRow } from '../../../shared/ipc';
 import { backupDot, useBackupStatus } from '../backup';
@@ -33,6 +34,7 @@ export function BackupTab() {
   if (s.state === 'not-configured') {
     return (
       <div className="form-grid">
+        <LocalBackupSection />
         <section className="card">
           <h2>Google Drive backup</h2>
           <p className="backup-state">
@@ -57,6 +59,7 @@ export function BackupTab() {
 
   return (
     <div className="form-grid">
+      <LocalBackupSection />
       <section className="card">
         <h2>Google Drive backup</h2>
         <p className="backup-state">
@@ -231,5 +234,94 @@ export function BackupTab() {
         )}
       </section>
     </div>
+  );
+}
+
+/** The second backup: every day a copy in a folder or on a USB drive, the last 30 days kept. */
+export function LocalBackupSection() {
+  const ui = useUi();
+  const [st, setSt] = useState<LocalBackupStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const load = () => window.shop.localBackup.status().then(setSt);
+    load();
+    return window.shop.localBackup.onChanged(load);
+  }, []);
+  const choose = async () => setSt(await window.shop.localBackup.chooseFolder());
+  const now = async () => {
+    setBusy(true);
+    const r = await window.shop.localBackup.now();
+    setBusy(false);
+    setSt(r);
+    if (r?.lastError) ui.toast(r.lastError, 'error');
+    else ui.toast('Backup made');
+  };
+  const restore = async (name: string, day: string) => {
+    const first = await ui.confirm(`Restore the backup of ${day.split('-').reverse().join('/')}?`, {
+      danger: true,
+      yes: 'Yes, restore',
+      body: <p>Everything entered after that backup will be gone from this computer. The data as it is now is kept in the safety folder first.</p>,
+    });
+    if (!first) return;
+    const second = await ui.confirm('Are you sure?', {
+      danger: true,
+      yes: 'Restore now',
+      body: <p>Last question: the app replaces its data with the backup of {day.split('-').reverse().join('/')} and starts again.</p>,
+    });
+    if (!second) return;
+    const r = await window.shop.localBackup.restore(name);
+    if (!r.ok) {
+      ui.toast(r.error, 'error');
+      return;
+    }
+    ui.toast('Backup restored. The data as it was is kept in the safety folder.');
+    setTimeout(() => window.location.reload(), 1500);
+  };
+  if (!st) return null;
+  const last = st.files[0];
+  return (
+    <section className="card">
+      <h2>Second backup (folder or USB)</h2>
+      <p className="muted small">
+        Every day, at the first start and when the app closes (and after closing the day), a full copy of the data goes to this folder. The
+        last {st.keepDays} days are kept.
+      </p>
+      <dl className="kv-list">
+        <dt>Folder</dt>
+        <dd className="mono">{st.folder ?? 'No folder chosen yet.'}</dd>
+        <dt>Last local backup</dt>
+        <dd>{st.lastAt ? new Date(st.lastAt).toLocaleString('en-GB') : 'No local backup yet.'}</dd>
+        <dt>Backups kept</dt>
+        <dd>{st.files.length}</dd>
+      </dl>
+      {st.lastError && <p className="warn-text">{st.lastError}</p>}
+      {st.folder && !st.folderFound && <p className="warn-text">The folder is not there now (is the USB drive plugged in?).</p>}
+      <div className="row">
+        <button type="button" className="btn" onClick={choose}>
+          Choose folder
+        </button>
+        <button type="button" className="btn btn-primary" disabled={!st.folder || busy} onClick={now}>
+          {busy ? 'Backing up…' : 'Back up now'}
+        </button>
+      </div>
+      {st.files.length > 0 && (
+        <table className="list">
+          <tbody>
+            {st.files.slice(0, 10).map((f) => (
+              <tr key={f.name}>
+                <td>{f.day.split('-').reverse().join('/')}</td>
+                <td className="c-num">{(f.sizeBytes / 1024 / 1024).toFixed(1)} MB</td>
+                <td className="c-act">
+                  <button type="button" className="btn btn-small" onClick={() => restore(f.name, f.day)}>
+                    Restore…
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {last && <p className="muted small">Newest: {last.name}</p>}
+    </section>
   );
 }

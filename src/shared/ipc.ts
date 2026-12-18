@@ -50,6 +50,14 @@ export interface ShopBridge {
   /** Settings > Data > Import old data (setup day). error '' = cancelled. */
   importOld(): Promise<ImportOldResult>;
   /** Statement PDFs + reminder messages (copied) for these parties; opens the folder. */
+  /** Second backup: a daily copy in a folder or on a USB drive (owner only; null for a salesman) */
+  localBackup: {
+    status(): Promise<LocalBackupStatus | null>;
+    chooseFolder(): Promise<LocalBackupStatus | null>;
+    now(): Promise<LocalBackupStatus | null>;
+    restore(name: string): Promise<{ ok: true; keptAt: string; day: string } | { ok: false; error: string }>;
+    onChanged(cb: () => void): () => void;
+  };
   /** Optional PIN log-in */
   auth: {
     status(): Promise<AuthStatus>;
@@ -177,4 +185,14 @@ export interface AuthStatus {
   user: AuthUser | null;
   /** Active users to pick from on the log-in screen. */
   users: { id: string; name: string; role: 'owner' | 'salesman' }[];
+}
+
+export interface LocalBackupStatus {
+  folder: string | null;
+  folderFound: boolean;
+  lastAt: string | null;
+  lastFile: string | null;
+  lastError: string | null;
+  files: { name: string; day: string; sizeBytes: number }[];
+  keepDays: number;
 }
