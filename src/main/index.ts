@@ -8,6 +8,8 @@ import { MigrationError, openDatabase, type Db } from '../db/open';
 import { appMadeSales, prepareImport, switchToImported } from '../db/import-switch';
 import { dialog } from 'electron';
 import { UpdateService } from './update/service';
+import { checkCall, forSalesman, OWNER_ONLY_MESSAGE, type Session } from './permissions';
+import { checkPin, listUsers, loginRequired } from '../db/flows/users';
 import { safetyCopyBeforeMigrate } from './update/safety';
 import type { AppInfo } from '../shared/api-types';
 import { PRODUCT_NAME, WINDOW_TITLE } from '../shared/brand';
@@ -31,6 +33,15 @@ let backup: BackupService | null = null;
 let updates: UpdateService | null = null;
 /** Set when the shop data could not be opened after an update: nothing else starts. */
 let shopProblem: string | null = null;
+/** Who is logged in (PIN log-in is optional: null while no users are set up). */
+let session: Session | null = null;
+/** Wrong PINs in a row, and until when log-in waits after too many. */
+let wrongPins = 0;
+let pinWaitUntil = 0;
+
+const needsLogin = () => !!db && loginRequired(db);
+/** The session requests run as: the logged-in user, or the owner while no PINs are set up. */
+const currentSession = (): Session | null => (needsLogin() ? session : null);
 
 const safetyDir = () => join(app.getPath('userData'), 'safety');
 
@@ -222,11 +233,22 @@ if (!app.requestSingleInstanceLock()) {
 
     // The screen calls api methods by name. Everything runs here, never SQL in the screen.
     ipcMain.handle('api', (_e, method: ApiMethod, args: unknown[]) => {
-      if (!unlocked() || !api) return { ok: false, error: LOCKED_MESSAGE };
+      if (!unlocked() || !api || !db || !ds) return { ok: false, error: LOCKED_MESSAGE };
+      if (needsLogin() && !session) return { ok: false, error: 'Log in with your PIN first.' };
       const fn = api[method] as ((...a: unknown[]) => unknown) | undefined;
       if (typeof fn !== 'function') throw new Error(`Unknown request: ${String(method)}`);
+      const list = Array.isArray(args) ? args : [];
+      const who = currentSession();
+      const shop = db;
+      const denied = checkCall(String(method), list, who, {
+        today: isoDate(),
+        entryDate: (id) => (shop.prepare(`SELECT txn_date FROM transactions WHERE id = ?`).get(id) as { txn_date: string } | undefined)?.txn_date ?? null,
+      });
+      if (denied) return { ok: false, error: denied };
       try {
-        return { ok: true, value: fn(...(Array.isArray(args) ? args : [])) };
+        ds.actor = who ? { id: who.id, name: who.name } : null;
+        const value = fn(...list);
+        return { ok: true, value: who?.role === 'salesman' ? forSalesman(String(method), value) : value };
       } catch (err) {
         // Messages from flows are for the user; others are logged and shown plainly.
         if (!(err instanceof FlowError)) console.error(err);
@@ -234,8 +256,40 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
 
-    registerReceiptHandlers(() => (unlocked() ? db : null), () => win);
-    registerDownloadHandlers(() => (unlocked() ? db : null), () => win);
+    // Log-in (optional PINs)
+    ipcMain.handle('auth:status', () => ({
+      required: needsLogin(),
+      user: currentSession(),
+      users: db && unlocked() ? listUsers(db).filter((u) => u.active).map(({ id, name, role }) => ({ id, name, role })) : [],
+    }));
+    ipcMain.handle('auth:login', (_e, userId: string, pin: string) => {
+      if (!db || !unlocked()) return { ok: false, error: LOCKED_MESSAGE };
+      const wait = Math.ceil((pinWaitUntil - Date.now()) / 1000);
+      if (wait > 0) return { ok: false, error: `Too many wrong PINs. Try again in ${wait} seconds.` };
+      const user = checkPin(db, userId, pin);
+      if (!user) {
+        wrongPins++;
+        if (wrongPins >= 5) {
+          pinWaitUntil = Date.now() + 30_000;
+          wrongPins = 0;
+        }
+        return { ok: false, error: 'Wrong PIN.' };
+      }
+      wrongPins = 0;
+      session = { id: user.id, name: user.name, role: user.role };
+      return { ok: true, user: session };
+    });
+    ipcMain.handle('auth:logout', () => {
+      session = null;
+      return { ok: true };
+    });
+
+    const loggedIn = () => unlocked() && !(needsLogin() && !session);
+    registerReceiptHandlers(() => (loggedIn() ? db : null), () => win);
+    // A salesman downloads only sale lists, parties and statements (no purchase prices or reports).
+    registerDownloadHandlers(() => (loggedIn() ? db : null), () => win, (req) =>
+      currentSession()?.role === 'salesman' && !['bills', 'parties', 'statement'].includes(req.kind) ? OWNER_ONLY_MESSAGE : null,
+    );
 
     // Backup: answers only while unlocked and the shop is open.
     const withBackup = async <T,>(fn: (b: BackupService) => T | Promise<T>) => {

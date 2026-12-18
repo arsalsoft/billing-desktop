@@ -6,6 +6,11 @@ contextBridge.exposeInMainWorld('shop', {
   problem: () => ipcRenderer.invoke('app:problem'),
   importOld: () => ipcRenderer.invoke('data:importOld'),
   makeReminders: (partyIds: string[]) => ipcRenderer.invoke('reminder:make', partyIds),
+  auth: {
+    status: () => ipcRenderer.invoke('auth:status'),
+    login: (userId: string, pin: string) => ipcRenderer.invoke('auth:login', userId, pin),
+    logout: () => ipcRenderer.invoke('auth:logout'),
+  },
   update: {
     status: () => ipcRenderer.invoke('update:status'),
     check: () => ipcRenderer.invoke('update:check'),

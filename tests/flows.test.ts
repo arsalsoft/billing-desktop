@@ -467,7 +467,7 @@ describe('old payments set against old bills', () => {
     const outbox = s.outboxCount();
     const again = s.api.linkOldPayments();
     expect(again).toMatchObject({ linksAdded: 0, amountLinkedPaise: 18000, billsChanged: 0 });
-    expect(s.outboxCount() - outbox).toBeLessThanOrEqual(1); // at most the "last run" time
+    expect(s.outboxCount() - outbox).toBeLessThanOrEqual(2); // at most the "last run" time (and its audit row)
     expect(balance(s, s.ids.customer)).toBe(balanceBefore);
   });
 

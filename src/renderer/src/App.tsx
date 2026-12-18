@@ -16,6 +16,7 @@ import { CashBankScreen } from './screens/CashBank';
 import { SettingsScreen } from './screens/Settings';
 import { UiProvider, useUi, type Route } from './ui';
 import { LicenseGate } from './LicenseGate';
+import { AuthGate, useAuth } from './auth';
 import { UpdateBanner } from './updates';
 import { backupDot, useBackupStatus } from './backup';
 import { Kbd } from './shortcut-labels';
@@ -24,9 +25,11 @@ export function App() {
   // Nothing of the shop opens (or is even read) until this computer is activated.
   return (
     <LicenseGate>
-      <UiProvider>
-        <Shell />
-      </UiProvider>
+      <AuthGate>
+        <UiProvider>
+          <Shell />
+        </UiProvider>
+      </AuthGate>
     </LicenseGate>
   );
 }
@@ -37,23 +40,28 @@ interface NavItem {
   label: string;
   route: Route;
   match: Route['name'][];
+  /** Not for a salesman (purchase prices, profit, money, settings) */
+  ownerOnly?: boolean;
 }
+
+/** Screens a salesman cannot open. */
+const OWNER_SCREENS: Route['name'][] = ['purchase', 'expense', 'records', 'reports', 'settings', 'cashbank', 'itemForm'];
 
 const NAV: NavItem[] = [
   { keys: 'Alt+H', combo: 'alt+h', label: 'Home', route: { name: 'home' }, match: ['home'] },
   { keys: 'Alt+S', combo: 'alt+s', label: 'New sale', route: { name: 'sale' }, match: ['sale'] },
   { keys: 'Alt+P', combo: 'alt+p', label: 'Payment in', route: { name: 'payment', kind: 'in' }, match: [] },
-  { keys: 'Alt+O', combo: 'alt+o', label: 'Payment out', route: { name: 'payment', kind: 'out' }, match: [] },
-  { keys: 'Alt+U', combo: 'alt+u', label: 'Purchase', route: { name: 'purchase' }, match: ['purchase'] },
-  { keys: 'Alt+X', combo: 'alt+x', label: 'Expense', route: { name: 'expense' }, match: ['expense'] },
+  { keys: 'Alt+O', combo: 'alt+o', label: 'Payment out', route: { name: 'payment', kind: 'out' }, match: [], ownerOnly: true },
+  { keys: 'Alt+U', combo: 'alt+u', label: 'Purchase', route: { name: 'purchase' }, match: ['purchase'], ownerOnly: true },
+  { keys: 'Alt+X', combo: 'alt+x', label: 'Expense', route: { name: 'expense' }, match: ['expense'], ownerOnly: true },
   { keys: 'Alt+Q', combo: 'alt+q', label: 'Documents', route: { name: 'documents' }, match: ['documents', 'doc'] },
-  { keys: 'Alt+K', combo: 'alt+k', label: 'Cash & bank', route: { name: 'cashbank' }, match: ['cashbank'] },
-  { keys: 'Alt+E', combo: 'alt+e', label: 'Records', route: { name: 'records' }, match: ['records'] },
+  { keys: 'Alt+K', combo: 'alt+k', label: 'Cash & bank', route: { name: 'cashbank' }, match: ['cashbank'], ownerOnly: true },
+  { keys: 'Alt+E', combo: 'alt+e', label: 'Records', route: { name: 'records' }, match: ['records'], ownerOnly: true },
   { keys: 'Alt+B', combo: 'alt+b', label: 'Bills', route: { name: 'bills' }, match: ['bills'] },
   { keys: 'Alt+N', combo: 'alt+n', label: 'Parties', route: { name: 'parties' }, match: ['parties', 'party', 'partyForm'] },
   { keys: 'Alt+I', combo: 'alt+i', label: 'Items', route: { name: 'items' }, match: ['items', 'item', 'itemForm'] },
-  { keys: 'Alt+R', combo: 'alt+r', label: 'Reports', route: { name: 'reports' }, match: ['reports'] },
-  { keys: 'Alt+T', combo: 'alt+t', label: 'Settings', route: { name: 'settings' }, match: ['settings'] },
+  { keys: 'Alt+R', combo: 'alt+r', label: 'Reports', route: { name: 'reports' }, match: ['reports'], ownerOnly: true },
+  { keys: 'Alt+T', combo: 'alt+t', label: 'Settings', route: { name: 'settings' }, match: ['settings'], ownerOnly: true },
 ];
 
 function isActive(n: NavItem, r: Route): boolean {
@@ -63,7 +71,11 @@ function isActive(n: NavItem, r: Route): boolean {
 
 function Shell() {
   const ui = useUi();
+  const auth = useAuth();
   const { route } = ui;
+  const nav = NAV.filter((n) => auth.isOwner || !n.ownerOnly);
+  const navRef = useRef(nav);
+  navRef.current = nav;
 
   // App-wide shortcuts on window. Screens listen on document, so they see keys first.
   const uiRef = useRef(ui);
@@ -72,7 +84,7 @@ function Shell() {
     const onKey = (e: KeyboardEvent) => {
       if (dialogOpen() || e.defaultPrevented) return;
       const combo = comboOf(e);
-      const nav = NAV.find((n) => n.combo === combo);
+      const nav = navRef.current.find((n) => n.combo === combo);
       if (nav) {
         e.preventDefault();
         uiRef.current.go(nav.route);
@@ -92,7 +104,7 @@ function Shell() {
           <img src={logo} alt={PRODUCT_NAME} />
         </div>
         <ul>
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <li key={n.combo}>
               <button type="button" className={isActive(n, route) ? 'active' : ''} onClick={() => ui.go(n.route)}>
                 <span>{n.label}</span>
@@ -102,6 +114,16 @@ function Shell() {
           ))}
         </ul>
         <div className="sidebar-foot">
+          {auth.user && (
+            <div className="sidebar-user">
+              <span>
+                {auth.user.name} <small>({auth.user.role === 'owner' ? 'owner' : 'salesman'})</small>
+              </span>
+              <button type="button" onClick={() => auth.logout()} title="Log out (the next person logs in with their PIN)">
+                Log out
+              </button>
+            </div>
+          )}
           <BackupDot />
           <div>{PRODUCT_NAME}</div>
           <div>v{ui.info?.version}</div>
@@ -109,7 +131,13 @@ function Shell() {
       </nav>
       <main className="content" key={ui.routeKey}>
         <UpdateBanner />
-        {ui.lookups && ui.settings && ui.receipt ? <Screen route={route} /> : <div className="loading">Loading…</div>}
+        {!ui.lookups || !ui.settings || !ui.receipt ? (
+          <div className="loading">Loading…</div>
+        ) : !auth.isOwner && OWNER_SCREENS.includes(route.name) ? (
+          <div className="loading">Only the owner can open this screen.</div>
+        ) : (
+          <Screen route={route} />
+        )}
       </main>
     </div>
   );

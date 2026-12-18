@@ -8,6 +8,7 @@ import { DateRange, useDateRange } from '../components/DateRange';
 import { fillSeries, Spark } from '../components/Spark';
 import { useKeys } from '../keys';
 import { useUi, type Route } from '../ui';
+import { useAuth } from '../auth';
 import { Kbd } from '../shortcut-labels';
 
 const PRIVACY_KEY = 'home.privacy';
@@ -23,6 +24,7 @@ function shareRange(screen: string, v: DateRangeValue) {
 
 export function HomeScreen() {
   const ui = useUi();
+  const { isOwner } = useAuth();
   const [range, setRange] = useDateRange('home', 'this_month');
   const [h, setH] = useState<HomeSummary | null>(null);
   const [privacy, setPrivacy] = useState(() => localStorage.getItem(PRIVACY_KEY) === '1');
@@ -94,6 +96,7 @@ export function HomeScreen() {
           </div>
         </Card>
 
+{isOwner && (<>
         <Card title="Expenses" note={period} onOpen={() => open({ name: 'records', kinds: ['expense'] }, 'records')}>
           <div className="hc-big">
             <Money paise={h?.expenses.totalPaise ?? 0} />
@@ -114,6 +117,7 @@ export function HomeScreen() {
           )}
         </Card>
 
+</>)}
         <PartiesCard title="You'll receive" side="receive" data={h?.receive} onOpen={(r) => open(r)} due={h?.due} />
         <PartiesCard title="You'll pay" side="pay" data={h?.pay} onOpen={(r) => open(r)} />
 
@@ -132,6 +136,7 @@ export function HomeScreen() {
           {h && h.lowStock.count > h.lowStock.top.length && <span className="hc-more">{h.lowStock.count - h.lowStock.top.length} more</span>}
         </Card>
 
+{isOwner && (
         <div className="hc-stack">
           <Card title="Stock value" note="at purchase price" onOpen={() => open({ name: 'reports', tab: 'stock' })}>
             <div className="hc-big">
@@ -157,6 +162,7 @@ export function HomeScreen() {
             </ul>
           </Card>
         </div>
+)}
       </div>
 
       <ShortcutBar

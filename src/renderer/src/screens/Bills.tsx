@@ -11,6 +11,7 @@ import { useKeys } from '../keys';
 import { Modal, useUi, type BillsTab } from '../ui';
 import { useReceipts, type ReceiptAction } from '../printing';
 import { Kbd } from '../shortcut-labels';
+import { useAuth } from '../auth';
 
 const TABS: { tab: BillsTab; label: string; key: string }[] = [
   { tab: 'sale', label: 'Sales', key: '1' },
@@ -24,6 +25,7 @@ const PAGE = 300;
 
 export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
   const ui = useUi();
+  const { isOwner } = useAuth();
   const [tab, setTab] = useState<BillsTab>(initial ?? 'sale');
   const [range, setRange] = useDateRange('bills', 'this_month');
   const [chart, setChart] = useState(false);
@@ -117,7 +119,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
         </button>
       </PageHeader>
       <div className="tabs" role="tablist">
-        {TABS.map((t) => (
+        {TABS.filter((t) => isOwner || !['purchase', 'payment_out'].includes(t.tab)).map((t) => (
           <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
             {t.label} <Kbd>Alt+{t.key}</Kbd>
           </button>

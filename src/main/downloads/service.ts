@@ -70,10 +70,17 @@ export async function makeDownload(
   return { path: saveDownload(exportFileBase(table), format, data), rows: total };
 }
 
-export function registerDownloadHandlers(getDb: () => Db | null, mainWindow: () => BrowserWindow | null): void {
+export function registerDownloadHandlers(
+  getDb: () => Db | null,
+  mainWindow: () => BrowserWindow | null,
+  /** A message when the logged-in user may not download this (null = allowed). */
+  denied: (req: ExportRequest) => string | null = () => null,
+): void {
   ipcMain.handle('download:run', async (_e, req: ExportRequest, format: DownloadFormat): Promise<DownloadResult> => {
     const db = getDb();
     if (!db) return { ok: false, error: 'This computer is not activated.' };
+    const no = denied(req);
+    if (no) return { ok: false, error: no };
     try {
       const r = await makeDownload(db, req, format, (stage, done, total) => mainWindow()?.webContents.send('download:progress', { stage, done, total }));
       return { ok: true, path: r.path, rows: r.rows };
@@ -86,6 +93,8 @@ export function registerDownloadHandlers(getDb: () => Db | null, mainWindow: () 
   ipcMain.handle('download:print', async (_e, req: ExportRequest): Promise<{ ok: boolean; error?: string }> => {
     const db = getDb();
     if (!db) return { ok: false, error: 'This computer is not activated.' };
+    const no = denied(req);
+    if (no) return { ok: false, error: no };
     try {
       const table = buildExportTable(db, req);
       const ok = await printWithDialog(renderReportHtml(table, receiptShop(db), fontUrls()));

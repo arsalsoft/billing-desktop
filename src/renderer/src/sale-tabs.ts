@@ -95,6 +95,13 @@ export class SaleTabStore<F = unknown> {
     this.changed();
   }
 
+  /** Forgets every open bill (when the user logs out). */
+  reset() {
+    this.counter = 0;
+    this.tabs = [];
+    this.add();
+  }
+
   anyDirty(): boolean {
     return this.tabs.some((t) => t.dirty);
   }

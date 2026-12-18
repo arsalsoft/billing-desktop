@@ -465,3 +465,16 @@ tr.deleted-row td { color: var(--muted); text-decoration: line-through; }
 .hc-due { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); padding: 2px 0 4px; border-bottom: 1px solid var(--line); }
 .hc-due .money { font-size: 12px; }
 .reminder-list { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+
+/* --------------------------------------------------------- log-in */
+.auth-frame { height: 100%; }
+.login-logo { width: 180px; margin: 0 auto 8px; display: block; background: var(--navy); padding: 10px 14px; border-radius: 8px; }
+.login-users { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 8px 0 12px; }
+.login-users .btn { flex-direction: column; min-width: 120px; }
+.login-users small { font-size: 11px; opacity: 0.8; }
+.login-screen input[type='password'] { font-size: 22px; letter-spacing: 0.4em; text-align: center; }
+.sidebar-user { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; color: #fff; }
+.sidebar-user button { background: rgba(255, 255, 255, 0.12); border: 0; color: #fff; border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 11px; }
+.screen-part { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.audit-card { flex: 1; min-height: 0; }
+.nowrap { white-space: nowrap; }

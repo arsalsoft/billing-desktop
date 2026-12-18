@@ -10,6 +10,7 @@ import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
 import { useReceipts, type ReceiptAction } from '../printing';
 import { Kbd } from '../shortcut-labels';
+import { useAuth } from '../auth';
 
 interface Form {
   id: string;
@@ -49,6 +50,7 @@ function autoLinks(bills: UnpaidBill[], amount: number): Record<string, number> 
 
 export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: string; partyId?: string }) {
   const ui = useUi();
+  const { isOwner } = useAuth();
   const title = kind === 'in' ? 'Payment in' : 'Payment out';
   const billWord = kind === 'in' ? 'sale bills' : 'purchase bills';
   const blank = (): Form => ({
@@ -284,7 +286,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
           </>
         ) : (
           <>
-            {f.version !== undefined && (
+            {f.version !== undefined && isOwner && (
               <button type="button" className="btn btn-danger-outline" onClick={remove}>
                 Delete <Kbd>Alt+Del</Kbd>
               </button>

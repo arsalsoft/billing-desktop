@@ -5,10 +5,11 @@ import { migration002 } from './migrations/002_daily';
 import { migration003 } from './migrations/003_sync';
 import { migration004 } from './migrations/004_records';
 import { migration005 } from './migrations/005_documents_money';
+import { migration006 } from './migrations/006_users_audit';
 import { nowIso } from './time';
 
 /** Ordered list of migrations. The database's user_version = number applied. */
-export const MIGRATIONS: string[] = [migration001, migration002, migration003, migration004, migration005];
+export const MIGRATIONS: string[] = [migration001, migration002, migration003, migration004, migration005, migration006];
 
 export type Db = Database.Database;
 

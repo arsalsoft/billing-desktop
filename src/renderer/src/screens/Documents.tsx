@@ -10,11 +10,13 @@ import { DownloadButton } from '../components/Download';
 import { useKeys } from '../keys';
 import { useReceipts } from '../printing';
 import { Kbd } from '../shortcut-labels';
+import { useAuth } from '../auth';
 import { useUi } from '../ui';
 
 /** Estimates, sale orders, delivery challans, purchase orders, sale and purchase returns. */
 export function DocumentsScreen({ tab: initial }: { tab?: BillKind }) {
   const ui = useUi();
+  const { isOwner } = useAuth();
   const [tab, setTab] = useState<BillKind>(initial && DOCUMENT_KINDS.includes(initial) ? initial : 'estimate');
   const [range, setRange] = useDateRange('documents', 'this_month');
   const [onlyOpen, setOnlyOpen] = useState(false);
@@ -52,7 +54,7 @@ export function DocumentsScreen({ tab: initial }: { tab?: BillKind }) {
         </button>
       </PageHeader>
       <div className="tabs" role="tablist">
-        {DOCUMENT_KINDS.map((k, i) => (
+        {DOCUMENT_KINDS.map((k, i) => (isOwner || BILL_KINDS[k].side === 'customer') && (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
             {BILL_KINDS[k].plural} <Kbd>Alt+{i + 1}</Kbd>
           </button>

@@ -7,8 +7,9 @@ import { SYNCED_TABLES } from '../src/db/tables';
 let db: Db;
 let ds: DataService;
 
+/** Outbox rows of the business tables (audit rows are checked in their own test). */
 const outbox = () =>
-  db.prepare('SELECT * FROM sync_outbox ORDER BY id').all() as {
+  db.prepare(`SELECT * FROM sync_outbox WHERE table_name <> 'audit_log' ORDER BY id`).all() as {
     table_name: string;
     row_id: string;
     operation: string;
@@ -78,22 +79,27 @@ describe('data service writes', () => {
       party_item_rates: { party_id: party.id, item_id: item.id, sale_price_paise: 100 },
       payment_links: { payment_id: txn.id, bill_id: txn.id, amount_paise: 100 },
       money_moves: { move_type: 'add', move_date: '2026-01-01', amount_paise: 100 },
+      users: { name: 'Owner', role: 'owner', pin_salt: 'aa', pin_hash: 'bb' },
+      audit_log: { at: '2026-01-01T00:00:00Z', user_name: 'Owner', action: 'edit', table_name: 'units', row_id: 'x' },
       number_series: { owner_device_id: ds.deviceId, txn_type: 'sale', next_number: 1 },
       settings: { key: 'some.key', value: '1' },
     };
     const created = [unit, unit2, party, item, txn];
     for (const [table, values] of Object.entries(samples)) created.push(ds.insert(table as any, values));
-    expect(outbox()).toHaveLength(created.length);
+    const ids = new Set(created.map((r) => r.id));
+    const own = (db.prepare('SELECT row_id FROM sync_outbox').all() as { row_id: string }[]).filter((o) => ids.has(o.row_id));
+    expect(own).toHaveLength(created.length); // one insert row each
 
     const tables = ['units', 'units', 'parties', 'items', 'transactions', ...Object.keys(samples)];
     expect(new Set(tables)).toEqual(new Set(SYNCED_TABLES));
+    const all = () => db.prepare('SELECT * FROM sync_outbox ORDER BY id').all() as { table_name: string; row_id: string; operation: string }[];
     tables.forEach((table, i) => {
-      const before = outbox().length;
+      const before = all().length;
       ds.update(table as any, created[i].id, {});
       ds.softDelete(table as any, created[i].id);
-      const after = outbox().slice(before);
-      expect(after.map((o) => o.operation)).toEqual(['update', 'delete']);
-      expect(after.every((o) => o.row_id === created[i].id && o.table_name === table)).toBe(true);
+      // the row's own outbox rows (a delete also writes an audit row, synced as well)
+      const after = all().slice(before).filter((o) => o.row_id === created[i].id && o.table_name === table);
+      expect(after.map((o) => o.operation), table).toEqual(['update', 'delete']);
     });
   });
 
@@ -216,5 +222,28 @@ describe('derived values and remote rows', () => {
     await Promise.resolve();
     expect(calls).toBe(2);
     off();
+  });
+});
+
+describe('audit log', () => {
+  it('records edits, deletes, restores and settings changes with who and before / after; synced; not for imports', () => {
+    const party = ds.insert('parties', { name: 'A', phone: '1' });
+    ds.actor = { id: 'u1', name: 'Saleem' };
+    ds.update('parties', party.id, { phone: '2', name: 'A' }); // name unchanged: only phone is recorded
+    ds.softDelete('parties', party.id);
+    ds.restore('parties', party.id);
+    ds.actor = null;
+    ds.insert('settings', { key: 'sale.round_off_default', value: '1' });
+    ds.update('parties', party.id, {}); // nothing changed: no audit row
+    ds.update('parties', party.id, { phone: '3' }, { initialLoad: true }); // the importer: no audit row
+    const rows = db.prepare(`SELECT * FROM audit_log ORDER BY at, rowid`).all() as Record<string, string>[];
+    expect(rows.map((r) => [r.action, r.user_name, r.user_id, r.table_name, r.summary, r.before_json, r.after_json])).toEqual([
+      ['edit', 'Saleem', 'u1', 'parties', 'A', '{"phone":"1"}', '{"phone":"2"}'],
+      ['delete', 'Saleem', 'u1', 'parties', 'A', '{"deleted_at":null}', expect.stringMatching(/^\{"deleted_at":"20/)],
+      ['restore', 'Saleem', 'u1', 'parties', 'A', expect.stringMatching(/^\{"deleted_at":"20/), '{"deleted_at":null}'],
+      ['settings', 'Owner', null, 'settings', 'sale.round_off_default', null, '{"key":"sale.round_off_default","value":"1"}'],
+    ]);
+    const synced = db.prepare(`SELECT COUNT(*) AS n FROM sync_outbox WHERE table_name = 'audit_log'`).get() as { n: number };
+    expect(synced.n).toBe(4);
   });
 });

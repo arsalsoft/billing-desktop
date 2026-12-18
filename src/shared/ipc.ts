@@ -50,6 +50,12 @@ export interface ShopBridge {
   /** Settings > Data > Import old data (setup day). error '' = cancelled. */
   importOld(): Promise<ImportOldResult>;
   /** Statement PDFs + reminder messages (copied) for these parties; opens the folder. */
+  /** Optional PIN log-in */
+  auth: {
+    status(): Promise<AuthStatus>;
+    login(userId: string, pin: string): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }>;
+    logout(): Promise<{ ok: true }>;
+  };
   makeReminders(partyIds: string[]): Promise<{ ok: true; folder: string; count: number; text: string } | { ok: false; error: string }>;
   update: {
     status(): Promise<UpdateView>;
@@ -158,3 +164,17 @@ export type ImportOldResult =
       checks: { name: string; compared: number; differences: number }[];
       differences: string[];
     };
+
+export interface AuthUser {
+  id: string | null;
+  name: string;
+  role: 'owner' | 'salesman';
+}
+export interface AuthStatus {
+  /** True when users with PINs exist: the app asks who is working. */
+  required: boolean;
+  /** The logged-in user (null while nobody is, or when no PINs are set up). */
+  user: AuthUser | null;
+  /** Active users to pick from on the log-in screen. */
+  users: { id: string; name: string; role: 'owner' | 'salesman' }[];
+}

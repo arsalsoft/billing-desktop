@@ -14,6 +14,27 @@ export interface WriteOptions {
   initialLoad?: boolean;
 }
 
+/** Who makes the changes, for the audit log. */
+export interface Actor {
+  id: string | null;
+  name: string;
+}
+
+/** Tables whose changes are not written to the audit log. */
+const NOT_AUDITED = new Set(['audit_log', 'number_series']);
+
+/** A short name for a changed row: "sale 3614", "Test Customer", "sale.round_off_default". */
+function rowSummary(table: string, row: Record<string, unknown>): string {
+  if (table === 'transactions') return `${row.txn_type}${row.ref_number ? ` ${row.ref_number}` : ''} · ${row.txn_date}`;
+  if (table === 'settings') return String(row.key ?? '');
+  return String(row.name ?? row.ref_number ?? row.move_type ?? row.adjustment_type ?? '').slice(0, 120);
+}
+
+/** Values never copied into the audit log (a PIN hash is shown as "(changed)"). */
+const SECRET = new Set(['pin_hash', 'pin_salt']);
+const pick = (row: Record<string, unknown>, keys: string[]) =>
+  Object.fromEntries(keys.filter((k) => k !== 'pin_salt').map((k) => [k === 'pin_hash' ? 'pin' : k, SECRET.has(k) ? '(changed)' : (row[k] ?? null)]));
+
 export class DataServiceError extends Error {}
 
 /**
@@ -28,6 +49,11 @@ export class DataServiceError extends Error {}
  */
 export class DataService {
   readonly deviceId: string;
+  /**
+   * Who is making changes now (set by the app for each request). null: nobody is logged in
+   * (no PINs set up), written as "Owner".
+   */
+  actor: Actor | null = null;
   private readonly columnCache = new Map<string, Set<string>>();
   private readonly stmtCache = new Map<string, Statement<any[], unknown>>();
   private readonly listeners = new Set<() => void>();
@@ -115,6 +141,8 @@ export class DataService {
     return this.transaction(() => {
       const saved = this.stmt(sql).get(this.bind(row)) as Row;
       this.writeOutbox(table, saved, 'insert', opts);
+      if (table === 'settings') this.audit('settings', table, saved, null, saved, ['key', 'value'], opts);
+      if (table === 'users') this.audit('settings', table, saved, null, saved, ['name', 'role', 'active'], opts);
       return saved;
     });
   }
@@ -133,6 +161,8 @@ export class DataService {
         this.bind({ ...patch, id, updated_at: nowIso(), device_id: this.deviceId }),
       ) as Row;
       this.writeOutbox(table, saved, 'update', opts);
+      const changed = names.filter((n) => current[n] !== saved[n]);
+      if (changed.length) this.audit(table === 'settings' || table === 'users' ? 'settings' : 'edit', table, saved, current, saved, changed, opts);
       return saved;
     });
   }
@@ -149,6 +179,7 @@ export class DataService {
         `UPDATE ${table} SET deleted_at = @now, updated_at = @now, device_id = @device_id, version = version + 1 WHERE id = @id RETURNING *`,
       ).get({ id, now, device_id: this.deviceId }) as Row;
       this.writeOutbox(table, saved, 'delete', opts);
+      this.audit('delete', table, saved, current, saved, ['deleted_at'], opts);
       return saved;
     });
   }
@@ -164,7 +195,32 @@ export class DataService {
         `UPDATE ${table} SET deleted_at = NULL, updated_at = @now, device_id = @device_id, version = version + 1 WHERE id = @id RETURNING *`,
       ).get({ id, now: nowIso(), device_id: this.deviceId }) as Row;
       this.writeOutbox(table, saved, 'update', opts);
+      this.audit('restore', table, saved, current, saved, ['deleted_at'], opts);
       return saved;
+    });
+  }
+
+  /** One audit_log row (synced like other data): who, when, what, and the changed values before / after. */
+  private audit(
+    action: 'edit' | 'delete' | 'restore' | 'settings',
+    table: string,
+    row: Row,
+    before: Row | null,
+    after: Row,
+    keys: string[],
+    opts: WriteOptions,
+  ): void {
+    if (opts.initialLoad || NOT_AUDITED.has(table)) return;
+    this.insert('audit_log', {
+      at: nowIso(),
+      user_id: this.actor?.id ?? null,
+      user_name: this.actor?.name ?? 'Owner',
+      action,
+      table_name: table,
+      row_id: row.id,
+      summary: rowSummary(table, row),
+      before_json: before ? JSON.stringify(pick(before, keys)) : null,
+      after_json: JSON.stringify(pick(after, keys)),
     });
   }
 

@@ -15,6 +15,7 @@ import { saleTabs } from '../sale-tabs';
 import { BILL_KINDS, type BillKind } from '../../../shared/bill-kinds';
 import { billRoute } from '../bill-routes';
 import { Kbd } from '../shortcut-labels';
+import { useAuth } from '../auth';
 
 interface Line {
   key: string;
@@ -113,6 +114,7 @@ function rememberSaleMode(mode: SaleMode) {
 export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; kind?: BillKind; tabId?: string; fromDoc?: string }) {
   const info = BILL_KINDS[kind];
   const isSale = kind === 'sale';
+  const { isOwner } = useAuth();
   /** Supplier side: purchase prices, a supplier must be picked. */
   const isPurchase = info.side === 'supplier';
   /** A new sale in a tab of the sale screen: its form is remembered while away. */
@@ -743,7 +745,9 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
   });
 
   if (loading) return <div className="loading">Loading bill…</div>;
-  const readOnly = f.deleted;
+  // A salesman cannot change an entry from before today (the main process refuses it too).
+  const pastForSalesman = !isOwner && !isNew && f.txnDate < isoDate();
+  const readOnly = f.deleted || pastForSalesman;
 
   return (
     <div className="screen sale-screen">
@@ -769,6 +773,7 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
             ) : (
               f.version !== undefined && <StatusTag status={due <= 0 ? 'paid' : due >= math.totalPaise ? 'unpaid' : 'partial'} />
             )}
+            {pastForSalesman && <span className="muted">From before today: only the owner can change it.</span>}
             {info.document && f.convertedToId && (
               <button type="button" className="btn btn-link" onClick={() => ui.go(billRoute(info.convertsTo!, f.convertedToId!))}>
                 {BILL_KINDS[info.convertsTo!].label} {f.convertedToRef ?? ''}
@@ -804,7 +809,7 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
                 Convert to {info.convertsTo} <Kbd>Ctrl+Shift+C</Kbd>
               </button>
             )}
-            {!isNew && (
+            {!isNew && isOwner && (
               <button type="button" className="btn btn-danger-outline" onClick={remove}>
                 Delete <Kbd>Alt+Del</Kbd>
               </button>

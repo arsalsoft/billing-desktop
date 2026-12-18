@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { BusinessProfile, OldPaymentLinkResult, PartyOption } from '../../../shared/api-types';
 import type { ImportOldResult } from '../../../shared/ipc';
 import { formatAmount } from '../../../shared/format';
-import { api } from '../api';
+import { api, newId } from '../api';
 import { Balance, PageHeader, ShortcutBar } from '../components/common';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
+import { useAuth } from '../auth';
+import { DateRange, useDateRange } from '../components/DateRange';
+import type { AuditRow } from '../../../db/queries/audit';
 import { useUi } from '../ui';
 import type { LicenseView } from '../../../shared/ipc';
 import { ReceiptTab } from './ReceiptSettings';
@@ -14,7 +17,7 @@ import { UpdatesAbout } from '../updates';
 import { BackupTab } from './BackupSettings';
 import { Kbd, setShowShortcutLabels, useShowShortcuts } from '../shortcut-labels';
 
-type Tab = 'business' | 'bills' | 'receipt' | 'data' | 'backup' | 'general';
+type Tab = 'business' | 'bills' | 'receipt' | 'data' | 'backup' | 'general' | 'users' | 'audit';
 const TABS: { tab: Tab; label: string; key: string }[] = [
   { tab: 'business', label: 'Business', key: '1' },
   { tab: 'bills', label: 'Bills', key: '2' },
@@ -22,6 +25,8 @@ const TABS: { tab: Tab; label: string; key: string }[] = [
   { tab: 'data', label: 'Data', key: '4' },
   { tab: 'backup', label: 'Backup', key: '5' },
   { tab: 'general', label: 'General', key: '6' },
+  { tab: 'users', label: 'Users', key: '7' },
+  { tab: 'audit', label: 'Audit log', key: '8' },
 ];
 
 export function SettingsScreen() {
@@ -33,6 +38,8 @@ export function SettingsScreen() {
     'alt+4': () => setTab('data'),
     'alt+5': () => setTab('backup'),
     'alt+6': () => setTab('general'),
+    'alt+7': () => setTab('users'),
+    'alt+8': () => setTab('audit'),
   });
   return (
     <div className="screen form-screen">
@@ -50,7 +57,9 @@ export function SettingsScreen() {
       {tab === 'data' && <DataTab />}
       {tab === 'backup' && <BackupTab />}
       {tab === 'general' && <GeneralTab />}
-      <ShortcutBar items={[{ keys: 'Alt+1..6', label: 'tabs' }, { keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
+      {tab === 'users' && <UsersTab />}
+      {tab === 'audit' && <AuditTab />}
+      <ShortcutBar items={[{ keys: 'Alt+1..8', label: 'tabs' }, { keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
     </div>
   );
 }
@@ -454,5 +463,170 @@ function ReminderSettings() {
         </button>
       </div>
     </section>
+  );
+}
+
+const ROLE_WORD = { owner: 'Owner', salesman: 'Salesman' } as const;
+
+/** Users with PINs (optional). Once one exists, the app asks who is working at start. */
+function UsersTab() {
+  const ui = useUi();
+  const auth = useAuth();
+  const [users, setUsers] = useState<{ id: string; version: number; name: string; role: 'owner' | 'salesman'; active: boolean }[]>([]);
+  const [edit, setEdit] = useState<{ id: string; version?: number; name: string; role: 'owner' | 'salesman'; pin: string; active: boolean } | null>(null);
+  const load = () => api.listUsers().then(setUsers);
+  useEffect(() => {
+    load();
+  }, []);
+  const save = async () => {
+    if (!edit) return;
+    const first = users.filter((u) => u.active).length === 0 && edit.active;
+    const r = await ui.run(api.saveUser(edit));
+    if (!r) return;
+    ui.toast(first ? 'Saved. From now on the app asks who is working: log in with your PIN.' : 'User saved');
+    setEdit(null);
+    // The first user turns the PIN log-in on: go to the log-in screen before asking for anything else.
+    await auth.refresh();
+    await load().catch(() => undefined);
+  };
+  return (
+    <div className="form-grid">
+      <section className="card">
+        <h2>Users and PINs</h2>
+        {users.length === 0 ? (
+          <p>
+            Nobody logs in now: whoever uses this computer is the owner. Add the owner first with a PIN; after that the app asks who is
+            working, and a salesman can only sell (no purchase prices, profit, reports, settings or deleting, and no entries before today).
+          </p>
+        ) : (
+          <table className="list">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td>{u.name}</td>
+                  <td>{ROLE_WORD[u.role]}</td>
+                  <td>{u.active ? 'Active' : 'Off'}</td>
+                  <td className="c-act">
+                    <button type="button" className="btn btn-small" onClick={() => setEdit({ id: u.id, version: u.version, name: u.name, role: u.role, pin: '', active: u.active })}>
+                      Change
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div>
+          <button type="button" className="btn btn-primary" onClick={() => setEdit({ id: newId(), name: '', role: users.length ? 'salesman' : 'owner', pin: '', active: true })}>
+            {users.length ? 'Add user' : 'Add the owner'}
+          </button>
+        </div>
+      </section>
+      {edit && (
+        <section className="card" onKeyDown={(e) => e.key === 'Enter' && save()}>
+          <h2>{edit.version === undefined ? 'New user' : `Change ${edit.name}`}</h2>
+          <div className="row">
+            <label className="field grow">
+              <span>Name</span>
+              <input value={edit.name} autoFocus onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>Role</span>
+              <select value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value as 'owner' | 'salesman' })}>
+                <option value="owner">Owner (everything)</option>
+                <option value="salesman">Salesman (selling only)</option>
+              </select>
+            </label>
+          </div>
+          <div className="row">
+            <label className="field">
+              <span>{edit.version === undefined ? 'PIN (4 to 6 digits)' : 'New PIN (empty = keep)'}</span>
+              <input type="password" inputMode="numeric" maxLength={6} value={edit.pin} onChange={(e) => setEdit({ ...edit, pin: e.target.value.replace(/\D/g, '') })} />
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Active (can log in)
+            </label>
+          </div>
+          <div className="row">
+            <button type="button" className="btn btn-primary" onClick={save}>
+              Save
+            </button>
+            <button type="button" className="btn" onClick={() => setEdit(null)}>
+              Cancel
+            </button>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+const ACTION_WORD = { edit: 'Changed', delete: 'Deleted', restore: 'Restored', settings: 'Setting' } as const;
+const TABLE_WORD: Record<string, string> = {
+  transactions: 'Entry', transaction_lines: 'Bill line', parties: 'Party', items: 'Item', payment_links: 'Payment set against bill',
+  stock_adjustments: 'Stock', settings: 'Setting', business_profile: 'Business', payment_types: 'Account', money_moves: 'Cash / bank',
+  users: 'User', item_categories: 'Category', units: 'Unit', expense_categories: 'Expense category', party_item_rates: 'Special rate',
+};
+const showValues = (v: Record<string, unknown> | null) =>
+  v ? Object.entries(v).map(([k, x]) => `${k}: ${x === null ? '—' : String(x).slice(0, 60)}`).join(', ') : '';
+
+/** Every edit, delete, restore and settings change: who, when, before and after (owner only). */
+function AuditTab() {
+  const [range, setRange] = useDateRange('audit', 'today');
+  const [list, setList] = useState<{ rows: AuditRow[]; count: number } | null>(null);
+  useEffect(() => {
+    api.auditLog({ from: range.from, to: range.to, limit: 1000 }).then(setList);
+  }, [range.from, range.to]);
+  return (
+    <div className="screen-part">
+      <div className="filters">
+        <DateRange value={range} onChange={setRange} />
+        <span className="muted small">{list ? `${list.count} changes${list.count > list.rows.length ? `, newest ${list.rows.length} shown` : ''}` : ''}</span>
+      </div>
+      <div className="card table-card audit-card">
+        <div className="table-wrap">
+          <table className="list">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Who</th>
+                <th>What</th>
+                <th>Before</th>
+                <th>After</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list?.rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="nowrap">{new Date(r.at).toLocaleString('en-GB')}</td>
+                  <td>{r.userName}</td>
+                  <td>
+                    {ACTION_WORD[r.action]} · {TABLE_WORD[r.table] ?? r.table}
+                    {r.summary ? <small className="muted"> {r.summary}</small> : null}
+                  </td>
+                  <td className="small muted">{showValues(r.before)}</td>
+                  <td className="small">{showValues(r.after)}</td>
+                </tr>
+              ))}
+              {list && list.rows.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="empty">
+                    No changes in this period.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }

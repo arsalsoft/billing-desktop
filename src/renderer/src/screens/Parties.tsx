@@ -16,6 +16,7 @@ import { useReceipts } from '../printing';
 import type { RecordKind, RecordList, RecordRow } from '../../../db/queries/records';
 import { routeForRecord } from './Records';
 import { Kbd } from '../shortcut-labels';
+import { useAuth } from '../auth';
 
 const TYPE_LABEL: Record<PartyType, string> = { customer: 'Customer', supplier: 'Supplier', both: 'Both' };
 
@@ -170,6 +171,7 @@ export function PartiesScreen({ id: initialId }: { id?: string } = {}) {
 /** The right pane: the party's card and its entries. */
 function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
   const ui = useUi();
+  const { isOwner } = useAuth();
   const [party, setParty] = useState<PartyDetail | null>(null);
   const [list, setList] = useState<RecordList | null>(null);
   const [filter, setFilter] = useState('');
@@ -240,9 +242,11 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'partyForm', id: partyId })}>
             Edit <Kbd>F2</Kbd>
           </button>
-          <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'payment', kind: 'out', partyId })}>
-            Payment out <Kbd>Alt+O</Kbd>
-          </button>
+          {isOwner && (
+            <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'payment', kind: 'out', partyId })}>
+              Payment out <Kbd>Alt+O</Kbd>
+            </button>
+          )}
           <button type="button" className="btn btn-small btn-primary" onClick={() => ui.go({ name: 'payment', kind: 'in', partyId })}>
             Payment in <Kbd>Alt+P</Kbd>
           </button>

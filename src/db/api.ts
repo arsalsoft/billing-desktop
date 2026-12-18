@@ -38,6 +38,8 @@ import { DEFAULT_REMINDER, reminderMessage } from '../shared/reminder';
 import { setSetting } from './flows/settings';
 import { partiesOwed } from './reports/business';
 import { buildReport } from './exports';
+import { listUsers, saveUser, type UserInput } from './flows/users';
+import { listAudit } from './queries/audit';
 import { chequeRows, moneyByType } from './reports/business';
 import { deleteMoneyMove, saveBankAccount, saveMoneyMove, setChequeStatus, type BankAccountInput, type ChequeStatusInput, type MoneyMoveInput } from './flows/money';
 import type { ReportId, ReportParams } from '../shared/report-catalog';
@@ -47,6 +49,10 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
   return {
     // lookups and settings
     lookups: () => getLookups(db),
+    // users (optional PIN log-in)
+    listUsers: () => listUsers(db),
+    saveUser: (u: UserInput) => saveUser(db, ds, u),
+    auditLog: (f: { from?: string | null; to?: string | null; limit?: number }) => listAudit(db, f),
     appSettings: () => getAppSettings(db),
     saveAppSettings: (s: AppSettings) => saveAppSettings(db, ds, s),
     businessProfile: () => getBusinessProfile(db),

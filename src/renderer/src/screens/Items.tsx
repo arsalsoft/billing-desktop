@@ -10,6 +10,7 @@ import { FORM_KEYS } from '../../../shared/shortcuts';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { Kbd } from '../shortcut-labels';
+import { useAuth } from '../auth';
 
 // ---------------------------------------------------------------- list
 
@@ -42,6 +43,7 @@ export function ItemsScreen({ low, id }: { low?: boolean; id?: string } = {}) {
 /** Two panes: items on the left; the selected item and its entries on the right. */
 function ItemsPanes({ low, id: initialId }: { low?: boolean; id?: string }) {
   const ui = useUi();
+  const { isOwner } = useAuth();
   const [search, setSearch] = useState('');
   const [lowOnly, setLowOnly] = useState(!!low);
   const [rows, setRows] = useState<ItemRow[]>([]);
@@ -81,9 +83,11 @@ function ItemsPanes({ low, id: initialId }: { low?: boolean; id?: string }) {
     <>
       <PageHeader title="Items" sub={`${rows.length} items${lowOnly ? ' at or below their minimum stock' : ''}`}>
         <DownloadButton request={() => ({ kind: 'items', search, lowOnly })} />
-        <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'itemForm' })}>
-          New item <Kbd>Ctrl+N</Kbd>
-        </button>
+        {isOwner && (
+          <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'itemForm' })}>
+            New item <Kbd>Ctrl+N</Kbd>
+          </button>
+        )}
       </PageHeader>
       <div className="panes">
         <section className="card pane-left">
@@ -163,6 +167,7 @@ const STATUS_WORD: Record<string, string> = { paid: 'Paid', partial: 'Part paid'
 
 function ItemPane({ itemId, onChanged }: { itemId: string; onChanged: () => void }) {
   const ui = useUi();
+  const { isOwner } = useAuth();
   const [item, setItem] = useState<ItemDetail | null>(null);
   const [history, setHistory] = useState<ItemHistoryRow[]>([]);
   const [adjusting, setAdjusting] = useState(false);
@@ -208,35 +213,43 @@ function ItemPane({ itemId, onChanged }: { itemId: string; onChanged: () => void
               <Money paise={item.salePricePaise} />
             </dd>
           </div>
-          <div>
-            <dt>Purchase price</dt>
-            <dd>
-              <Money paise={item.purchasePricePaise} />
-            </dd>
-          </div>
+          {isOwner && (
+            <div>
+              <dt>Purchase price</dt>
+              <dd>
+                <Money paise={item.purchasePricePaise} />
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Stock</dt>
             <dd className={isLow ? 'low' : ''}>
               {formatQty(item.stockMilli)} {unit}
             </dd>
           </div>
-          <div>
-            <dt>Stock value</dt>
-            <dd>
-              <Money paise={Math.round((item.stockMilli * item.purchasePricePaise) / 1000)} />
-            </dd>
-          </div>
+          {isOwner && (
+            <div>
+              <dt>Stock value</dt>
+              <dd>
+                <Money paise={Math.round((item.stockMilli * item.purchasePricePaise) / 1000)} />
+              </dd>
+            </div>
+          )}
         </dl>
         <div className="pc-actions">
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'item', id: itemId })}>
             Stock history <Kbd>Enter</Kbd>
           </button>
-          <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'itemForm', id: itemId })}>
-            Edit <Kbd>F2</Kbd>
-          </button>
-          <button type="button" className="btn btn-small btn-primary" onClick={() => setAdjusting(true)}>
-            Adjust stock <Kbd>Ctrl+J</Kbd>
-          </button>
+          {isOwner && (
+            <>
+              <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'itemForm', id: itemId })}>
+                Edit <Kbd>F2</Kbd>
+              </button>
+              <button type="button" className="btn btn-small btn-primary" onClick={() => setAdjusting(true)}>
+                Adjust stock <Kbd>Ctrl+J</Kbd>
+              </button>
+            </>
+          )}
         </div>
       </div>
       <div className="card pane-table">
