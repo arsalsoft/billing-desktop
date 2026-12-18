@@ -8,6 +8,7 @@ import { DateField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi, type BillsTab } from '../ui';
+import { useReceipts, type ReceiptAction } from '../printing';
 
 const TABS: { tab: BillsTab; label: string; key: string }[] = [
   { tab: 'sale', label: 'Sales', key: '1' },
@@ -57,7 +58,21 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
   const rows = list?.rows ?? [];
   const nav = useRowNav(rows, open);
 
+  const receipts = useReceipts();
+  const selectedReq = () => {
+    const r = nav.selected;
+    if (!r) return null;
+    return r.txnType === 'sale' ? ({ kind: 'sale', id: r.id } as const) : ({ kind: 'payment', id: r.id } as const);
+  };
+  const act = (action: ReceiptAction) => {
+    const req = selectedReq();
+    if (req) receipts.run(action, req);
+  };
+
   useKeys({
+    'ctrl+p': () => act('print'),
+    'alt+f': () => act('pdf'),
+    'alt+w': () => act('share'),
     'alt+1': () => setTab('sale'),
     'alt+2': () => setTab('payment_in'),
     'alt+3': () => setTab('payment_out'),
@@ -73,6 +88,15 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
   return (
     <div className="screen list-screen">
       <PageHeader title="Bills" sub={list && `${list.count} entries`}>
+        <button type="button" className="btn" disabled={!nav.selected} onClick={() => act('share')}>
+          Share <kbd>Alt+W</kbd>
+        </button>
+        <button type="button" className="btn" disabled={!nav.selected} onClick={() => act('pdf')}>
+          PDF <kbd>Alt+F</kbd>
+        </button>
+        <button type="button" className="btn" disabled={!nav.selected} onClick={() => act('print')}>
+          Print <kbd>Ctrl+P</kbd>
+        </button>
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'sale' })}>
           New sale <kbd>Alt+S</kbd>
         </button>
@@ -218,6 +242,9 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
           { keys: 'Ctrl+L', label: 'to list' },
           { keys: '↑ ↓', label: 'select' },
           { keys: 'Enter', label: 'open' },
+          { keys: 'Ctrl+P', label: 'reprint selected' },
+          { keys: 'Alt+F', label: 'PDF' },
+          { keys: 'Alt+W', label: 'share' },
           { keys: 'Esc', label: 'back' },
         ]}
       />

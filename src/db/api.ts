@@ -18,7 +18,9 @@ import { adjustStock, deleteItem, restoreItem, saveItem } from './flows/items';
 import { deleteParty, restoreParty, saveParty } from './flows/parties';
 import { deletePayment, restorePayment, savePayment } from './flows/payments';
 import { deleteSale, restoreSale, saveSale } from './flows/sales';
-import { addBankAccount, saveAppSettings, saveBusinessProfile } from './flows/settings';
+import { addBankAccount, saveAppSettings, saveBusinessProfile, saveReceiptSettings } from './flows/settings';
+import { buildReceipt, getReceiptSettings } from './queries/receipt';
+import type { ReceiptRequest, ReceiptSettings } from '../shared/receipt/types';
 import { linkOldPayments } from './flows/old-payments';
 import { getSetting, SETTING_KEYS } from './queries/settings';
 import type { Db } from './open';
@@ -39,6 +41,9 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     saveBusinessProfile: (p: BusinessProfileInput) => saveBusinessProfile(db, ds, p),
     addBankAccount: (name: string) => addBankAccount(db, ds, name),
     linkOldPayments: () => linkOldPayments(db, ds),
+    receiptSettings: () => getReceiptSettings(db),
+    saveReceiptSettings: (r: ReceiptSettings) => saveReceiptSettings(db, ds, r),
+    receiptDoc: (req: ReceiptRequest) => buildReceipt(db, req) ?? null,
     oldPaymentsLinkedAt: () => getSetting(db, SETTING_KEYS.oldPaymentsLinkedAt),
 
     // home and reports

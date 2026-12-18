@@ -9,6 +9,7 @@ import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
+import { useReceipts, type ReceiptAction } from '../printing';
 
 interface Line {
   key: string;
@@ -332,7 +333,20 @@ export function SaleForm({ id }: { id?: string }) {
   };
 
   // ----------------------------------------------------------------- save
-  const save = async (andNew: boolean) => {
+  const receipts = useReceipts();
+  const isNew = f.version === undefined;
+
+  /** Print / PDF / share this bill: straight away if it is saved and unchanged, else save first. */
+  const receiptAction = (action: ReceiptAction) => {
+    if (loading) return;
+    if (!isNew && (!dirty || f.deleted)) {
+      receipts.run(action, { kind: 'sale', id: f.id });
+      return;
+    }
+    save(false, action);
+  };
+
+  const save = async (andNew: boolean, then?: ReceiptAction) => {
     if (savingRef.current || f.deleted || loading) return;
     if (validLines.length === 0) {
       ui.toast('Add at least one item.', 'error');
@@ -372,6 +386,9 @@ export function SaleForm({ id }: { id?: string }) {
     if (!r.duplicate) {
       ui.toast(`Bill ${r.refNumber ?? ''} saved — ${formatAmount(math.totalPaise)}`);
       for (const w of r.warnings) ui.toast(w, 'warn');
+      // New bills print straight away when the shop wants that; any failure leaves the bill saved.
+      const action = then ?? (isNew && ui.receipt!.printAfterSave ? 'print' : undefined);
+      if (action) receipts.run(action, { kind: 'sale', id: r.id });
     }
     setDirty(false);
     dirtyRef.current = false;
@@ -425,6 +442,9 @@ export function SaleForm({ id }: { id?: string }) {
   useKeys({
     [FORM_KEYS.save]: () => save(false),
     [FORM_KEYS.saveAndNew]: () => save(true),
+    [FORM_KEYS.print]: () => receiptAction('print'),
+    [FORM_KEYS.pdf]: () => receiptAction('pdf'),
+    [FORM_KEYS.share]: () => receiptAction('share'),
     'alt+d': () => remove(),
     'alt+a': () => partyRef.current?.focus(),
     'ctrl+r': () => restore(),
@@ -439,17 +459,35 @@ export function SaleForm({ id }: { id?: string }) {
         title={f.version === undefined ? 'New sale' : `Sale bill ${f.refNumber ?? ''}`}
         sub={f.deleted ? <span className="tag tag-deleted">Deleted</span> : f.version !== undefined && <StatusTag status={due <= 0 ? 'paid' : due >= math.totalPaise ? 'unpaid' : 'partial'} />}
       >
+        {!isNew && (
+          <>
+            <button type="button" className="btn" onClick={() => receiptAction('share')} title="Saves a PDF and opens its folder">
+              Share <kbd>Alt+W</kbd>
+            </button>
+            <button type="button" className="btn" onClick={() => receiptAction('pdf')}>
+              PDF <kbd>Alt+F</kbd>
+            </button>
+          </>
+        )}
         {f.deleted ? (
-          <button type="button" className="btn btn-primary" onClick={restore}>
-            Restore <kbd>Ctrl+R</kbd>
-          </button>
+          <>
+            <button type="button" className="btn" onClick={() => receiptAction('print')}>
+              Print <kbd>Ctrl+P</kbd>
+            </button>
+            <button type="button" className="btn btn-primary" onClick={restore}>
+              Restore <kbd>Ctrl+R</kbd>
+            </button>
+          </>
         ) : (
           <>
-            {f.version !== undefined && (
+            {!isNew && (
               <button type="button" className="btn btn-danger-outline" onClick={remove}>
                 Delete <kbd>Alt+D</kbd>
               </button>
             )}
+            <button type="button" className="btn" disabled={saving} onClick={() => receiptAction('print')}>
+              {isNew || dirty ? 'Save and print' : 'Print'} <kbd>Ctrl+P</kbd>
+            </button>
             <button type="button" className="btn" disabled={saving} onClick={() => save(true)}>
               Save and new <kbd>{keyLabel(FORM_KEYS.saveAndNew)}</kbd>
             </button>
@@ -735,6 +773,7 @@ export function SaleForm({ id }: { id?: string }) {
           { keys: 'Ctrl+Del', label: 'remove line' },
           { keys: 'Ctrl+S', label: 'save' },
           { keys: keyLabel(FORM_KEYS.saveAndNew), label: 'save and new' },
+          { keys: 'Ctrl+P', label: isNew ? 'save and print' : 'print' },
           { keys: 'Esc', label: 'back' },
         ]}
       />

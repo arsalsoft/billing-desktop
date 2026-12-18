@@ -30,6 +30,10 @@ Hand check with the keyboard and screenshots (build first, use a copy):
     npx electron-vite build
     node scripts/hand-check.mjs <database copy> <screenshot folder>
 
+Sample receipt PDFs for every paper size from a made-up shop (build first):
+
+    node scripts/sample-receipts.mjs <output folder>
+
 ## Bring over old data
 
     npm run import:legacy -- <old data file> <new database file>

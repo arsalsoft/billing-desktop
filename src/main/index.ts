@@ -8,6 +8,7 @@ import { openDatabase, type Db } from '../db/open';
 import type { AppInfo } from '../shared/api-types';
 import { PRODUCT_NAME, WINDOW_TITLE } from '../shared/brand';
 import { isoDate } from '../shared/format';
+import { registerReceiptHandlers } from './receipts';
 
 let db: Db | null = null;
 let win: BrowserWindow | null = null;
@@ -86,6 +87,8 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, error: (err as Error).message };
       }
     });
+
+    registerReceiptHandlers(db, () => win);
 
     createWindow();
     app.on('activate', () => {

@@ -116,7 +116,7 @@ export function partyStatement(db: Db, partyId: string, from: string, to: string
               t.total_paise AS totalPaise, ${balanceEffectSql('t')} AS effectPaise
        FROM transactions t
        WHERE t.party_id = ? AND t.deleted_at IS NULL AND t.txn_date BETWEEN ? AND ?
-       ORDER BY t.txn_date, t.txn_time_seconds, t.created_at, t.legacy_id`,
+       ORDER BY t.txn_date, t.txn_time_seconds, t.created_at, t.rowid`,
     )
     .all(partyId, from, to) as Omit<StatementRow, 'runningPaise'>[];
   let running = opening;

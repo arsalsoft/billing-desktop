@@ -14,6 +14,18 @@ const dbPath = resolve(dbArg);
 const outDir = resolve(outArg);
 mkdirSync(outDir, { recursive: true });
 
+// First start: switch off "print right after save" so the check never prints, then start again.
+{
+  const first = await electron.launch({ args: ['.'], env: { ...process.env, SHOP_BILLING_DB: dbPath } });
+  const w = await first.firstWindow();
+  await w.waitForSelector('.sidebar');
+  await w.evaluate(async () => {
+    const r = await window.shop.call('receiptSettings', []);
+    await window.shop.call('saveReceiptSettings', [{ ...r.value, printAfterSave: false }]);
+  });
+  await first.close();
+}
+
 const app = await electron.launch({ args: ['.'], env: { ...process.env, SHOP_BILLING_DB: dbPath } });
 const page = await app.firstWindow();
 await page.setViewportSize({ width: 1366, height: 768 }).catch(() => undefined);
@@ -187,6 +199,25 @@ await key('Alt+1');
 await page.waitForTimeout(400);
 await shot('09-bills-sales');
 
+// ------------------------------------------------ reprint and PDF (no real printing)
+await key('Alt+1');
+await page.waitForTimeout(300);
+await rowWithNumber(sale1.refNumber).click();
+await key('Control+p'); // reprint from the list: this computer has no printer -> clear message
+await page.waitForTimeout(800);
+await shot('09b-bills-print-message');
+const printers = await page.evaluate(() => window.shop.receipt.printers());
+note(`Printers on this computer: ${printers.length ? printers.map((p) => p.displayName).join(', ') : 'none'}`);
+const toastText = await page.locator('.toast').allTextContents();
+note(`Reprint message: ${toastText.join(' | ')}`);
+const pdfDir = process.env.HANDCHECK_PDF_DIR;
+if (pdfDir) {
+  for (const paper of ['thermal80', 'a4']) {
+    const res = await page.evaluate(([id, p, f]) => window.shop.receipt.pdf({ kind: 'sale', id }, { paper: p, filePath: f }), [sale1.id, paper, join(pdfDir, `real-sale-${paper}.pdf`)]);
+    note(`PDF of sale ${sale1.refNumber} (${paper}): ${res.ok ? 'ok' : res.error}`);
+  }
+}
+
 // --------------------------------------------------------- after numbers
 const after = {
   credit: (await call('party', creditParty.id)).balancePaise,
@@ -248,6 +279,12 @@ await shot('19-report-day-book');
 await key('Alt+t');
 await page.waitForTimeout(400);
 await shot('20-settings');
+await key('Alt+3');
+await page.waitForTimeout(1200);
+await shot('20b-settings-receipt-preview');
+await key('Alt+4');
+await page.waitForTimeout(400);
+await shot('20c-settings-data');
 await key('Alt+h');
 await page.waitForTimeout(400);
 await shot('21-home-after');

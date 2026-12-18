@@ -210,3 +210,22 @@ previous software's data file **read only** and writes a new database:
 `npm run import:verify -- <old data file> <new database>` compares the two:
 count and amounts of each transaction type, line items, each party's
 balance and each item's stock. It prints every difference it finds.
+
+## Receipts and printing
+
+- `src/db/queries/receipt.ts` builds what a receipt shows from the database
+  (sale, payment in / out, party statement). Old bills reprint with the shop's
+  details as they are now and the bill's own numbers as saved. "Previous
+  balance" is the party balance just before the bill (by date, time and save
+  order); counter-party and walk-in bills show no balance block. A deleted bill
+  prints as CANCELLED.
+- `src/shared/receipt/render.ts` turns it into HTML with print CSS for thermal
+  80 mm (48 characters), thermal 58 mm (32 characters), A4 and A5. It shows only
+  the shop (logo, name, phone, address), never the software maker.
+- Receipt settings are one JSON value in `settings` (key `receipt.settings`):
+  paper, copies, print right after save, printers, which blocks show, titles,
+  header line, terms, footer.
+- `src/main/printing.ts` prints silently with Electron (`webContents.print`) or
+  makes a PDF (`printToPDF`) from a hidden window. Thermal pages get the exact
+  paper width and the measured content height. Urdu names use the bundled Noto
+  Naskh Arabic font (`resources/fonts`, SIL Open Font License).

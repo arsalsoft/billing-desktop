@@ -91,7 +91,7 @@ function Shell() {
         </div>
       </nav>
       <main className="content" key={ui.routeKey}>
-        {ui.lookups && ui.settings ? <Screen route={route} /> : <div className="loading">Loading…</div>}
+        {ui.lookups && ui.settings && ui.receipt ? <Screen route={route} /> : <div className="loading">Loading…</div>}
       </main>
     </div>
   );

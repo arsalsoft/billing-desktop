@@ -3,6 +3,9 @@ import type { AppSettings, BusinessProfileInput } from '../../shared/api-types';
 import type { DataService, WriteOptions } from '../data-service';
 import type { Db } from '../open';
 import { SETTING_KEYS } from '../queries/settings';
+import { RECEIPT_SETTINGS_KEY } from '../queries/receipt';
+import type { ReceiptSettings } from '../../shared/receipt/types';
+import { withReceiptDefaults } from '../../shared/receipt/types';
 import { nowIso } from '../time';
 import { FlowError, clean } from './common';
 
@@ -64,4 +67,23 @@ export function addBankAccount(db: Db, ds: DataService, name: string): { id: str
   const n = clean(name);
   if (!n) throw new FlowError('Enter the bank account name.');
   return { id: ds.insert('payment_types', { kind: 'bank', name: n }).id };
+}
+
+/** Saves receipt settings (unknown or bad values fall back to defaults; texts are capped). */
+export function saveReceiptSettings(db: Db, ds: DataService, input: ReceiptSettings): ReceiptSettings {
+  const cap = (t: unknown, n: number) => (typeof t === 'string' ? t.slice(0, n) : '');
+  const clean = withReceiptDefaults({
+    ...input,
+    headerLine: cap(input.headerLine, 200),
+    terms: cap(input.terms, 500),
+    footer: cap(input.footer, 300),
+    titles: {
+      sale: cap(input.titles?.sale, 40) || 'Invoice',
+      paymentIn: cap(input.titles?.paymentIn, 40) || 'Payment Receipt',
+      paymentOut: cap(input.titles?.paymentOut, 40) || 'Payment Out',
+      statement: cap(input.titles?.statement, 40) || 'Statement',
+    },
+  });
+  ds.transaction(() => setSetting(db, ds, RECEIPT_SETTINGS_KEY, JSON.stringify(clean)));
+  return clean;
 }

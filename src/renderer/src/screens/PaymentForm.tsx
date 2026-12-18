@@ -8,6 +8,7 @@ import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
+import { useReceipts, type ReceiptAction } from '../printing';
 
 interface Form {
   id: string;
@@ -150,7 +151,18 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
   const setLink = (billId: string, amount: number) =>
     update({ links: { ...links, [billId]: amount }, linksTouched: true });
 
-  const save = async (andNew: boolean) => {
+  const receipts = useReceipts();
+  const isNew = f.version === undefined;
+  const receiptAction = (action: ReceiptAction) => {
+    if (loading) return;
+    if (!isNew && (!dirty || f.deleted)) {
+      receipts.run(action, { kind: 'payment', id: f.id });
+      return;
+    }
+    save(false, action);
+  };
+
+  const save = async (andNew: boolean, then?: ReceiptAction) => {
     if (savingRef.current || f.deleted || loading) return;
     if (!f.party) {
       ui.toast('Pick a party.', 'error');
@@ -187,7 +199,11 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
       savingRef.current = false;
       return;
     }
-    if (!r.duplicate) ui.toast(`${title} ${r.refNumber ?? ''} saved — ${formatAmount(f.amountPaise)}`);
+    if (!r.duplicate) {
+      ui.toast(`${title} ${r.refNumber ?? ''} saved — ${formatAmount(f.amountPaise)}`);
+      const action = then ?? (isNew && ui.receipt!.printAfterSave ? 'print' : undefined);
+      if (action) receipts.run(action, { kind: 'payment', id: r.id });
+    }
     setDirty(false);
     dirtyRef.current = false;
     if (andNew && f.version === undefined) {
@@ -228,6 +244,9 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
   useKeys({
     [FORM_KEYS.save]: () => save(false),
     [FORM_KEYS.saveAndNew]: () => save(true),
+    [FORM_KEYS.print]: () => receiptAction('print'),
+    [FORM_KEYS.pdf]: () => receiptAction('pdf'),
+    [FORM_KEYS.share]: () => receiptAction('share'),
     'alt+d': () => remove(),
     'ctrl+r': () => restore(),
     'alt+l': () => update({ linkOn: !f.linkOn }),
@@ -238,10 +257,25 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
   return (
     <div className="screen payment-screen">
       <PageHeader title={f.version === undefined ? title : `${title} ${f.refNumber ?? ''}`} sub={f.deleted && <span className="tag tag-deleted">Deleted</span>}>
+        {!isNew && (
+          <>
+            <button type="button" className="btn" onClick={() => receiptAction('share')} title="Saves a PDF and opens its folder">
+              Share <kbd>Alt+W</kbd>
+            </button>
+            <button type="button" className="btn" onClick={() => receiptAction('pdf')}>
+              PDF <kbd>Alt+F</kbd>
+            </button>
+          </>
+        )}
         {f.deleted ? (
-          <button type="button" className="btn btn-primary" onClick={restore}>
-            Restore <kbd>Ctrl+R</kbd>
-          </button>
+          <>
+            <button type="button" className="btn" onClick={() => receiptAction('print')}>
+              Print <kbd>Ctrl+P</kbd>
+            </button>
+            <button type="button" className="btn btn-primary" onClick={restore}>
+              Restore <kbd>Ctrl+R</kbd>
+            </button>
+          </>
         ) : (
           <>
             {f.version !== undefined && (
@@ -249,6 +283,9 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
                 Delete <kbd>Alt+D</kbd>
               </button>
             )}
+            <button type="button" className="btn" onClick={() => receiptAction('print')}>
+              {isNew || dirty ? 'Save and print' : 'Print'} <kbd>Ctrl+P</kbd>
+            </button>
             <button type="button" className="btn" onClick={() => save(true)}>
               Save and new <kbd>{keyLabel(FORM_KEYS.saveAndNew)}</kbd>
             </button>
@@ -392,6 +429,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
           { keys: 'Alt+L', label: 'link to bills on/off' },
           { keys: 'Ctrl+S', label: 'save' },
           { keys: keyLabel(FORM_KEYS.saveAndNew), label: 'save and new' },
+          { keys: 'Ctrl+P', label: isNew ? 'save and print' : 'print' },
           { keys: 'Esc', label: 'back' },
         ]}
       />

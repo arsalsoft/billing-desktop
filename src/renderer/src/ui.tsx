@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AppInfo, AppSettings, Lookups } from '../../shared/api-types';
+import type { ReceiptSettings } from '../../shared/receipt/types';
 import { api } from './api';
 
 // ------------------------------------------------------------------- routes
@@ -40,6 +41,7 @@ interface Ui {
   info: AppInfo | null;
   lookups: Lookups | null;
   settings: AppSettings | null;
+  receipt: ReceiptSettings | null;
   reloadLookups: () => Promise<void>;
   route: Route;
   /** Changes whenever a different screen is shown (used as a React key). */
@@ -69,6 +71,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [lookups, setLookups] = useState<Lookups | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [receipt, setReceipt] = useState<ReceiptSettings | null>(null);
   const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [ask, setAsk] = useState<ConfirmRequest | null>(null);
@@ -77,9 +80,10 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const leaving = useRef(false);
 
   const reloadLookups = useCallback(async () => {
-    const [l, s] = await Promise.all([api.lookups(), api.appSettings()]);
+    const [l, s, r] = await Promise.all([api.lookups(), api.appSettings(), api.receiptSettings()]);
     setLookups(l);
     setSettings(s);
+    setReceipt(r);
   }, []);
 
   useEffect(() => {
@@ -128,6 +132,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     info,
     lookups,
     settings,
+    receipt,
     reloadLookups,
     route: stack[stack.length - 1],
     routeKey: `${stack.length}:${JSON.stringify(stack[stack.length - 1])}`,

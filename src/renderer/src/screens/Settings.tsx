@@ -6,12 +6,14 @@ import { Balance, PageHeader, ShortcutBar } from '../components/common';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi } from '../ui';
+import { ReceiptTab } from './ReceiptSettings';
 
-type Tab = 'business' | 'bills' | 'data';
+type Tab = 'business' | 'bills' | 'receipt' | 'data';
 const TABS: { tab: Tab; label: string; key: string }[] = [
   { tab: 'business', label: 'Business', key: '1' },
   { tab: 'bills', label: 'Bills', key: '2' },
-  { tab: 'data', label: 'Data', key: '3' },
+  { tab: 'receipt', label: 'Receipt', key: '3' },
+  { tab: 'data', label: 'Data', key: '4' },
 ];
 
 export function SettingsScreen() {
@@ -19,7 +21,8 @@ export function SettingsScreen() {
   useKeys({
     'alt+1': () => setTab('business'),
     'alt+2': () => setTab('bills'),
-    'alt+3': () => setTab('data'),
+    'alt+3': () => setTab('receipt'),
+    'alt+4': () => setTab('data'),
   });
   return (
     <div className="screen form-screen">
@@ -33,8 +36,9 @@ export function SettingsScreen() {
       </div>
       {tab === 'business' && <BusinessTab />}
       {tab === 'bills' && <BillsTab />}
+      {tab === 'receipt' && <ReceiptTab />}
       {tab === 'data' && <DataTab />}
-      <ShortcutBar items={[{ keys: 'Alt+1..3', label: 'tabs' }, { keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
+      <ShortcutBar items={[{ keys: 'Alt+1..4', label: 'tabs' }, { keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
     </div>
   );
 }

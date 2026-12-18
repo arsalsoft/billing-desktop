@@ -8,6 +8,7 @@ import { DateField, MoneyField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi } from '../ui';
+import { useReceipts } from '../printing';
 
 const TYPE_LABEL: Record<PartyType, string> = { customer: 'Customer', supplier: 'Supplier', both: 'Both' };
 
@@ -171,7 +172,13 @@ export function PartyScreen({ id }: { id: string }) {
     }
   };
 
+  const receipts = useReceipts();
+  const statementReq = () => ({ kind: 'statement', partyId: id, from, to }) as const;
+
   useKeys({
+    'ctrl+p': () => receipts.print(statementReq()),
+    'alt+f': () => receipts.pdf(statementReq()),
+    'alt+w': () => receipts.share(statementReq()),
     f2: () => ui.go({ name: 'partyForm', id }),
     'alt+p': () => ui.go({ name: 'payment', kind: 'in', partyId: id }),
     'alt+o': () => ui.go({ name: 'payment', kind: 'out', partyId: id }),
@@ -238,6 +245,17 @@ export function PartyScreen({ id }: { id: string }) {
         <span className="filter-sum">
           Opening <Balance paise={st.openingPaise} /> · Closing <Balance paise={st.closingPaise} />
         </span>
+        <span className="statement-actions">
+          <button type="button" className="btn btn-small" onClick={() => receipts.print(statementReq())}>
+            Print statement <kbd>Ctrl+P</kbd>
+          </button>
+          <button type="button" className="btn btn-small" onClick={() => receipts.pdf(statementReq())}>
+            PDF <kbd>Alt+F</kbd>
+          </button>
+          <button type="button" className="btn btn-small" onClick={() => receipts.share(statementReq())}>
+            Share <kbd>Alt+W</kbd>
+          </button>
+        </span>
       </div>
       <div className="card table-card">
         <div className="table-wrap">
@@ -284,6 +302,8 @@ export function PartyScreen({ id }: { id: string }) {
         items={[
           { keys: '↑ ↓ Enter', label: 'open entry' },
           { keys: 'Ctrl+A', label: 'all dates' },
+          { keys: 'Ctrl+P', label: 'print statement' },
+          { keys: 'Alt+F', label: 'PDF' },
           { keys: 'F2', label: 'edit party' },
           { keys: 'Alt+P', label: 'payment in' },
           { keys: 'Alt+O', label: 'payment out' },

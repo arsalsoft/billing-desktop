@@ -1,0 +1,301 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`receipt HTML snapshots > payment, thermal 80 mm 1`] = `
+"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Payment Receipt 358</title><style>
+@font-face { font-family: 'ReceiptUrdu'; src: url('font-regular.woff2') format('woff2'); font-weight: 400; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: 'ReceiptUrdu'; src: url('font-bold.woff2') format('woff2'); font-weight: 700; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
+@page { margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body { font-family: 'ReceiptUrdu', 'Segoe UI', Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tx { unicode-bidi: isolate; overflow-wrap: anywhere; } /* with dir="auto": own direction, never flips the line */
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.c { text-align: center; }
+.muted { color: #333; }
+.cancelled { border: 2px solid #000; text-align: center; font-weight: 700; letter-spacing: 3px; margin: 4px 0; padding: 2px; }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: 0; vertical-align: top; }
+
+body { width: 80mm; padding: 2mm 4mm 6mm; font-size: 11px; line-height: 1.3; }
+.logo { text-align: center; } .logo img { max-width: 62mm; max-height: 18mm; filter: grayscale(1); }
+.shop { text-align: center; font-size: 15px; font-weight: 700; margin-top: 1mm; }
+.title { text-align: center; font-weight: 700; font-size: 13px; margin: 2mm 0 1mm; text-transform: uppercase; }
+.cancelled { font-size: 16px; }
+hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0; }
+.meta { display: flex; justify-content: space-between; gap: 2mm; }
+.it { margin: 0.8mm 0; break-inside: avoid; }
+.iname { display: flex; gap: 1.2mm; align-items: baseline; }
+.iname .tx { flex: 1; min-width: 0; }
+.irow { display: flex; justify-content: space-between; gap: 2mm; }
+.ihead { display: flex; justify-content: space-between; font-weight: 700; }
+.kv td { padding: 0.3mm 0; }
+.kv td.num { padding-left: 2mm; }
+.big td { font-size: 14px; font-weight: 700; padding-top: 1mm; }
+.strong td { font-weight: 700; }
+.save { text-align: center; font-weight: 700; margin-top: 1.5mm; }
+.note { margin-top: 1.5mm; }
+.terms { text-align: center; margin-top: 2mm; }
+.footer { text-align: center; margin-top: 1mm; }
+.cancelled-row td { text-decoration: line-through; }
+</style></head>
+<body class="thermal paper-thermal80">
+<div class="logo"><img src="data:image/png;base64,iVBORw0KGgo=" alt=""></div><div class="shop"><span class="tx" dir="auto">Sample Traders</span></div><div class="c">0300-0000000</div><div class="c"><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div>
+<div class="title">Payment Receipt</div>
+
+<div class="meta"><span>No. 358</span><span>18/12/2026 12:46</span></div>
+<div>Received from: <span class="tx" dir="auto">نمونہ گاہک</span></div>
+<hr>
+<table class="kv"><tr class="big"><td>Amount</td><td class="num">Rs 500.00</td></tr><tr class=""><td>Payment type</td><td class="num">Cash</td></tr><tr class=""><td>Previous balance</td><td class="num">Rs 1,200.00</td></tr><tr class="strong"><td>Balance now</td><td class="num">Rs 700.00</td></tr></table>
+<div class="note">Against bills: 281 (500.00)</div>
+
+<div class="terms"><span class="tx" dir="auto">Thanks for doing business with us!</span></div>
+</body></html>"
+`;
+
+exports[`receipt HTML snapshots > sale, A4 1`] = `
+"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Invoice 3614</title><style>
+@font-face { font-family: 'ReceiptUrdu'; src: url('font-regular.woff2') format('woff2'); font-weight: 400; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: 'ReceiptUrdu'; src: url('font-bold.woff2') format('woff2'); font-weight: 700; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
+@page { size: A4; margin: 12mm 12mm 14mm; @bottom-right { content: "Invoice 3614 · " "Page " counter(page) " of " counter(pages); font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #444; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body { font-family: 'ReceiptUrdu', 'Segoe UI', Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tx { unicode-bidi: isolate; overflow-wrap: anywhere; } /* with dir="auto": own direction, never flips the line */
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.c { text-align: center; }
+.muted { color: #333; }
+.cancelled { border: 2px solid #000; text-align: center; font-weight: 700; letter-spacing: 3px; margin: 4px 0; padding: 2px; }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: 0; vertical-align: top; }
+
+body { font-size: 12px; line-height: 1.35; }
+.ph { display: flex; gap: 4mm; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 3mm; }
+.ph .logo img { max-height: 24mm; max-width: 45mm; }
+.ph .shopblock { flex: 1; }
+.shop { font-size: 22px; font-weight: 700; }
+.docblock { text-align: right; white-space: nowrap; }
+.title { font-size: 18px; font-weight: 700; text-transform: uppercase; }
+.cancelled { font-size: 20px; margin: 3mm 0; }
+.wm { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 90px; font-weight: 700; color: rgba(0,0,0,0.08); transform: rotate(-25deg); }
+.billto { margin: 3mm 0; }
+.lines th { border-bottom: 1px solid #000; text-align: left; font-weight: 700; padding: 1.5mm 1.5mm; }
+.lines th.num { text-align: right; }
+.lines td { padding: 1.2mm 1.5mm; border-bottom: 1px solid #ccc; }
+.lines thead { display: table-header-group; }
+.lines tr { break-inside: avoid; }
+.lines .no { width: 8mm; }
+.bottom { display: flex; gap: 6mm; margin-top: 3mm; break-inside: avoid; }
+.bottom .left { flex: 1; }
+.totals { width: 80mm; }
+.totals td { padding: 0.8mm 0; }
+.totals td.num { padding-left: 4mm; }
+.big td { font-size: 16px; font-weight: 700; border-top: 1px solid #000; padding-top: 1.5mm; }
+.strong td { font-weight: 700; }
+.save { font-weight: 700; margin-bottom: 2mm; }
+.note { margin-bottom: 2mm; }
+.terms { margin-top: 2mm; }
+.sign { margin-top: 18mm; display: flex; justify-content: flex-end; break-inside: avoid; }
+.sign div { border-top: 1px solid #000; width: 60mm; text-align: center; padding-top: 1mm; }
+.footer { text-align: center; margin-top: 6mm; }
+.amount-big { font-size: 22px; font-weight: 700; }
+.cancelled-row td { text-decoration: line-through; }
+</style></head>
+<body class="page paper-a4">
+<header class="ph">
+<div class="logo"><img src="data:image/png;base64,iVBORw0KGgo=" alt=""></div>
+<div class="shopblock"><div class="shop"><span class="tx" dir="auto">Sample Traders</span></div>
+
+<div>0300-0000000</div>
+<div><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div></div>
+<div class="docblock"><div class="title">Invoice</div><div>No. 3614</div><div>18/12/2026 12:30</div></div>
+</header>
+
+<div class="billto"><b>Bill to:</b> <span class="tx" dir="auto">Test Customer</span> · 0311-1111111</div>
+<table class="lines"><thead><tr><th class="no">#</th><th>Item</th><th class="num">Qty</th><th>Unit</th><th class="num">Price</th><th class="num">Amount</th></tr></thead><tbody><tr><td class="no">1</td><td><span class="tx" dir="auto">Sample Rice 5 kg</span></td><td class="num">2.00</td><td>Bag</td><td class="num">1,500.00</td><td class="num">3,000.00</td></tr><tr><td class="no">2</td><td><span class="tx" dir="auto">چاول باسمتی</span></td><td class="num">1.50</td><td>Kg</td><td class="num">333.33</td><td class="num">500.00</td></tr></tbody></table>
+<div class="bottom"><div class="left"><div class="save">You save Rs 233.31</div><div class="note">Note: <span class="tx" dir="auto">Deliver on Monday</span></div><div class="terms"><span class="tx" dir="auto">Thanks for doing business with us!</span></div></div><table class="kv totals"><tr class=""><td>Subtotal</td><td class="num">3,500.00</td></tr><tr class=""><td>Discount (6.666%)</td><td class="num">-233.31</td></tr><tr class=""><td>Round off</td><td class="num">+0.31</td></tr><tr class="big"><td>Total</td><td class="num">Rs 3,270.00</td></tr><tr class=""><td>Received (Cash)</td><td class="num">1,000.00</td></tr><tr class="strong"><td>Balance of this bill</td><td class="num">Rs 2,270.00</td></tr><tr class=""><td>Previous balance</td><td class="num">Rs 15,000.00</td></tr><tr class="strong"><td>Total balance now</td><td class="num">Rs 17,270.00</td></tr></table></div>
+<div class="sign"><div>Authorized Signatory</div></div>
+</body></html>"
+`;
+
+exports[`receipt HTML snapshots > sale, thermal 58 mm 1`] = `
+"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Invoice 3614</title><style>
+@font-face { font-family: 'ReceiptUrdu'; src: url('font-regular.woff2') format('woff2'); font-weight: 400; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: 'ReceiptUrdu'; src: url('font-bold.woff2') format('woff2'); font-weight: 700; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
+@page { margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body { font-family: 'ReceiptUrdu', 'Segoe UI', Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tx { unicode-bidi: isolate; overflow-wrap: anywhere; } /* with dir="auto": own direction, never flips the line */
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.c { text-align: center; }
+.muted { color: #333; }
+.cancelled { border: 2px solid #000; text-align: center; font-weight: 700; letter-spacing: 3px; margin: 4px 0; padding: 2px; }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: 0; vertical-align: top; }
+
+body { width: 58mm; padding: 2mm 3mm 6mm; font-size: 11px; line-height: 1.3; }
+.logo { text-align: center; } .logo img { max-width: 42mm; max-height: 18mm; filter: grayscale(1); }
+.shop { text-align: center; font-size: 15px; font-weight: 700; margin-top: 1mm; }
+.title { text-align: center; font-weight: 700; font-size: 13px; margin: 2mm 0 1mm; text-transform: uppercase; }
+.cancelled { font-size: 16px; }
+hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0; }
+.meta { display: flex; justify-content: space-between; gap: 2mm; }
+.it { margin: 0.8mm 0; break-inside: avoid; }
+.iname { display: flex; gap: 1.2mm; align-items: baseline; }
+.iname .tx { flex: 1; min-width: 0; }
+.irow { display: flex; justify-content: space-between; gap: 2mm; }
+.ihead { display: flex; justify-content: space-between; font-weight: 700; }
+.kv td { padding: 0.3mm 0; }
+.kv td.num { padding-left: 2mm; }
+.big td { font-size: 14px; font-weight: 700; padding-top: 1mm; }
+.strong td { font-weight: 700; }
+.save { text-align: center; font-weight: 700; margin-top: 1.5mm; }
+.note { margin-top: 1.5mm; }
+.terms { text-align: center; margin-top: 2mm; }
+.footer { text-align: center; margin-top: 1mm; }
+.cancelled-row td { text-decoration: line-through; }
+</style></head>
+<body class="thermal paper-thermal58">
+<div class="logo"><img src="data:image/png;base64,iVBORw0KGgo=" alt=""></div><div class="shop"><span class="tx" dir="auto">Sample Traders</span></div><div class="c">0300-0000000</div><div class="c"><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div>
+<div class="title">Invoice</div>
+
+<div class="meta"><span>No. 3614</span><span>18/12/2026 12:30</span></div>
+<div>Customer: <span class="tx" dir="auto">Test Customer</span> (0311-1111111)</div>
+<hr>
+<div class="ihead"><span>Item</span><span>Amount</span></div>
+<div class="it"><div class="iname"><span class="ino">1.</span><span class="tx" dir="auto">Sample Rice 5 kg</span></div>
+<div class="irow"><span>2.00 Bag x 1,500.00</span><span class="num">3,000.00</span></div></div><div class="it"><div class="iname"><span class="ino">2.</span><span class="tx" dir="auto">چاول باسمتی</span></div>
+<div class="irow"><span>1.50 Kg x 333.33</span><span class="num">500.00</span></div></div>
+<hr>
+<table class="kv totals"><tr class=""><td>Subtotal</td><td class="num">3,500.00</td></tr><tr class=""><td>Discount (6.666%)</td><td class="num">-233.31</td></tr><tr class=""><td>Round off</td><td class="num">+0.31</td></tr><tr class="big"><td>Total</td><td class="num">Rs 3,270.00</td></tr><tr class=""><td>Received (Cash)</td><td class="num">1,000.00</td></tr><tr class="strong"><td>Balance of this bill</td><td class="num">Rs 2,270.00</td></tr><tr class=""><td>Previous balance</td><td class="num">Rs 15,000.00</td></tr><tr class="strong"><td>Total balance now</td><td class="num">Rs 17,270.00</td></tr></table>
+<div class="save">You save Rs 233.31</div>
+<div class="note">Note: <span class="tx" dir="auto">Deliver on Monday</span></div>
+<div class="terms"><span class="tx" dir="auto">Thanks for doing business with us!</span></div>
+</body></html>"
+`;
+
+exports[`receipt HTML snapshots > sale, thermal 80 mm 1`] = `
+"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Invoice 3614</title><style>
+@font-face { font-family: 'ReceiptUrdu'; src: url('font-regular.woff2') format('woff2'); font-weight: 400; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: 'ReceiptUrdu'; src: url('font-bold.woff2') format('woff2'); font-weight: 700; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
+@page { margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body { font-family: 'ReceiptUrdu', 'Segoe UI', Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tx { unicode-bidi: isolate; overflow-wrap: anywhere; } /* with dir="auto": own direction, never flips the line */
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.c { text-align: center; }
+.muted { color: #333; }
+.cancelled { border: 2px solid #000; text-align: center; font-weight: 700; letter-spacing: 3px; margin: 4px 0; padding: 2px; }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: 0; vertical-align: top; }
+
+body { width: 80mm; padding: 2mm 4mm 6mm; font-size: 11px; line-height: 1.3; }
+.logo { text-align: center; } .logo img { max-width: 62mm; max-height: 18mm; filter: grayscale(1); }
+.shop { text-align: center; font-size: 15px; font-weight: 700; margin-top: 1mm; }
+.title { text-align: center; font-weight: 700; font-size: 13px; margin: 2mm 0 1mm; text-transform: uppercase; }
+.cancelled { font-size: 16px; }
+hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0; }
+.meta { display: flex; justify-content: space-between; gap: 2mm; }
+.it { margin: 0.8mm 0; break-inside: avoid; }
+.iname { display: flex; gap: 1.2mm; align-items: baseline; }
+.iname .tx { flex: 1; min-width: 0; }
+.irow { display: flex; justify-content: space-between; gap: 2mm; }
+.ihead { display: flex; justify-content: space-between; font-weight: 700; }
+.kv td { padding: 0.3mm 0; }
+.kv td.num { padding-left: 2mm; }
+.big td { font-size: 14px; font-weight: 700; padding-top: 1mm; }
+.strong td { font-weight: 700; }
+.save { text-align: center; font-weight: 700; margin-top: 1.5mm; }
+.note { margin-top: 1.5mm; }
+.terms { text-align: center; margin-top: 2mm; }
+.footer { text-align: center; margin-top: 1mm; }
+.cancelled-row td { text-decoration: line-through; }
+</style></head>
+<body class="thermal paper-thermal80">
+<div class="logo"><img src="data:image/png;base64,iVBORw0KGgo=" alt=""></div><div class="shop"><span class="tx" dir="auto">Sample Traders</span></div><div class="c">0300-0000000</div><div class="c"><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div>
+<div class="title">Invoice</div>
+
+<div class="meta"><span>No. 3614</span><span>18/12/2026 12:30</span></div>
+<div>Customer: <span class="tx" dir="auto">Test Customer</span> (0311-1111111)</div>
+<hr>
+<div class="ihead"><span>Item</span><span>Amount</span></div>
+<div class="it"><div class="iname"><span class="ino">1.</span><span class="tx" dir="auto">Sample Rice 5 kg</span></div>
+<div class="irow"><span>2.00 Bag x 1,500.00</span><span class="num">3,000.00</span></div></div><div class="it"><div class="iname"><span class="ino">2.</span><span class="tx" dir="auto">چاول باسمتی</span></div>
+<div class="irow"><span>1.50 Kg x 333.33</span><span class="num">500.00</span></div></div>
+<hr>
+<table class="kv totals"><tr class=""><td>Subtotal</td><td class="num">3,500.00</td></tr><tr class=""><td>Discount (6.666%)</td><td class="num">-233.31</td></tr><tr class=""><td>Round off</td><td class="num">+0.31</td></tr><tr class="big"><td>Total</td><td class="num">Rs 3,270.00</td></tr><tr class=""><td>Received (Cash)</td><td class="num">1,000.00</td></tr><tr class="strong"><td>Balance of this bill</td><td class="num">Rs 2,270.00</td></tr><tr class=""><td>Previous balance</td><td class="num">Rs 15,000.00</td></tr><tr class="strong"><td>Total balance now</td><td class="num">Rs 17,270.00</td></tr></table>
+<div class="save">You save Rs 233.31</div>
+<div class="note">Note: <span class="tx" dir="auto">Deliver on Monday</span></div>
+<div class="terms"><span class="tx" dir="auto">Thanks for doing business with us!</span></div>
+</body></html>"
+`;
+
+exports[`receipt HTML snapshots > statement, A4 1`] = `
+"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Statement</title><style>
+@font-face { font-family: 'ReceiptUrdu'; src: url('font-regular.woff2') format('woff2'); font-weight: 400; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: 'ReceiptUrdu'; src: url('font-bold.woff2') format('woff2'); font-weight: 700; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFF; }
+@page { size: A4; margin: 12mm 12mm 14mm; @bottom-right { content: "Statement · " "Page " counter(page) " of " counter(pages); font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #444; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body { font-family: 'ReceiptUrdu', 'Segoe UI', Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tx { unicode-bidi: isolate; overflow-wrap: anywhere; } /* with dir="auto": own direction, never flips the line */
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.c { text-align: center; }
+.muted { color: #333; }
+.cancelled { border: 2px solid #000; text-align: center; font-weight: 700; letter-spacing: 3px; margin: 4px 0; padding: 2px; }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: 0; vertical-align: top; }
+
+body { font-size: 12px; line-height: 1.35; }
+.ph { display: flex; gap: 4mm; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 3mm; }
+.ph .logo img { max-height: 24mm; max-width: 45mm; }
+.ph .shopblock { flex: 1; }
+.shop { font-size: 22px; font-weight: 700; }
+.docblock { text-align: right; white-space: nowrap; }
+.title { font-size: 18px; font-weight: 700; text-transform: uppercase; }
+.cancelled { font-size: 20px; margin: 3mm 0; }
+.wm { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 90px; font-weight: 700; color: rgba(0,0,0,0.08); transform: rotate(-25deg); }
+.billto { margin: 3mm 0; }
+.lines th { border-bottom: 1px solid #000; text-align: left; font-weight: 700; padding: 1.5mm 1.5mm; }
+.lines th.num { text-align: right; }
+.lines td { padding: 1.2mm 1.5mm; border-bottom: 1px solid #ccc; }
+.lines thead { display: table-header-group; }
+.lines tr { break-inside: avoid; }
+.lines .no { width: 8mm; }
+.bottom { display: flex; gap: 6mm; margin-top: 3mm; break-inside: avoid; }
+.bottom .left { flex: 1; }
+.totals { width: 80mm; }
+.totals td { padding: 0.8mm 0; }
+.totals td.num { padding-left: 4mm; }
+.big td { font-size: 16px; font-weight: 700; border-top: 1px solid #000; padding-top: 1.5mm; }
+.strong td { font-weight: 700; }
+.save { font-weight: 700; margin-bottom: 2mm; }
+.note { margin-bottom: 2mm; }
+.terms { margin-top: 2mm; }
+.sign { margin-top: 18mm; display: flex; justify-content: flex-end; break-inside: avoid; }
+.sign div { border-top: 1px solid #000; width: 60mm; text-align: center; padding-top: 1mm; }
+.footer { text-align: center; margin-top: 6mm; }
+.amount-big { font-size: 22px; font-weight: 700; }
+.cancelled-row td { text-decoration: line-through; }
+</style></head>
+<body class="page paper-a4">
+<header class="ph">
+<div class="logo"><img src="data:image/png;base64,iVBORw0KGgo=" alt=""></div>
+<div class="shopblock"><div class="shop"><span class="tx" dir="auto">Sample Traders</span></div>
+
+<div>0300-0000000</div>
+<div><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div></div>
+<div class="docblock"><div class="title">Statement</div><div>01/12/2026 to 31/12/2026</div></div>
+</header>
+<div class="billto"><b>Party:</b> <span class="tx" dir="auto">Test Customer</span></div>
+<table class="lines"><thead><tr><th>Date</th><th>Entry</th><th>No.</th><th>Note</th><th class="num">Amount</th><th class="num">Owes more</th><th class="num">Owes less</th><th class="num">Balance</th></tr></thead><tbody><tr><td>01/12/2026</td><td colspan="6"><i>Balance brought forward</i></td><td class="num">1,000.00</td></tr><tr><td>02/12/2026</td><td>Sale invoice</td><td>10</td><td><span class="tx" dir="auto"></span></td><td class="num">500.00</td><td class="num">500.00</td><td class="num"></td><td class="num">1,500.00</td></tr><tr><td>03/12/2026</td><td>Payment receipt</td><td>5</td><td><span class="tx" dir="auto">part</span></td><td class="num">200.00</td><td class="num"></td><td class="num">200.00</td><td class="num">1,300.00</td></tr></tbody></table>
+<div class="bottom"><div class="left"></div><table class="kv totals"><tr class=""><td>Brought forward</td><td class="num">Rs 1,000.00</td></tr><tr class="big"><td>Closing balance</td><td class="num">Rs 1,300.00</td></tr></table></div>
+<div class="sign"><div>Authorized Signatory</div></div>
+</body></html>"
+`;

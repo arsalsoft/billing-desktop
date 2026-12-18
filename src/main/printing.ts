@@ -1,0 +1,159 @@
+// Printing and PDF with Electron's own printing (no outside service).
+// The receipt HTML is loaded in a hidden window; thermal pages get the exact paper
+// width and the measured content height, so long receipts print as one strip.
+
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { app, BrowserWindow } from 'electron';
+import type { Paper } from '../shared/receipt/types';
+import { isThermal } from '../shared/receipt/types';
+
+export class PrintError extends Error {}
+
+const MM_PER_INCH = 25.4;
+const PX_PER_MM = 96 / MM_PER_INCH;
+
+/** Paper width in mm. */
+const widthMm = (paper: Paper) => (paper === 'thermal80' ? 80 : paper === 'thermal58' ? 58 : paper === 'a4' ? 210 : 148);
+
+export function resourcesDir(): string {
+  // out/main -> app root -> resources (works inside the packed app too)
+  return join(__dirname, '../../resources');
+}
+
+export function fontUrls(): { regular: string; bold: string } {
+  const dir = join(resourcesDir(), 'fonts');
+  return {
+    regular: pathToFileURL(join(dir, 'NotoNaskhArabic-Regular.woff2')).href,
+    bold: pathToFileURL(join(dir, 'NotoNaskhArabic-Bold.woff2')).href,
+  };
+}
+
+export interface PrinterEntry {
+  name: string;
+  displayName: string;
+  isDefault: boolean;
+  offline: boolean;
+}
+
+/**
+ * Printers known to the system. "Default" and "offline" come from the platform's own
+ * printer options when it gives them (CUPS on macOS / Linux); Windows does not report
+ * status here, so an offline Windows printer is only noticed if the print job fails.
+ */
+export async function listPrinters(win: BrowserWindow | null): Promise<PrinterEntry[]> {
+  const wc = (win ?? BrowserWindow.getAllWindows()[0])?.webContents;
+  if (!wc) return [];
+  const list = await wc.getPrintersAsync();
+  return list.map((p) => {
+    const o = (p.options ?? {}) as Record<string, string>;
+    return {
+      name: p.name,
+      displayName: p.displayName || p.name,
+      isDefault: o['is-default'] === 'true' || o['isDefault'] === 'true',
+      offline: o['printer-state'] === '5' || o['printer-status'] === '5', // CUPS: 5 = stopped
+    };
+  });
+}
+
+/** Loads the HTML in a hidden window and waits for fonts and images. Returns the window and content height (px). */
+async function loadHidden(html: string, paper: Paper): Promise<{ win: BrowserWindow; heightPx: number; cleanup: () => void }> {
+  const dir = join(app.getPath('temp'), 'arsalsoft-receipts');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${randomUUID()}.html`);
+  writeFileSync(file, html, 'utf8');
+  const win = new BrowserWindow({
+    show: false,
+    width: Math.ceil(widthMm(paper) * PX_PER_MM),
+    height: 100, // small, so the measured height is the receipt's own
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  });
+  const cleanup = () => {
+    if (!win.isDestroyed()) win.destroy();
+    rmSync(file, { force: true });
+  };
+  try {
+    await win.loadFile(file);
+    const heightPx = (await win.webContents.executeJavaScript(
+      `document.fonts.ready
+        .then(() => Promise.all([...document.images].map((i) => i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))))
+        .then(() => Math.ceil(document.body.getBoundingClientRect().height))`,
+    )) as number;
+    return { win, heightPx, cleanup };
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+}
+
+/** Thermal page height in mm for the content (at least 30 mm). */
+const thermalHeightMm = (heightPx: number) => Math.max(30, Math.ceil(heightPx / PX_PER_MM) + 2);
+
+export async function htmlToPdf(html: string, paper: Paper): Promise<Buffer> {
+  const { win, heightPx, cleanup } = await loadHidden(html, paper);
+  try {
+    if (isThermal(paper)) {
+      return await win.webContents.printToPDF({
+        pageSize: { width: widthMm(paper) / MM_PER_INCH, height: thermalHeightMm(heightPx) / MM_PER_INCH },
+        margins: { top: 0, bottom: 0, left: 0, right: 0 },
+        printBackground: true,
+      });
+    }
+    // A4 / A5: the page size and margins come from the receipt's @page rule.
+    return await win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true });
+  } finally {
+    cleanup();
+  }
+}
+
+export interface PrintOptions {
+  paper: Paper;
+  /** Printer name; null = system default. */
+  printer: string | null;
+  copies: number;
+}
+
+/** Prints silently. Throws PrintError with a message for the user if it cannot. */
+export async function printHtml(html: string, opts: PrintOptions, mainWin: BrowserWindow | null): Promise<void> {
+  const printers = await listPrinters(mainWin);
+  if (printers.length === 0) {
+    throw new PrintError('No printer is installed on this computer. The entry is saved; print it later from Bills.');
+  }
+  // A chosen printer must exist; with none chosen the job goes to the system default printer.
+  const target = opts.printer ? printers.find((p) => p.name === opts.printer) : printers.find((p) => p.isDefault);
+  if (opts.printer && !target) {
+    throw new PrintError(`Printer "${opts.printer}" was not found. Pick a printer in Settings > Receipt. The entry is saved.`);
+  }
+  if (target?.offline) {
+    throw new PrintError(`Printer "${target.displayName}" is offline. The entry is saved; print it later from Bills.`);
+  }
+
+  const { win, heightPx, cleanup } = await loadHidden(html, opts.paper);
+  try {
+    const thermal = isThermal(opts.paper);
+    await new Promise<void>((resolve, reject) => {
+      win.webContents.print(
+        {
+          silent: true,
+          ...(opts.printer ? { deviceName: opts.printer } : {}),
+          copies: Math.max(1, Math.min(9, opts.copies)),
+          printBackground: true,
+          margins: thermal ? { marginType: 'none' } : { marginType: 'default' },
+          pageSize: thermal
+            ? { width: widthMm(opts.paper) * 1000, height: thermalHeightMm(heightPx) * 1000 } // microns
+            : opts.paper === 'a4'
+              ? 'A4'
+              : 'A5',
+        },
+        (success, reason) => {
+          if (success) resolve();
+          else reject(new PrintError(`Printing failed (${reason || 'unknown reason'}). The entry is saved; print it again from Bills.`));
+        },
+      );
+    });
+  } finally {
+    cleanup();
+  }
+}

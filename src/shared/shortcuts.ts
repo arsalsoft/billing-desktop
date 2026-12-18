@@ -5,6 +5,8 @@ export const FORM_KEYS = {
   save: 'ctrl+s',
   saveAndNew: 'ctrl+enter',
   print: 'ctrl+p',
+  pdf: 'alt+f',
+  share: 'alt+w',
   delete: 'alt+d',
   restore: 'ctrl+r',
 } as const;
