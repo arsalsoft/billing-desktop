@@ -7,6 +7,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApi } from '../src/db/api';
 import { openDatabase, type Db } from '../src/db/open';
 import { tempDir } from './helpers';
+import { DataService } from '../src/db/data-service';
+import { SyncEngine } from '../src/main/sync/engine';
+import { GoogleApi, endpointsAt } from '../src/main/sync/google-api';
+import { DriveLayout } from '../src/main/sync/layout';
+import { TokenManager } from '../src/main/sync/oauth';
+import { SyncStore } from '../src/main/sync/sync-store';
+import { FakeGoogle } from './fake-google';
 
 const source = process.env.SHOP_IMPORTED_DB;
 const run = source && existsSync(source) ? describe : describe.skip;
@@ -84,6 +91,35 @@ run('real imported data (copy)', () => {
     expect(statusAfter.receivedPaise - statusBefore.receivedPaise + toOpening).toBe(r.amountLinkedPaise);
     expect(api.linkOldPayments()).toMatchObject({ linksAdded: 0, billsChanged: 0, amountLinkedPaise: r.amountLinkedPaise });
   });
+
+  it('first upload to a (fake) Drive sends every outbox row exactly once', async () => {
+    const fake = await new FakeGoogle().start();
+    try {
+      const ds = new DataService(db);
+      const endpoints = endpointsAt(fake.base);
+      const tokens = new TokenManager({ fetch: (u, i) => fetch(u, i), endpoints, client: { clientId: 'c', clientSecret: 's' }, refreshToken: fake.issueRefreshToken() });
+      const api = new GoogleApi({ endpoints, tokens, sleep: async () => undefined });
+      const store = new SyncStore(db);
+      const engine = new SyncEngine({ db, ds, api, store, layout: new DriveLayout(api, store, () => 'Real Copy') });
+      const total = (db.prepare('SELECT COUNT(*) AS n FROM sync_outbox').get() as { n: number }).n;
+      const initial = (db.prepare('SELECT COUNT(*) AS n FROM sync_outbox WHERE is_initial_load = 1').get() as { n: number }).n;
+      const t0 = performance.now();
+      await engine.syncOnce();
+      const ms = Math.round(performance.now() - t0);
+      const rows = fake.tab(store.fileId('sync_sheet')!, 'changes').slice(1);
+      const ids = rows.map((r) => `${r[1]}:${r[0]}`);
+      const status = engine.status({ configured: true, connected: true, email: null });
+      const daySheets = fake.findFiles(/^Real Copy \d{4}-\d{2}-\d{2}$/).length;
+      console.log(`[real data] first upload: ${total} outbox rows (${initial} initial load) -> ${rows.length} sheet rows, ${daySheets} day sheets, ${fake.requests.length} requests, ${ms} ms`);
+      expect(new Set(ids).size).toBe(total);
+      expect(rows.length).toBeGreaterThanOrEqual(total); // more only if big rows were split
+      expect(status).toMatchObject({ waiting: 0, daySheetsWaiting: 0, initialSent: initial, initialTotal: initial });
+      await engine.syncOnce();
+      expect(fake.tab(store.fileId('sync_sheet')!, 'changes').length - 1).toBe(rows.length); // a second round adds nothing
+    } finally {
+      await fake.stop();
+    }
+  }, 120_000);
 
   it('dashboard "to collect" equals the party balances report', () => {
     const d = api.dashboard();

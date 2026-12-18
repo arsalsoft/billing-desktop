@@ -232,3 +232,86 @@ balance and each item's stock. It prints every difference it finds.
   makes a PDF (`printToPDF`) from a hidden window. Thermal pages get the exact
   paper width and the measured content height. Urdu names use the bundled Noto
   Naskh Arabic font (`resources/fonts`, SIL Open Font License).
+
+## Google Drive backup and sync
+
+Every change reaches the shop owner's own Google Drive within seconds when online:
+a sync log that other devices read and apply, and readable day sheets as a backup.
+Offline, changes wait in `sync_outbox` and go later. Nothing is lost: an outbox row is
+marked sent only after Google confirms.
+
+### Access
+
+- Sign-in for installed apps: the system browser opens, Google sends the answer back to
+  `http://127.0.0.1:<random port>`, with PKCE (S256).
+- Scopes: only `https://www.googleapis.com/auth/drive.file` (files this app made) plus
+  `openid email` (to show which account is linked).
+- The Google client file is not in the repo: `<app data folder>/google-client.json`
+  (Google's "installed" format) or the path in `ARSALSOFT_GOOGLE_CLIENT`. Without it the
+  Backup screen says "Backup not set up on this computer, call ArsalSoft" and the rest of
+  the app works as usual.
+- The refresh token is stored encrypted (Electron `safeStorage`) in
+  `<app data folder>/google-token.bin`. Tokens are never logged.
+- Plain `fetch` to Drive v3 and Sheets v4. 401: the token is refreshed once. 429 and
+  rate-limit 403: exponential backoff with jitter. 5xx on reads: retried. Network down:
+  the app waits and tries again (every 15 seconds, on wake and when back online).
+- An append (writing to the log) is never repeated blindly. If its answer was lost, the
+  app first reads the log to see which of its changes arrived, then sends only the rest.
+
+### Drive layout (made by the app)
+
+    ArsalSoft Billing - <shop name>/
+      _sync/Sync                     tabs: changes, devices
+      2026/
+        12 December/
+          18/<shop> 2026-12-18       tabs: Sales, Payments, Items, Parties, Other
+
+Year, month and day folders are made the first time an entry for that date is sent.
+Month folders are "01 January" ... "12 December" so they sort. Every file id is kept in
+`sync_files`, so the app never searches Drive by name.
+
+### Sync log (tab "changes")
+
+Columns: `change_id | device_id | table | row_id | op | version | updated_at | payload_json`.
+
+- **Push:** unsent outbox rows in order, up to 500 sheet rows per `values.append` call.
+  `change_id` is the outbox id; with `device_id` it is unique, so a retry never makes a
+  duplicate. A payload longer than 40,000 characters is split into numbered parts
+  (`@part 1/3@...`) with the same change_id; the reader joins them.
+- **Pull:** every 15 seconds (and at start, on wake, when back online) the app reads the
+  rows after the last one it read (`sync_state.last_read_row`), skips its own device, and
+  applies the rest without writing outbox rows.
+- **Rules for a row that exists here:** the incoming version wins if its `version` is
+  higher; a tie goes to the later `updated_at`; a tie again to the higher `device_id`.
+  Deletes are soft deletes, the same rule. The losing version of a real edit from
+  another device is kept in `sync_conflicts` and shown on the Backup screen. An unknown
+  row is inserted as sent.
+- **Stock, balances and bill status are never taken from another device.** They are
+  "derived" columns (`parties.current_balance_paise`, `items.stock_qty_milli`,
+  `transactions.payment_status`), worked out on each device from the rows. Updating them
+  does not change `version` or `updated_at` and writes no outbox row
+  (`DataService.setDerived`).
+- Rows may arrive before the rows they point at, so links are checked later, not on apply.
+
+### Devices (tab "devices")
+
+Each device adds one row on its first connect: device_id, name, type, bill number series,
+first seen, last seen. Last seen is updated after each push. For phones later.
+
+### Day sheets
+
+After a change is pushed, it is written to the day sheet for the entry's own date (bill
+date, not today; items and parties: the day they were saved). One row per bill, payment,
+item or party change, plus stock adjustments and other entries on "Other". Edits add a row
+marked "edited", deletes a row marked "deleted"; old rows are never rewritten. Only the
+device that made a change writes it, so the row counts kept locally are exact. Day sheets
+are never read back.
+
+### Local tables (migration 003, not synced)
+
+`sync_files` (Drive file ids), `sync_state` (last row read, linked e-mail, day sheet row
+counts, ...), `sync_conflicts`, `sync_parts` (parts of a big change still waiting), and
+`sync_outbox.day_sheet_at`.
+
+Disconnect stops syncing and forgets the Drive link; shop data and the outbox stay.
+Connecting to a Drive this computer has not written to sends the whole history again.

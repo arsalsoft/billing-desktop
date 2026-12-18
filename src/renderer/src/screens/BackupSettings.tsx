@@ -1,0 +1,165 @@
+import { useEffect, useState } from 'react';
+import type { SyncConflictRow } from '../../../shared/ipc';
+import { backupDot, useBackupStatus } from '../backup';
+import { useUi } from '../ui';
+
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB') : 'never');
+
+export function BackupTab() {
+  const ui = useUi();
+  const s = useBackupStatus();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [conflicts, setConflicts] = useState<SyncConflictRow[]>([]);
+
+  useEffect(() => {
+    if (s?.conflicts) window.shop.backup.conflicts().then((r) => r.ok && setConflicts(r.value));
+  }, [s?.conflicts]);
+
+  const act = async (name: string, fn: () => Promise<{ ok: boolean; error?: string }>, done?: string) => {
+    setBusy(name);
+    const r = await fn();
+    setBusy(null);
+    if (!r.ok) ui.toast(r.error ?? 'Something went wrong.', 'error');
+    else if (done) ui.toast(done);
+  };
+
+  if (!s) return <div className="loading">Loading…</div>;
+  const dot = backupDot(s);
+
+  if (s.state === 'not-configured') {
+    return (
+      <div className="form-grid">
+        <section className="card">
+          <h2>Google Drive backup</h2>
+          <p className="backup-state">
+            <span className={`dot dot-${dot.color}`} /> Backup not set up on this computer, call ArsalSoft.
+          </p>
+          <p className="muted">The app works normally. Every change is kept and will be sent once backup is set up.</p>
+          <p className="muted small">{s.waiting} changes waiting.</p>
+        </section>
+      </div>
+    );
+  }
+
+  const initialLeft = s.initialTotal - s.initialSent;
+  const pct = s.initialTotal ? Math.floor((s.initialSent / s.initialTotal) * 100) : 100;
+  const stateText =
+    s.state === 'not-connected' ? 'Not connected'
+    : s.state === 'offline' ? 'Offline: changes wait and go when the internet is back'
+    : s.state === 'signed-out' ? 'Google sign-in has ended. Connect again.'
+    : s.state === 'error' ? `Problem: ${s.lastError ?? ''}`
+    : s.state === 'syncing' ? 'Connected, sending…'
+    : 'Connected';
+
+  return (
+    <div className="form-grid">
+      <section className="card">
+        <h2>Google Drive backup</h2>
+        <p className="backup-state">
+          <span className={`dot dot-${dot.color}`} /> {stateText}
+        </p>
+        {s.email && s.connected && (
+          <p>
+            Account: <b>{s.email}</b>
+          </p>
+        )}
+        {s.connected && initialLeft > 0 && (
+          <div className="progress-block">
+            <div className="progress-label">
+              First upload of past entries: {s.initialSent.toLocaleString('en-US')} of {s.initialTotal.toLocaleString('en-US')} ({pct}%)
+            </div>
+            <div className="progress">
+              <div style={{ width: `${pct}%` }} />
+            </div>
+            <p className="muted small">You can keep working meanwhile.</p>
+          </div>
+        )}
+        <dl className="about backup-facts">
+          <dt>Last sent</dt>
+          <dd>{when(s.lastSentAt)}</dd>
+          <dt>Waiting</dt>
+          <dd>{s.waiting.toLocaleString('en-US')} changes{s.daySheetsWaiting ? ` · ${s.daySheetsWaiting.toLocaleString('en-US')} for day sheets` : ''}</dd>
+          <dt>Last read</dt>
+          <dd>{when(s.lastReadAt)}</dd>
+          <dt>Conflicts</dt>
+          <dd>{s.conflicts}</dd>
+        </dl>
+        <div className="row-buttons">
+          {!s.connected || s.state === 'signed-out' ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!!busy}
+              onClick={() => act('connect', () => window.shop.backup.connect(), 'Google Drive connected')}
+            >
+              {busy === 'connect' ? 'Waiting for the browser…' : 'Connect Google Drive'}
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn btn-primary" disabled={!!busy} onClick={() => act('send', () => window.shop.backup.sendNow())}>
+                {busy === 'send' ? 'Sending…' : 'Send now'}
+              </button>
+              <button type="button" className="btn" disabled={!s.folderId} onClick={() => act('open', () => window.shop.backup.openFolder())}>
+                Open Drive folder
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-outline"
+                disabled={!!busy}
+                onClick={async () => {
+                  const ok = await ui.confirm('Disconnect Google Drive?', {
+                    yes: 'Disconnect',
+                    danger: true,
+                    body: <p>Sending stops. Everything on this computer stays. Files already in Drive stay there.</p>,
+                  });
+                  if (ok) act('disconnect', () => window.shop.backup.disconnect(), 'Google Drive disconnected');
+                }}
+              >
+                Disconnect
+              </button>
+            </>
+          )}
+        </div>
+        {busy === 'connect' && <p className="muted small">Sign in in the browser window that opened, then come back here.</p>}
+      </section>
+      <section className="card">
+        <h2>What is in Drive</h2>
+        <ul className="plain">
+          <li>A folder for the shop with a sync log other devices read.</li>
+          <li>A spreadsheet for every day with that day's bills, payments, items and parties.</li>
+          <li>Only files this app made are touched.</li>
+        </ul>
+        {conflicts.length > 0 && (
+          <>
+            <h2>Conflicts</h2>
+            <p className="muted small">The same entry was changed on two devices. The newer change was kept; the other is saved here.</p>
+            <table className="list">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>What</th>
+                  <th>Kept from</th>
+                  <th>Other change from</th>
+                </tr>
+              </thead>
+              <tbody>
+                {conflicts.map((c) => (
+                  <tr key={c.id} title={c.lostPayload}>
+                    <td>{when(c.createdAt)}</td>
+                    <td>{c.tableName}</td>
+                    <td className="mono small">
+                      {c.keptDeviceId?.slice(0, 8)} v{c.keptVersion}
+                    </td>
+                    <td className="mono small">
+                      {c.lostDeviceId?.slice(0, 8)} v{c.lostVersion}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -14,6 +14,20 @@ contextBridge.exposeInMainWorld('shop', {
     },
   },
   call: (method: string, args: unknown[]) => ipcRenderer.invoke('api', method, args),
+  backup: {
+    status: () => ipcRenderer.invoke('backup:status'),
+    connect: () => ipcRenderer.invoke('backup:connect'),
+    disconnect: () => ipcRenderer.invoke('backup:disconnect'),
+    sendNow: () => ipcRenderer.invoke('backup:sendNow'),
+    openFolder: () => ipcRenderer.invoke('backup:openFolder'),
+    conflicts: () => ipcRenderer.invoke('backup:conflicts'),
+    online: () => ipcRenderer.invoke('backup:online'),
+    onChanged: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on('backup:changed', listener);
+      return () => ipcRenderer.removeListener('backup:changed', listener);
+    },
+  },
   receipt: {
     printers: () => ipcRenderer.invoke('receipt:printers'),
     print: (req: unknown, opts?: unknown) => ipcRenderer.invoke('receipt:print', req, opts),

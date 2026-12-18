@@ -45,6 +45,14 @@ public key in the repo, kept outside the repo):
 
     node scripts/lock-check.mjs <screenshot folder> <private.pem>
 
+## Google Drive backup
+
+Put Google's client file (installed app) at `<app data folder>/google-client.json` or set
+`ARSALSOFT_GOOGLE_CLIENT` to its path. Then Settings > Backup > Connect Google Drive.
+See `docs/data-and-sync.md`. Screenshots against a fake Google server (never real Google):
+
+    node scripts/backup-check.mjs <screenshot folder> [copy of an imported database]
+
 ## Bring over old data
 
     npm run import:legacy -- <old data file> <new database file>

@@ -292,3 +292,17 @@ ul.plain { margin: 0; padding-left: 18px; }
 .banner { padding: 5px 14px; font-size: 13px; text-align: center; }
 .banner-warn { background: #fef3c7; color: #78350f; }
 .banner-info { background: #e0e7ff; color: var(--navy); }
+
+/* backup */
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
+.dot-green { background: #22c55e; }
+.dot-amber { background: #f59e0b; }
+.dot-red { background: #ef4444; }
+.dot-grey { background: #94a3b8; }
+.backup-dot { background: none; border: 0; color: #e0e7ff; font-size: 11px; padding: 0 0 6px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.backup-state { font-size: 16px; font-weight: 600; display: flex; gap: 8px; align-items: center; margin: 0; }
+.progress-block { display: flex; flex-direction: column; gap: 4px; }
+.progress { height: 10px; background: #e2e8f0; border-radius: 6px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--blue); transition: width 0.3s; }
+.backup-facts { margin-top: 4px; }
+.row-buttons { display: flex; gap: 8px; flex-wrap: wrap; }

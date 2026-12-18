@@ -177,3 +177,43 @@ describe('balance and stock formulas', () => {
     expect(computeItemStock(db, item.id)).toBe(10_000);
   });
 });
+
+describe('derived values and remote rows', () => {
+  it('derived values (balance, stock, bill status) change without version, updated_at or outbox', () => {
+    const p = ds.insert('parties', { name: 'P' });
+    const before = outbox().length;
+    ds.setDerived('parties', p.id, { current_balance_paise: 500 });
+    const after = ds.get('parties', p.id)!;
+    expect(after).toMatchObject({ current_balance_paise: 500, version: 1, updated_at: p.updated_at });
+    expect(outbox()).toHaveLength(before);
+    expect(() => ds.setDerived('parties', p.id, { name: 'x' })).toThrow(DataServiceError);
+  });
+
+  it('applies another device\'s row as sent, without an outbox row, ignoring unknown and derived columns', () => {
+    const row = {
+      id: '11111111-1111-1111-1111-111111111111', name: 'From phone', party_type: 'customer', opening_balance_paise: 0,
+      current_balance_paise: 999, credit_limit_enabled: 0, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-02T00:00:00.000Z',
+      deleted_at: null, device_id: 'phone-1', version: 4, column_from_newer_app: 'x',
+    };
+    expect(ds.applyRemote('parties', row)).toBe('inserted');
+    expect(ds.get('parties', row.id)).toMatchObject({ name: 'From phone', version: 4, device_id: 'phone-1', updated_at: row.updated_at, current_balance_paise: 0 });
+    expect(ds.applyRemote('parties', { ...row, name: 'Renamed', version: 5 })).toBe('updated');
+    expect(ds.get('parties', row.id)).toMatchObject({ name: 'Renamed', version: 5 });
+    expect(outbox()).toHaveLength(0);
+  });
+
+  it('tells listeners once after a transaction with outbox writes', async () => {
+    let calls = 0;
+    const off = ds.onOutboxWrite(() => calls++);
+    ds.transaction(() => {
+      ds.insert('units', { name: 'a', short_name: 'a' });
+      ds.insert('units', { name: 'b', short_name: 'b' });
+    });
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    ds.insert('units', { name: 'c', short_name: 'c' });
+    await Promise.resolve();
+    expect(calls).toBe(2);
+    off();
+  });
+});

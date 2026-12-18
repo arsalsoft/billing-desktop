@@ -32,7 +32,7 @@ export function refreshBillStatus(db: Db, ds: DataService, billId: string, opts?
   if (!bill || bill.deleted_at) return;
   const due = (bill.total_paise as number) - (bill.paid_paise as number) - linkedTotal(db, billId);
   const status = paymentStatus(bill.total_paise as number, due);
-  if (bill.payment_status !== status) ds.update('transactions', billId, { payment_status: status }, opts);
+  if (bill.payment_status !== status) ds.setDerived('transactions', billId, { payment_status: status });
 }
 
 /** Recomputes cached balances and stock after a change. */

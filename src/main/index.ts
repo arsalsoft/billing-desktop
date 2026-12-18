@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, powerMonitor } from 'electron';
 import { join } from 'node:path';
 import { createApi, type ApiImpl, type ApiMethod } from '../db/api';
 import { DataService } from '../db/data-service';
@@ -14,12 +14,15 @@ import { PUBLIC_KEY_IS_TEST } from './license/public-key';
 import { createLicenseManager } from './license/service';
 import { ARSALSOFT_PHONE } from '../shared/brand';
 import type { LicenseView } from '../shared/ipc';
+import { BackupService } from './sync/service';
+import { getBusinessProfile } from '../db/queries/settings';
 
 let db: Db | null = null;
 let ds: DataService | null = null;
 let api: ApiImpl | null = null;
 let win: BrowserWindow | null = null;
 let license: LicenseManager;
+let backup: BackupService | null = null;
 
 const LOCKED_MESSAGE = 'This computer is not activated.';
 const unlocked = () => !!license && license.status.unlocked;
@@ -36,6 +39,19 @@ function openShop(): void {
   const linked = linkOldPaymentsOnce(db, ds);
   if (linked) console.log(`Old payments linked: ${linked.linksAdded} links, ${linked.billsChanged} bills changed status`);
   api = createApi(db, ds);
+  // Google Drive backup and sync: starts only if this computer is set up and signed in.
+  const shopDb = db;
+  backup = new BackupService({
+    db: shopDb,
+    ds,
+    userData: app.getPath('userData'),
+    isPackaged: app.isPackaged,
+    env: process.env,
+    shopName: () => getBusinessProfile(shopDb).name,
+    onStatus: () => win?.webContents.send('backup:changed'),
+    log: (m) => console.log(`[backup] ${m}`),
+  });
+  backup.start();
 }
 
 function licenseView(): LicenseView {
@@ -142,6 +158,27 @@ if (!app.requestSingleInstanceLock()) {
 
     registerReceiptHandlers(() => (unlocked() ? db : null), () => win);
 
+    // Backup: answers only while unlocked and the shop is open.
+    const withBackup = async <T,>(fn: (b: BackupService) => T | Promise<T>) => {
+      if (!unlocked() || !backup) return { ok: false as const, error: LOCKED_MESSAGE };
+      try {
+        return { ok: true as const, value: await fn(backup) };
+      } catch (err) {
+        return { ok: false as const, error: (err as Error).message };
+      }
+    };
+    ipcMain.handle('backup:status', () => withBackup((b) => b.status()));
+    ipcMain.handle('backup:connect', () => withBackup((b) => b.connect()));
+    ipcMain.handle('backup:disconnect', () => withBackup((b) => b.disconnect()));
+    ipcMain.handle('backup:sendNow', () => withBackup(async (b) => {
+      await b.kick(true);
+      return b.status();
+    }));
+    ipcMain.handle('backup:openFolder', () => withBackup((b) => b.openFolder()));
+    ipcMain.handle('backup:conflicts', () => withBackup((b) => b.conflicts()));
+    ipcMain.handle('backup:online', () => withBackup((b) => b.kick()));
+    powerMonitor.on('resume', () => backup?.kick());
+
     createWindow();
 
     // Revocation list (online only; offline keeps working), then a check every hour
@@ -158,6 +195,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on('window-all-closed', () => {
+    backup?.stop();
     db?.close();
     db = null;
     app.quit();

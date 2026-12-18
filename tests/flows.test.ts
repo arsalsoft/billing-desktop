@@ -30,10 +30,10 @@ describe('sale', () => {
     expect(bill).toMatchObject({ totalPaise: 20000, paidPaise: 0, duePaise: 20000, status: 'unpaid', partyName: 'Test Customer' });
     expect(stock(s, s.ids.apple)).toBe(8000);
     expect(balance(s, s.ids.customer)).toBe(20000);
-    // bill + line + series + balance + stock (+ series creation)
-    expect(s.outboxCount() - before).toBeGreaterThanOrEqual(5);
+    // bill + line + series; balance and stock are worked out here, never sent as numbers
     const tables = (s.db.prepare('SELECT DISTINCT table_name FROM sync_outbox WHERE id > ?').all(before) as { table_name: string }[]).map((r) => r.table_name);
-    expect(tables).toEqual(expect.arrayContaining(['transactions', 'transaction_lines', 'number_series', 'parties', 'items']));
+    expect(tables.sort()).toEqual(['number_series', 'transaction_lines', 'transactions']);
+    expect(s.ds.get('parties', s.ids.customer)!.version).toBe(1); // balance change did not bump the party
     expectConsistent();
   });
 

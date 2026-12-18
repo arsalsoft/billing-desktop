@@ -62,16 +62,12 @@ export function computeItemStock(db: Db, itemId: string): number {
 export function refreshPartyBalance(db: Db, ds: DataService, partyId: string, opts?: WriteOptions): void {
   const balance = computePartyBalance(db, partyId);
   const row = ds.get('parties', partyId);
-  if (row && row.current_balance_paise !== balance) {
-    ds.update('parties', partyId, { current_balance_paise: balance }, opts);
-  }
+  if (row && row.current_balance_paise !== balance) ds.setDerived('parties', partyId, { current_balance_paise: balance });
 }
 
 /** Brings items.stock_qty_milli in line with the formula (writes only if changed). */
 export function refreshItemStock(db: Db, ds: DataService, itemId: string, opts?: WriteOptions): void {
   const stock = computeItemStock(db, itemId);
   const row = ds.get('items', itemId);
-  if (row && row.stock_qty_milli !== stock) {
-    ds.update('items', itemId, { stock_qty_milli: stock }, opts);
-  }
+  if (row && row.stock_qty_milli !== stock) ds.setDerived('items', itemId, { stock_qty_milli: stock });
 }

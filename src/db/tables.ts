@@ -29,3 +29,13 @@ export const SYNC_COLUMNS = ['id', 'created_at', 'updated_at', 'deleted_at', 'de
 
 export const isSyncedTable = (name: string): name is SyncedTable =>
   (SYNCED_TABLES as readonly string[]).includes(name);
+
+/**
+ * Columns worked out from other rows on each device. Never sent as numbers, never
+ * taken from another device: stock and balances always come from the rows.
+ */
+export const DERIVED_COLUMNS: Partial<Record<SyncedTable, string[]>> = {
+  parties: ['current_balance_paise'],
+  items: ['stock_qty_milli'],
+  transactions: ['payment_status'],
+};

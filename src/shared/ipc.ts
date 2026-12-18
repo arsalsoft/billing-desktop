@@ -42,6 +42,18 @@ export interface ShopBridge {
     onChanged(cb: () => void): () => void;
   };
   call(method: string, args: unknown[]): Promise<{ ok: true; value: unknown } | { ok: false; error: string }>;
+  backup: {
+    status(): Promise<BackupResult<BackupStatus>>;
+    connect(): Promise<BackupResult<BackupStatus>>;
+    disconnect(): Promise<BackupResult<BackupStatus>>;
+    sendNow(): Promise<BackupResult<BackupStatus>>;
+    /** Opens the Drive folder in the browser; returns its address. */
+    openFolder(): Promise<BackupResult<string | null>>;
+    conflicts(): Promise<BackupResult<SyncConflictRow[]>>;
+    /** The screen saw the network come back. */
+    online(): Promise<BackupResult<void>>;
+    onChanged(cb: () => void): () => void;
+  };
   receipt: {
     printers(): Promise<PrinterEntry[]>;
     print(req: ReceiptRequest, opts?: ReceiptCallOptions): Promise<ReceiptResult>;
@@ -49,3 +61,39 @@ export interface ShopBridge {
     share(req: ReceiptRequest, opts?: ReceiptCallOptions): Promise<ReceiptResult>;
   };
 }
+
+/** Google Drive backup and sync as the screen sees it. */
+export interface BackupStatus {
+  /** google-client.json found on this computer. */
+  configured: boolean;
+  /** Signed in (a refresh token is stored). */
+  connected: boolean;
+  email: string | null;
+  state: 'not-configured' | 'not-connected' | 'idle' | 'syncing' | 'offline' | 'error' | 'signed-out';
+  lastError: string | null;
+  lastSentAt: string | null;
+  lastReadAt: string | null;
+  /** Changes not yet in the sync log. */
+  waiting: number;
+  /** Changes sent but not yet on their day sheet. */
+  daySheetsWaiting: number;
+  conflicts: number;
+  /** First upload of imported history. */
+  initialTotal: number;
+  initialSent: number;
+  folderId: string | null;
+}
+
+export interface SyncConflictRow {
+  id: number;
+  tableName: string;
+  rowId: string;
+  keptDeviceId: string | null;
+  keptVersion: number | null;
+  lostDeviceId: string | null;
+  lostVersion: number | null;
+  lostPayload: string;
+  createdAt: string;
+}
+
+export type BackupResult<T> = { ok: true; value: T } | { ok: false; error: string };

@@ -12,6 +12,7 @@ import { SaleForm } from './screens/SaleForm';
 import { SettingsScreen } from './screens/Settings';
 import { UiProvider, useUi, type Route } from './ui';
 import { LicenseGate } from './LicenseGate';
+import { backupDot, useBackupStatus } from './backup';
 
 export function App() {
   // Nothing of the shop opens (or is even read) until this computer is activated.
@@ -90,6 +91,7 @@ function Shell() {
           ))}
         </ul>
         <div className="sidebar-foot">
+          <BackupDot />
           <div>{PRODUCT_NAME}</div>
           <div>v{ui.info?.version}</div>
         </div>
@@ -128,4 +130,16 @@ function Screen({ route }: { route: Route }) {
     case 'settings':
       return <SettingsScreen />;
   }
+}
+
+/** Small backup light in the sidebar: green synced, amber waiting, red problem. */
+function BackupDot() {
+  const ui = useUi();
+  const s = useBackupStatus();
+  const dot = backupDot(s);
+  return (
+    <button type="button" className="backup-dot" title={dot.text} onClick={() => ui.go({ name: 'settings' })}>
+      <span className={`dot dot-${dot.color}`} /> {dot.text}
+    </button>
+  );
 }

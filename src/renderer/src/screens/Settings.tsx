@@ -8,13 +8,15 @@ import { useKeys } from '../keys';
 import { useUi } from '../ui';
 import type { LicenseView } from '../../../shared/ipc';
 import { ReceiptTab } from './ReceiptSettings';
+import { BackupTab } from './BackupSettings';
 
-type Tab = 'business' | 'bills' | 'receipt' | 'data';
+type Tab = 'business' | 'bills' | 'receipt' | 'data' | 'backup';
 const TABS: { tab: Tab; label: string; key: string }[] = [
   { tab: 'business', label: 'Business', key: '1' },
   { tab: 'bills', label: 'Bills', key: '2' },
   { tab: 'receipt', label: 'Receipt', key: '3' },
   { tab: 'data', label: 'Data', key: '4' },
+  { tab: 'backup', label: 'Backup', key: '5' },
 ];
 
 export function SettingsScreen() {
@@ -24,6 +26,7 @@ export function SettingsScreen() {
     'alt+2': () => setTab('bills'),
     'alt+3': () => setTab('receipt'),
     'alt+4': () => setTab('data'),
+    'alt+5': () => setTab('backup'),
   });
   return (
     <div className="screen form-screen">
@@ -39,7 +42,8 @@ export function SettingsScreen() {
       {tab === 'bills' && <BillsTab />}
       {tab === 'receipt' && <ReceiptTab />}
       {tab === 'data' && <DataTab />}
-      <ShortcutBar items={[{ keys: 'Alt+1..4', label: 'tabs' }, { keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
+      {tab === 'backup' && <BackupTab />}
+      <ShortcutBar items={[{ keys: 'Alt+1..5', label: 'tabs' }, { keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
     </div>
   );
 }

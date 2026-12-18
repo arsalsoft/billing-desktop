@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Statement } from 'better-sqlite3';
 import type { Db } from './open';
 import { ensureDevice } from './open';
-import { SYNC_COLUMNS, isSyncedTable, type SyncedTable } from './tables';
+import { DERIVED_COLUMNS, SYNC_COLUMNS, isSyncedTable, type SyncedTable } from './tables';
 import { nowIso } from './time';
 
 export type Row = Record<string, unknown> & { id: string; version: number };
@@ -30,9 +30,64 @@ export class DataService {
   readonly deviceId: string;
   private readonly columnCache = new Map<string, Set<string>>();
   private readonly stmtCache = new Map<string, Statement<any[], unknown>>();
+  private readonly listeners = new Set<() => void>();
 
   constructor(private readonly db: Db) {
     this.deviceId = ensureDevice(db);
+  }
+
+  /** Called after every write that adds outbox rows (e.g. to start sending). Returns an unsubscribe. */
+  onOutboxWrite(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  /** Tells listeners once, right after the current work (and its transaction) is done. */
+  private notify(): void {
+    if (this.pendingNotify) return;
+    this.pendingNotify = true;
+    queueMicrotask(() => {
+      this.pendingNotify = false;
+      for (const fn of this.listeners) fn();
+    });
+  }
+  private pendingNotify = false;
+
+  /**
+   * Updates values that are worked out from other rows (cached balance, stock, bill status).
+   * They are the same on every device because every device works them out itself, so they
+   * do not change version or updated_at and are never sent: only the listed columns allowed.
+   */
+  setDerived(table: SyncedTable, id: string, values: Values): void {
+    const allowed = DERIVED_COLUMNS[table] ?? [];
+    const names = Object.keys(values);
+    for (const n of names) {
+      if (!allowed.includes(n)) throw new DataServiceError(`${table}.${n} is not a derived column`);
+    }
+    if (names.length === 0) return;
+    this.stmt(`UPDATE ${table} SET ${names.map((n) => `${n} = @${n}`).join(', ')} WHERE id = @id`).run(this.bind({ ...values, id }));
+  }
+
+  /**
+   * Writes a row exactly as another device sent it (sync fields included), without an
+   * outbox row. Unknown columns (from a newer app version) are left out; derived columns
+   * are left as they are here (they are worked out locally).
+   */
+  applyRemote(table: SyncedTable, row: Values): 'inserted' | 'updated' {
+    const cols = this.columns(table);
+    const derived = DERIVED_COLUMNS[table] ?? [];
+    const values: Values = {};
+    for (const [k, v] of Object.entries(row)) if (cols.has(k) && !derived.includes(k)) values[k] = v;
+    if (typeof values.id !== 'string') throw new DataServiceError(`${table}: remote row without id`);
+    const exists = this.stmt(`SELECT 1 FROM ${table} WHERE id = ?`).get(values.id);
+    const names = Object.keys(values);
+    if (exists) {
+      const sets = names.filter((n) => n !== 'id').map((n) => `${n} = @${n}`);
+      this.stmt(`UPDATE ${table} SET ${sets.join(', ')} WHERE id = @id`).run(this.bind(values));
+      return 'updated';
+    }
+    this.stmt(`INSERT INTO ${table} (${names.join(', ')}) VALUES (${names.map((n) => '@' + n).join(', ')})`).run(this.bind(values));
+    return 'inserted';
   }
 
   /** Runs fn in one SQL transaction. Nested calls join the outer transaction. */
@@ -131,6 +186,7 @@ export class DataService {
       `INSERT INTO sync_outbox (table_name, row_id, operation, payload, is_initial_load, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
     ).run(table, row.id, operation, JSON.stringify(row), opts.initialLoad ? 1 : 0, nowIso());
+    this.notify();
   }
 
   private columns(table: string): Set<string> {
