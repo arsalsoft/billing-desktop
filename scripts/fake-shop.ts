@@ -1,5 +1,6 @@
 // Builds a database with a MADE-UP shop for sample receipts and screenshots.
-// Usage: npx tsx scripts/fake-shop.ts <new database file> <ids.json> [logo: normal|large|none]
+// Usage: npx tsx scripts/fake-shop.ts <new database file> <ids.json> [logo: normal|large|none] [big]
+// "big" adds 10,000 more made-up sales (for download speed checks).
 // Nothing here is real shop data.
 import { randomUUID } from 'node:crypto';
 import { existsSync, writeFileSync } from 'node:fs';
@@ -8,8 +9,9 @@ import { createApi } from '../src/db/api';
 import { DataService } from '../src/db/data-service';
 import { openDatabase } from '../src/db/open';
 import { DEFAULT_RECEIPT_SETTINGS } from '../src/shared/receipt/types';
+import { addExpenseCategory, saveExpense } from '../src/db/flows/expenses';
 
-const [dbPath, idsPath, logoKind = 'normal'] = process.argv.slice(2);
+const [dbPath, idsPath, logoKind = 'normal', size = ''] = process.argv.slice(2);
 if (!dbPath || !idsPath) {
   console.error('Usage: npx tsx scripts/fake-shop.ts <new database file> <ids.json> [normal|large|none]');
   process.exit(2);
@@ -126,6 +128,7 @@ const ids = {
   cancelled: sale(customer, [{ itemId: rice, q: 3000, p: 150000, unit: bag }]),
   paymentIn: '',
   paymentOut: '',
+  purchase: '',
   customer,
 };
 api.deleteSale(ids.cancelled);
@@ -138,6 +141,36 @@ ids.paymentOut = api.savePayment({
   id: randomUUID(), kind: 'out', partyId: urduParty, amountPaise: 25000, paymentTypeId: cash, txnDate: '2026-12-18',
   txnTimeSeconds: (minute += 7) * 60, description: null, links: [],
 }).id;
+
+// Purchases and expenses (made up)
+const supplier = party('Sample Wholesale Supplier', '0333-3333333', 0);
+ids.purchase = api.saveSale({
+  kind: 'purchase', refNumber: 'SW-1042', id: randomUUID(), partyId: supplier, walkInName: null, txnDate: '2026-12-17', txnTimeSeconds: 11 * 3600,
+  dueDate: '2026-12-17', description: 'Monthly stock', lines: [{ itemId: rice, quantityMilli: 20_000, unitId: bag, pricePaise: 140000 }, { itemId: urduRice, quantityMilli: 50_000, unitId: kg, pricePaise: 30000 }],
+  discountMode: 'amount', discountPctMilli: 0, discountPaise: 0, roundOff: true, receivedPaise: 1_000_000, paymentTypeId: cash,
+} as never).id;
+const rent = addExpenseCategory(db, ds, 'Rent').id;
+const power = addExpenseCategory(db, ds, 'بجلی کا بل').id; // electricity bill, in Urdu
+for (const [cat, amount, date, note] of [[rent, 2_500_000, '2026-12-01', 'December rent'], [power, 845_000, '2026-12-15', null], [power, 120_000, '2026-12-18', 'Fan repair']] as const) {
+  saveExpense(db, ds, { id: randomUUID(), categoryId: cat, amountPaise: amount, paymentTypeId: cash, txnDate: date, txnTimeSeconds: 12 * 3600, description: note });
+}
+api.savePayment({
+  id: randomUUID(), kind: 'out', partyId: supplier, amountPaise: 500_000, paymentTypeId: cash, txnDate: '2026-12-18',
+  txnTimeSeconds: (minute += 7) * 60, description: null, links: [{ billId: ids.purchase, amountPaise: 500_000 }],
+});
+
+if (size === 'big') {
+  ds.transaction(() => {
+    for (let i = 0; i < 10_000; i++) {
+      const date = `2026-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`;
+      api.saveSale({
+        id: randomUUID(), partyId: i % 3 === 0 ? urduParty : customer, walkInName: null, txnDate: date, txnTimeSeconds: 9 * 3600 + i,
+        dueDate: date, description: null, lines: [{ itemId: many[i % many.length], quantityMilli: 1000, unitId: pcs, pricePaise: 1000 + (i % 500) }],
+        discountMode: 'amount', discountPctMilli: 0, discountPaise: 0, roundOff: false, receivedPaise: 0, paymentTypeId: cash,
+      });
+    }
+  });
+}
 
 writeFileSync(idsPath, JSON.stringify(ids, null, 2));
 db.close();

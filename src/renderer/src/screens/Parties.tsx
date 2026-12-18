@@ -8,6 +8,9 @@ import { DateField, MoneyField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi } from '../ui';
+import { DateRange, useDateRange } from '../components/DateRange';
+import { DownloadButton } from '../components/Download';
+import { presetRange } from '../../../shared/date-presets';
 import { useReceipts } from '../printing';
 
 const TYPE_LABEL: Record<PartyType, string> = { customer: 'Customer', supplier: 'Supplier', both: 'Both' };
@@ -44,6 +47,7 @@ export function PartiesScreen() {
   return (
     <div className="screen list-screen">
       <PageHeader title="Parties" sub={`${rows.length} parties`}>
+        <DownloadButton request={() => ({ kind: 'parties', search, sort })} />
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'partyForm' })}>
           New party <kbd>Ctrl+N</kbd>
         </button>
@@ -119,12 +123,13 @@ export function PartiesScreen() {
 
 // ---------------------------------------------------- party + statement
 
-const monthStart = () => isoDate().slice(0, 8) + '01';
 
 export function PartyScreen({ id }: { id: string }) {
   const ui = useUi();
-  const [from, setFrom] = useState(monthStart);
-  const [to, setTo] = useState(isoDate);
+  const [range, setRange] = useDateRange('statement', 'this_month');
+  // "All dates": from the first day there can be an entry to today
+  const from = range.from ?? '2000-01-01';
+  const to = range.to ?? isoDate();
   const [st, setSt] = useState<PartyStatement | null>(null);
   const [party, setParty] = useState<PartyDetail | null>(null);
 
@@ -174,6 +179,7 @@ export function PartyScreen({ id }: { id: string }) {
 
   const receipts = useReceipts();
   const statementReq = () => ({ kind: 'statement', partyId: id, from, to }) as const;
+  const allDates = () => setRange(presetRange('all'));
 
   useKeys({
     'ctrl+p': () => receipts.print(statementReq()),
@@ -182,11 +188,8 @@ export function PartyScreen({ id }: { id: string }) {
     f2: () => ui.go({ name: 'partyForm', id }),
     'alt+p': () => ui.go({ name: 'payment', kind: 'in', partyId: id }),
     'alt+o': () => ui.go({ name: 'payment', kind: 'out', partyId: id }),
-    'alt+d': () => remove(),
-    'ctrl+a': () => {
-      setFrom('2000-01-01');
-      setTo(isoDate());
-    },
+    'alt+delete': () => remove(),
+    'ctrl+a': () => allDates(),
   });
 
   if (!party || !st) return <div className="loading">Loading…</div>;
@@ -209,7 +212,7 @@ export function PartyScreen({ id }: { id: string }) {
         ) : (
           <>
             <button type="button" className="btn btn-danger-outline" onClick={remove}>
-              Delete <kbd>Alt+D</kbd>
+              Delete <kbd>Alt+Del</kbd>
             </button>
             <button type="button" className="btn" onClick={() => ui.go({ name: 'partyForm', id })}>
               Edit <kbd>F2</kbd>
@@ -224,28 +227,15 @@ export function PartyScreen({ id }: { id: string }) {
         )}
       </PageHeader>
       <div className="filters">
-        <label className="field inline">
-          <span>From</span>
-          <DateField value={from} onValue={setFrom} />
-        </label>
-        <label className="field inline">
-          <span>To</span>
-          <DateField value={to} onValue={setTo} />
-        </label>
-        <button
-          type="button"
-          className="btn btn-small"
-          onClick={() => {
-            setFrom('2000-01-01');
-            setTo(isoDate());
-          }}
-        >
+        <DateRange value={range} onChange={setRange} />
+        <button type="button" className="btn btn-small" onClick={allDates}>
           All dates <kbd>Ctrl+A</kbd>
         </button>
         <span className="filter-sum">
           Opening <Balance paise={st.openingPaise} /> · Closing <Balance paise={st.closingPaise} />
         </span>
         <span className="statement-actions">
+          <DownloadButton request={() => ({ kind: 'statement', partyId: id, from: range.from, to: range.to })} />
           <button type="button" className="btn btn-small" onClick={() => receipts.print(statementReq())}>
             Print statement <kbd>Ctrl+P</kbd>
           </button>
@@ -301,6 +291,7 @@ export function PartyScreen({ id }: { id: string }) {
       <ShortcutBar
         items={[
           { keys: '↑ ↓ Enter', label: 'open entry' },
+          { keys: 'Alt+D', label: 'dates' },
           { keys: 'Ctrl+A', label: 'all dates' },
           { keys: 'Ctrl+P', label: 'print statement' },
           { keys: 'Alt+F', label: 'PDF' },

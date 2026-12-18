@@ -53,6 +53,13 @@ See `docs/data-and-sync.md`. Screenshots against a fake Google server (never rea
 
     node scripts/backup-check.mjs <screenshot folder> [copy of an imported database]
 
+## Records, purchases, expenses, downloads
+
+Records (Alt+E), Purchase (Alt+U), Expense (Alt+X). Every list and report has Download
+(Ctrl+Shift+D): Excel or PDF, CSV on Records. Samples and screenshots with a made-up shop:
+
+    node scripts/records-check.mjs <samples folder> <screenshot folder>
+
 ## Bring over old data
 
     npm run import:legacy -- <old data file> <new database file>

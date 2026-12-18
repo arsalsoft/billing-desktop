@@ -4,29 +4,28 @@ import { TXN_LABELS } from '../../../shared/api-types';
 import { formatAmount, formatDate, formatQty, formatTime, isoDate } from '../../../shared/format';
 import { api } from '../api';
 import { Balance, Money, PageHeader, ShortcutBar } from '../components/common';
+import { DateRange, useDateRange } from '../components/DateRange';
+import { DownloadButton } from '../components/Download';
 import { DateField } from '../components/fields';
 import { useKeys } from '../keys';
 import { useUi } from '../ui';
 
-type Tab = 'sales' | 'parties' | 'stock' | 'day';
+type Tab = 'sales' | 'purchases' | 'expenses' | 'parties' | 'stock' | 'day';
 const TABS: { tab: Tab; label: string; key: string }[] = [
   { tab: 'sales', label: 'Sales by day', key: '1' },
-  { tab: 'parties', label: 'Party balances', key: '2' },
-  { tab: 'stock', label: 'Stock summary', key: '3' },
-  { tab: 'day', label: 'Day book', key: '4' },
+  { tab: 'purchases', label: 'Purchases by day', key: '2' },
+  { tab: 'expenses', label: 'Expenses by category', key: '3' },
+  { tab: 'parties', label: 'Party balances', key: '4' },
+  { tab: 'stock', label: 'Stock summary', key: '5' },
+  { tab: 'day', label: 'Day book', key: '6' },
 ];
 
 export function ReportsScreen() {
   const [tab, setTab] = useState<Tab>('sales');
-  useKeys({
-    'alt+1': () => setTab('sales'),
-    'alt+2': () => setTab('parties'),
-    'alt+3': () => setTab('stock'),
-    'alt+4': () => setTab('day'),
-  });
+  useKeys(Object.fromEntries(TABS.map((t) => [`alt+${t.key}`, () => setTab(t.tab)])));
   return (
     <div className="screen list-screen">
-      <PageHeader title="Reports" sub="On screen. Export and print come later." />
+      <PageHeader title="Reports" sub="Download any report as Excel or PDF (Ctrl+Shift+D)." />
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
@@ -34,44 +33,41 @@ export function ReportsScreen() {
           </button>
         ))}
       </div>
-      {tab === 'sales' && <SalesReport />}
+      {tab === 'sales' && <ByDayReport type="sale" />}
+      {tab === 'purchases' && <ByDayReport type="purchase" />}
+      {tab === 'expenses' && <ExpensesReport />}
       {tab === 'parties' && <PartyReport />}
       {tab === 'stock' && <StockReport />}
       {tab === 'day' && <DayBookReport />}
-      <ShortcutBar items={[{ keys: 'Alt+1..4', label: 'reports' }, { keys: 'Ctrl+A', label: 'all dates' }, { keys: 'Esc', label: 'back' }]} />
+      <ShortcutBar items={[{ keys: 'Alt+1..6', label: 'reports' }, { keys: 'Alt+D', label: 'dates' }, { keys: 'Ctrl+Shift+D', label: 'download' }, { keys: 'Esc', label: 'back' }]} />
     </div>
   );
 }
 
-function SalesReport() {
-  const [from, setFrom] = useState(() => isoDate().slice(0, 8) + '01');
-  const [to, setTo] = useState(isoDate);
+/** A range for reports that need real dates: "All dates" = first entry to today. */
+async function realRange(from: string | null, to: string | null): Promise<{ from: string; to: string }> {
+  if (from && to) return { from, to };
+  const r = await api.dateRange();
+  const today = isoDate();
+  return { from: from ?? r.from ?? today, to: to ?? (r.to && r.to > today ? r.to : today) };
+}
+
+function ByDayReport({ type }: { type: 'sale' | 'purchase' }) {
+  const [range, setRange] = useDateRange(type === 'sale' ? 'report-sales' : 'report-purchases', 'this_month');
   const [r, setR] = useState<SalesByDay | null>(null);
   useEffect(() => {
-    if (from <= to) api.salesByDay(from, to).then(setR);
-  }, [from, to]);
-  const all = async () => {
-    const range = await api.dateRange();
-    if (range.from && range.to) {
-      setFrom(range.from);
-      setTo(range.to > isoDate() ? range.to : isoDate());
-    }
-  };
-  useKeys({ 'ctrl+a': () => all() });
+    let live = true;
+    realRange(range.from, range.to).then(({ from, to }) => api.salesByDay(from, to, type).then((x) => live && setR(x)));
+    return () => {
+      live = false;
+    };
+  }, [range, type]);
+  const word = type === 'sale' ? 'Received' : 'Paid';
   return (
     <>
       <div className="filters">
-        <label className="field inline">
-          <span>From</span>
-          <DateField value={from} onValue={setFrom} />
-        </label>
-        <label className="field inline">
-          <span>To</span>
-          <DateField value={to} onValue={setTo} />
-        </label>
-        <button type="button" className="btn btn-small" onClick={all}>
-          All dates <kbd>Ctrl+A</kbd>
-        </button>
+        <DateRange value={range} onChange={setRange} />
+        <DownloadButton request={() => ({ kind: 'salesByDay', from: range.from, to: range.to, type })} />
       </div>
       <div className="card table-card">
         <div className="table-wrap">
@@ -81,7 +77,7 @@ function SalesReport() {
                 <th>Date</th>
                 <th className="c-num">Bills</th>
                 <th className="c-num">Total</th>
-                <th className="c-num">Received</th>
+                <th className="c-num">{word}</th>
                 <th className="c-num">Unpaid</th>
               </tr>
             </thead>
@@ -95,21 +91,72 @@ function SalesReport() {
                   <td className="c-num">{formatAmount(d.unpaidPaise)}</td>
                 </tr>
               ))}
+              {r && r.rows.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="empty">No {type === 'sale' ? 'sales' : 'purchases'} in this range.</td>
+                </tr>
+              )}
             </tbody>
             {r && (
               <tfoot>
                 <tr>
                   <td>{r.rows.length} days</td>
                   <td className="c-num">{r.totals.count}</td>
-                  <td className="c-num">
-                    <Money paise={r.totals.totalPaise} />
-                  </td>
-                  <td className="c-num">
-                    <Money paise={r.totals.receivedPaise} />
-                  </td>
-                  <td className="c-num">
-                    <Money paise={r.totals.unpaidPaise} />
-                  </td>
+                  <td className="c-num"><Money paise={r.totals.totalPaise} /></td>
+                  <td className="c-num"><Money paise={r.totals.receivedPaise} /></td>
+                  <td className="c-num"><Money paise={r.totals.unpaidPaise} /></td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function ExpensesReport() {
+  const [range, setRange] = useDateRange('report-expenses', 'this_month');
+  const [r, setR] = useState<{ rows: { category: string; count: number; totalPaise: number }[]; totalPaise: number; count: number } | null>(null);
+  useEffect(() => {
+    api.expensesByCategory(range.from, range.to).then(setR);
+  }, [range]);
+  return (
+    <>
+      <div className="filters">
+        <DateRange value={range} onChange={setRange} />
+        <DownloadButton request={() => ({ kind: 'expensesByCategory', from: range.from, to: range.to })} />
+      </div>
+      <div className="card table-card">
+        <div className="table-wrap">
+          <table className="list">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th className="c-num">Entries</th>
+                <th className="c-num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r?.rows.map((x) => (
+                <tr key={x.category}>
+                  <td>{x.category}</td>
+                  <td className="c-num">{x.count}</td>
+                  <td className="c-num">{formatAmount(x.totalPaise)}</td>
+                </tr>
+              ))}
+              {r && r.rows.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="empty">No expenses in this range.</td>
+                </tr>
+              )}
+            </tbody>
+            {r && (
+              <tfoot>
+                <tr>
+                  <td>Total</td>
+                  <td className="c-num">{r.count}</td>
+                  <td className="c-num"><Money paise={r.totalPaise} /></td>
                 </tr>
               </tfoot>
             )}
@@ -134,6 +181,7 @@ function PartyReport() {
             To collect <Money paise={r.toCollectPaise} /> · To pay <Money paise={r.toPayPaise} /> · Net <Money paise={r.netPaise} />
           </span>
         )}
+        <DownloadButton request={() => ({ kind: 'partyBalances' })} />
       </div>
       <div className="card table-card">
         <div className="table-wrap">
@@ -152,9 +200,7 @@ function PartyReport() {
                   <td>{p.name}</td>
                   <td>{p.phone ?? ''}</td>
                   <td>{formatDate(p.lastBillDate)}</td>
-                  <td className="c-num">
-                    <Balance paise={p.balancePaise} />
-                  </td>
+                  <td className="c-num"><Balance paise={p.balancePaise} /></td>
                 </tr>
               ))}
             </tbody>
@@ -162,9 +208,7 @@ function PartyReport() {
               <tfoot>
                 <tr>
                   <td colSpan={3}>{r.rows.length} parties with a balance</td>
-                  <td className="c-num">
-                    <Money paise={r.netPaise} />
-                  </td>
+                  <td className="c-num"><Money paise={r.netPaise} /></td>
                 </tr>
               </tfoot>
             )}
@@ -181,44 +225,47 @@ function StockReport() {
     api.stockSummary().then(setR);
   }, []);
   return (
-    <div className="card table-card">
-      <div className="table-wrap">
-        <table className="list">
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th className="c-num">Stock</th>
-              <th>Unit</th>
-              <th className="c-num">Purchase price</th>
-              <th className="c-num">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r?.rows.map((i) => (
-              <tr key={i.id}>
-                <td>{i.name}</td>
-                <td className={`c-num ${i.stockMilli < 0 ? 'low' : ''}`}>{formatQty(i.stockMilli)}</td>
-                <td>{i.unitShort ?? ''}</td>
-                <td className="c-num">{formatAmount(i.purchasePricePaise)}</td>
-                <td className="c-num">{formatAmount(i.valuePaise)}</td>
-              </tr>
-            ))}
-          </tbody>
-          {r && (
-            <tfoot>
-              <tr>
-                <td>{r.rows.length} items</td>
-                <td className="c-num">{formatQty(r.totalQtyMilli)}</td>
-                <td colSpan={2} />
-                <td className="c-num">
-                  <Money paise={r.totalValuePaise} />
-                </td>
-              </tr>
-            </tfoot>
-          )}
-        </table>
+    <>
+      <div className="filters">
+        <DownloadButton request={() => ({ kind: 'stock' })} />
       </div>
-    </div>
+      <div className="card table-card">
+        <div className="table-wrap">
+          <table className="list">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th className="c-num">Stock</th>
+                <th>Unit</th>
+                <th className="c-num">Purchase price</th>
+                <th className="c-num">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r?.rows.map((i) => (
+                <tr key={i.id}>
+                  <td>{i.name}</td>
+                  <td className={`c-num ${i.stockMilli < 0 ? 'low' : ''}`}>{formatQty(i.stockMilli)}</td>
+                  <td>{i.unitShort ?? ''}</td>
+                  <td className="c-num">{formatAmount(i.purchasePricePaise)}</td>
+                  <td className="c-num">{formatAmount(i.valuePaise)}</td>
+                </tr>
+              ))}
+            </tbody>
+            {r && (
+              <tfoot>
+                <tr>
+                  <td>{r.rows.length} items</td>
+                  <td className="c-num">{formatQty(r.totalQtyMilli)}</td>
+                  <td colSpan={2} />
+                  <td className="c-num"><Money paise={r.totalValuePaise} /></td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -233,6 +280,8 @@ function DayBookReport() {
   }, [date]);
   const open = (type: string, id: string) => {
     if (type === 'sale') ui.go({ name: 'sale', id });
+    else if (type === 'purchase') ui.go({ name: 'purchase', id });
+    else if (type === 'expense') ui.go({ name: 'expense', id });
     else if (type === 'payment_in' || type === 'payment_out') ui.go({ name: 'payment', kind: type === 'payment_in' ? 'in' : 'out', id });
   };
   return (
@@ -248,6 +297,7 @@ function DayBookReport() {
               {TXN_LABELS[type] ?? type}: {t.count} · <Money paise={t.totalPaise} />
             </span>
           ))}
+        <DownloadButton request={() => ({ kind: 'dayBook', date })} />
       </div>
       <div className="card table-card">
         <div className="table-wrap">
@@ -288,9 +338,7 @@ function DayBookReport() {
               ))}
               {r && r.rows.length + r.adjustments.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="empty">
-                    Nothing on {formatDate(date)}.
-                  </td>
+                  <td colSpan={7} className="empty">Nothing on {formatDate(date)}.</td>
                 </tr>
               )}
             </tbody>

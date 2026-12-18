@@ -306,3 +306,22 @@ ul.plain { margin: 0; padding-left: 18px; }
 .progress > div { height: 100%; background: var(--blue); transition: width 0.3s; }
 .backup-facts { margin-top: 4px; }
 .row-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* date range */
+.date-range { position: relative; display: inline-block; }
+.date-range-btn { gap: 8px; }
+.date-range-panel { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; display: flex; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18); }
+.date-range-panel ul { list-style: none; margin: 0; padding: 4px 0; min-width: 160px; outline: none; }
+.date-range-panel li { padding: 7px 14px; cursor: pointer; }
+.date-range-panel li.active { background: var(--sel); }
+.date-range-custom { padding: 10px 12px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.download-choices { display: flex; gap: 10px; }
+.download-choices .btn { flex: 1; justify-content: center; }
+/* records */
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid #cbd5e1; background: #fff; border-radius: 14px; padding: 4px 10px; cursor: pointer; font-size: 13px; }
+.chip.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.totals-bar { display: flex; gap: 22px; flex-wrap: wrap; padding: 8px 14px; background: #eef2ff; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.totals-bar span { color: var(--muted); }
+.totals-bar b { color: var(--ink); margin-left: 4px; }
+tr.deleted-row td { color: var(--muted); text-decoration: line-through; }

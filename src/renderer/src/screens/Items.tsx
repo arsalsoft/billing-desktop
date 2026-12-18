@@ -6,6 +6,8 @@ import { Money, PageHeader, ShortcutBar, useRowNav } from '../components/common'
 import { DateField, MoneyField, QtyField } from '../components/fields';
 import { useKeys } from '../keys';
 import { Modal, useUi } from '../ui';
+import { DateRange, useDateRange } from '../components/DateRange';
+import { DownloadButton } from '../components/Download';
 
 // ---------------------------------------------------------------- list
 
@@ -36,6 +38,7 @@ export function ItemsScreen() {
   return (
     <div className="screen list-screen">
       <PageHeader title="Items" sub={`${rows.length} items`}>
+        <DownloadButton request={() => ({ kind: 'items', search, lowOnly })} />
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'itemForm' })}>
           New item <kbd>Ctrl+N</kbd>
         </button>
@@ -124,7 +127,9 @@ export function ItemScreen({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const rows = [...history].reverse(); // newest first
+  const [range, setRange] = useDateRange('itemHistory', 'all');
+  // Filtered after the running stock is worked out, so "stock after" stays right.
+  const rows = [...history].filter((r) => (!range.from || r.date >= range.from) && (!range.to || r.date <= range.to)).reverse(); // newest first
   const nav = useRowNav(rows, () => undefined);
 
   const remove = async () => {
@@ -149,7 +154,7 @@ export function ItemScreen({ id }: { id: string }) {
   useKeys({
     f2: () => ui.go({ name: 'itemForm', id }),
     'ctrl+j': () => !item?.deleted && setAdjusting(true),
-    'alt+d': () => remove(),
+    'alt+delete': () => remove(),
   });
 
   if (!item) return <div className="loading">Loading…</div>;
@@ -173,7 +178,7 @@ export function ItemScreen({ id }: { id: string }) {
         ) : (
           <>
             <button type="button" className="btn btn-danger-outline" onClick={remove}>
-              Delete <kbd>Alt+D</kbd>
+              Delete <kbd>Alt+Del</kbd>
             </button>
             <button type="button" className="btn" onClick={() => ui.go({ name: 'itemForm', id })}>
               Edit <kbd>F2</kbd>
@@ -184,6 +189,10 @@ export function ItemScreen({ id }: { id: string }) {
           </>
         )}
       </PageHeader>
+      <div className="filters">
+        <DateRange value={range} onChange={setRange} />
+        <DownloadButton request={() => ({ kind: 'itemHistory', itemId: id, from: range.from, to: range.to })} />
+      </div>
       <div className="card table-card">
         <h2>Stock history</h2>
         <div className="table-wrap">
@@ -228,6 +237,8 @@ export function ItemScreen({ id }: { id: string }) {
       <ShortcutBar
         items={[
           { keys: 'Ctrl+J', label: 'adjust stock' },
+          { keys: 'Alt+D', label: 'dates' },
+          { keys: 'Ctrl+Shift+D', label: 'download' },
           { keys: 'F2', label: 'edit' },
           { keys: 'Esc', label: 'back' },
         ]}

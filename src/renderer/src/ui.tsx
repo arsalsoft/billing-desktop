@@ -8,6 +8,9 @@ import { api } from './api';
 export type Route =
   | { name: 'home' }
   | { name: 'sale'; id?: string }
+  | { name: 'purchase'; id?: string }
+  | { name: 'expense'; id?: string }
+  | { name: 'records' }
   | { name: 'payment'; kind: 'in' | 'out'; id?: string; partyId?: string }
   | { name: 'parties' }
   | { name: 'party'; id: string }
@@ -19,7 +22,7 @@ export type Route =
   | { name: 'reports' }
   | { name: 'settings' };
 
-export type BillsTab = 'sale' | 'payment_in' | 'payment_out' | 'deleted';
+export type BillsTab = 'sale' | 'purchase' | 'payment_in' | 'payment_out' | 'deleted';
 
 // -------------------------------------------------------------- app context
 

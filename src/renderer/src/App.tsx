@@ -9,6 +9,8 @@ import { PartiesScreen, PartyForm, PartyScreen } from './screens/Parties';
 import { PaymentForm } from './screens/PaymentForm';
 import { ReportsScreen } from './screens/Reports';
 import { SaleForm } from './screens/SaleForm';
+import { ExpenseForm } from './screens/ExpenseForm';
+import { RecordsScreen } from './screens/Records';
 import { SettingsScreen } from './screens/Settings';
 import { UiProvider, useUi, type Route } from './ui';
 import { LicenseGate } from './LicenseGate';
@@ -38,6 +40,9 @@ const NAV: NavItem[] = [
   { keys: 'Alt+S', combo: 'alt+s', label: 'New sale', route: { name: 'sale' }, match: ['sale'] },
   { keys: 'Alt+P', combo: 'alt+p', label: 'Payment in', route: { name: 'payment', kind: 'in' }, match: [] },
   { keys: 'Alt+O', combo: 'alt+o', label: 'Payment out', route: { name: 'payment', kind: 'out' }, match: [] },
+  { keys: 'Alt+U', combo: 'alt+u', label: 'Purchase', route: { name: 'purchase' }, match: ['purchase'] },
+  { keys: 'Alt+X', combo: 'alt+x', label: 'Expense', route: { name: 'expense' }, match: ['expense'] },
+  { keys: 'Alt+E', combo: 'alt+e', label: 'Records', route: { name: 'records' }, match: ['records'] },
   { keys: 'Alt+B', combo: 'alt+b', label: 'Bills', route: { name: 'bills' }, match: ['bills'] },
   { keys: 'Alt+N', combo: 'alt+n', label: 'Parties', route: { name: 'parties' }, match: ['parties', 'party', 'partyForm'] },
   { keys: 'Alt+I', combo: 'alt+i', label: 'Items', route: { name: 'items' }, match: ['items', 'item', 'itemForm'] },
@@ -109,6 +114,12 @@ function Screen({ route }: { route: Route }) {
       return <HomeScreen />;
     case 'sale':
       return <SaleForm id={route.id} />;
+    case 'purchase':
+      return <SaleForm id={route.id} kind="purchase" />;
+    case 'expense':
+      return <ExpenseForm id={route.id} />;
+    case 'records':
+      return <RecordsScreen />;
     case 'payment':
       return <PaymentForm kind={route.kind} id={route.id} partyId={route.partyId} />;
     case 'parties':

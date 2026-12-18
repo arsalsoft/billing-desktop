@@ -4,7 +4,8 @@ import { TXN_LABELS } from '../../../shared/api-types';
 import { formatAmount, formatDate } from '../../../shared/format';
 import { api } from '../api';
 import { Money, PageHeader, ShortcutBar, StatusTag, useRowNav } from '../components/common';
-import { DateField } from '../components/fields';
+import { DateRange, useDateRange } from '../components/DateRange';
+import { DownloadButton } from '../components/Download';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi, type BillsTab } from '../ui';
@@ -12,9 +13,10 @@ import { useReceipts, type ReceiptAction } from '../printing';
 
 const TABS: { tab: BillsTab; label: string; key: string }[] = [
   { tab: 'sale', label: 'Sales', key: '1' },
-  { tab: 'payment_in', label: 'Payments in', key: '2' },
-  { tab: 'payment_out', label: 'Payments out', key: '3' },
-  { tab: 'deleted', label: 'Deleted', key: '4' },
+  { tab: 'purchase', label: 'Purchases', key: '2' },
+  { tab: 'payment_in', label: 'Payments in', key: '3' },
+  { tab: 'payment_out', label: 'Payments out', key: '4' },
+  { tab: 'deleted', label: 'Deleted', key: '5' },
 ];
 
 const PAGE = 300;
@@ -22,12 +24,13 @@ const PAGE = 300;
 export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
   const ui = useUi();
   const [tab, setTab] = useState<BillsTab>(initial ?? 'sale');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [range, setRange] = useDateRange('bills', 'all');
+  const from = range.from ?? '';
+  const to = range.to ?? '';
   const [party, setParty] = useState<PartyOption | null>(null);
   const [partyText, setPartyText] = useState('');
   const [status, setStatus] = useState<PayStatus | ''>('');
-  const [deletedType, setDeletedType] = useState<'sale' | 'payment_in' | 'payment_out'>('sale');
+  const [deletedType, setDeletedType] = useState<'sale' | 'purchase' | 'payment_in' | 'payment_out'>('sale');
   const [limit, setLimit] = useState(PAGE);
   const [list, setList] = useState<BillList | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
@@ -41,7 +44,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
         from: from || undefined,
         to: to || undefined,
         partyId: party?.id,
-        status: tab === 'sale' && status ? status : undefined,
+        status: (tab === 'sale' || tab === 'purchase') && status ? status : undefined,
         deleted: tab === 'deleted',
         limit,
       })
@@ -53,6 +56,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
 
   const open = (r: BillRow) => {
     if (r.txnType === 'sale') ui.go({ name: 'sale', id: r.id });
+    else if (r.txnType === 'purchase') ui.go({ name: 'purchase', id: r.id });
     else ui.go({ name: 'payment', kind: r.txnType === 'payment_in' ? 'in' : 'out', id: r.id });
   };
   const rows = list?.rows ?? [];
@@ -61,7 +65,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
   const receipts = useReceipts();
   const selectedReq = () => {
     const r = nav.selected;
-    if (!r) return null;
+    if (!r || r.txnType === 'purchase') return null; // purchase bills are not printed as receipts
     return r.txnType === 'sale' ? ({ kind: 'sale', id: r.id } as const) : ({ kind: 'payment', id: r.id } as const);
   };
   const act = (action: ReceiptAction) => {
@@ -74,9 +78,10 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
     'alt+f': () => act('pdf'),
     'alt+w': () => act('share'),
     'alt+1': () => setTab('sale'),
-    'alt+2': () => setTab('payment_in'),
-    'alt+3': () => setTab('payment_out'),
-    'alt+4': () => setTab('deleted'),
+    'alt+2': () => setTab('purchase'),
+    'alt+3': () => setTab('payment_in'),
+    'alt+4': () => setTab('payment_out'),
+    'alt+5': () => setTab('deleted'),
     'ctrl+l': () => tableRef.current?.focus(),
   });
 
@@ -84,10 +89,17 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
     tableRef.current?.focus();
   }, [tab]);
 
-  const isPayment = txnType !== 'sale';
+  const isPayment = txnType === 'payment_in' || txnType === 'payment_out';
   return (
     <div className="screen list-screen">
       <PageHeader title="Bills" sub={list && `${list.count} entries`}>
+        <DownloadButton
+          request={() => ({
+            kind: 'bills',
+            filter: { txnType, from: from || undefined, to: to || undefined, partyId: party?.id, status: (tab === 'sale' || tab === 'purchase') && status ? status : undefined, deleted: tab === 'deleted' },
+            filterText: [party ? `Party: ${party.name}` : '', status ? `Status: ${status}` : ''].filter(Boolean),
+          })}
+        />
         <button type="button" className="btn" disabled={!nav.selected} onClick={() => act('share')}>
           Share <kbd>Alt+W</kbd>
         </button>
@@ -109,14 +121,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
         ))}
       </div>
       <div className="filters">
-        <label className="field inline">
-          <span>From</span>
-          <DateField value={from} onValue={(d) => { setFrom(d); setLimit(PAGE); }} />
-        </label>
-        <label className="field inline">
-          <span>To</span>
-          <DateField value={to} onValue={(d) => { setTo(d); setLimit(PAGE); }} />
-        </label>
+        <DateRange value={range} onChange={(v) => { setRange(v); setLimit(PAGE); }} />
         <label className="field inline party-filter">
           <span>Party</span>
           <SearchSelect<PartyOption>
@@ -136,7 +141,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
             placeholder="All parties"
           />
         </label>
-        {tab === 'sale' && (
+        {(tab === 'sale' || tab === 'purchase') && (
           <label className="field inline">
             <span>Status</span>
             <select value={status} onChange={(e) => { setStatus(e.target.value as PayStatus | ''); setLimit(PAGE); }}>
@@ -152,18 +157,17 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
             <span>Kind</span>
             <select value={deletedType} onChange={(e) => setDeletedType(e.target.value as typeof deletedType)}>
               <option value="sale">Sales</option>
+              <option value="purchase">Purchases</option>
               <option value="payment_in">Payments in</option>
               <option value="payment_out">Payments out</option>
             </select>
           </label>
         )}
-        {(from || to || party || status) && (
+        {(party || status) && (
           <button
             type="button"
             className="btn btn-small"
             onClick={() => {
-              setFrom('');
-              setTo('');
               setParty(null);
               setPartyText('');
               setStatus('');
@@ -238,13 +242,15 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
       </div>
       <ShortcutBar
         items={[
-          { keys: 'Alt+1..4', label: 'tabs' },
+          { keys: 'Alt+1..5', label: 'tabs' },
+          { keys: 'Alt+D', label: 'dates' },
           { keys: 'Ctrl+L', label: 'to list' },
           { keys: '↑ ↓', label: 'select' },
           { keys: 'Enter', label: 'open' },
           { keys: 'Ctrl+P', label: 'reprint selected' },
           { keys: 'Alt+F', label: 'PDF' },
           { keys: 'Alt+W', label: 'share' },
+          { keys: 'Ctrl+Shift+D', label: 'download' },
           { keys: 'Esc', label: 'back' },
         ]}
       />

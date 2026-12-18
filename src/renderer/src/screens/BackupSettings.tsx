@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SyncConflictRow } from '../../../shared/ipc';
 import { backupDot, useBackupStatus } from '../backup';
 import { useUi } from '../ui';
+import { DateRange, useDateRange } from '../components/DateRange';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB') : 'never');
 
@@ -10,6 +11,9 @@ export function BackupTab() {
   const s = useBackupStatus();
   const [busy, setBusy] = useState<string | null>(null);
   const [conflicts, setConflicts] = useState<SyncConflictRow[]>([]);
+  const [editingName, setEditingName] = useState<string | null>(null);
+  const [driveRange, setDriveRange] = useDateRange('drive-download', 'this_month');
+  const [driveMsg, setDriveMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (s?.conflicts) window.shop.backup.conflicts().then((r) => r.ok && setConflicts(r.value));
@@ -123,6 +127,72 @@ export function BackupTab() {
         {busy === 'connect' && <p className="muted small">Sign in in the browser window that opened, then come back here.</p>}
       </section>
       <section className="card">
+        <h2>This computer</h2>
+        {editingName === null ? (
+          <p className="row">
+            <span>
+              Name in Drive: <b>{s.deviceName ?? 'Shop laptop'}</b>
+            </span>
+            <button type="button" className="btn btn-small" onClick={() => setEditingName(s.deviceName ?? 'Shop laptop')}>
+              Edit
+            </button>
+          </p>
+        ) : (
+          <div className="row">
+            <input value={editingName} onChange={(e) => setEditingName(e.target.value)} autoFocus aria-label="Name of this computer" />
+            <button
+              type="button"
+              className="btn btn-primary btn-small"
+              onClick={async () => {
+                const r = await window.shop.backup.setDeviceName(editingName);
+                if (!r.ok) return ui.toast(r.error, 'error');
+                setEditingName(null);
+                ui.toast('Name saved; it goes to Drive with the next send');
+              }}
+            >
+              Save
+            </button>
+            <button type="button" className="btn btn-small" onClick={() => setEditingName(null)}>
+              Cancel
+            </button>
+          </div>
+        )}
+        <h2>Download from Google Drive</h2>
+        <p className="muted small">The day sheets this computer made in Drive, for these dates, joined into one Excel file.</p>
+        <div className="row">
+          <DateRange value={driveRange} onChange={setDriveRange} />
+          <button
+            type="button"
+            className="btn"
+            disabled={!!busy}
+            onClick={async () => {
+              setBusy('drive');
+              setDriveMsg(null);
+              const r = await window.shop.backup.downloadFromDrive(driveRange.from, driveRange.to);
+              setBusy(null);
+              if (!r.ok) {
+                setDriveMsg(r.error);
+                return;
+              }
+              const v = r.value;
+              ui.toast(`Saved ${v.days.length} day sheets from Drive`, 'ok', { label: 'Open folder', run: () => void window.shop.download.showFile(v.path) });
+              if (v.missing.length) setDriveMsg(`Not found in Drive any more: ${v.missing.join(', ')}.`);
+            }}
+          >
+            {busy === 'drive' ? 'Downloading…' : 'Download Excel from Drive'}
+          </button>
+          <button type="button" className="btn" disabled={!s.folderId} onClick={() => act('open', () => window.shop.backup.openFolder())}>
+            Open Drive folder
+          </button>
+        </div>
+        {driveMsg && (
+          <p className="warn-text">
+            {driveMsg}{' '}
+            <button type="button" className="btn btn-link" onClick={() => ui.go({ name: 'records' })}>
+              Download from this computer instead (Records)
+            </button>
+          </p>
+        )}
         <h2>What is in Drive</h2>
         <ul className="plain">
           <li>A folder for the shop with a sync log other devices read.</li>
