@@ -81,6 +81,7 @@ describe('data service writes', () => {
       money_moves: { move_type: 'add', move_date: '2026-01-01', amount_paise: 100 },
       users: { name: 'Owner', role: 'owner', pin_salt: 'aa', pin_hash: 'bb' },
       audit_log: { at: '2026-01-01T00:00:00Z', user_name: 'Owner', action: 'edit', table_name: 'units', row_id: 'x' },
+      day_closings: { closing_date: '2026-01-01', expected_paise: 0, counted_paise: 0, difference_paise: 0, user_name: 'Owner', closed_at: '2026-01-01T00:00:00Z' },
       number_series: { owner_device_id: ds.deviceId, txn_type: 'sale', next_number: 1 },
       settings: { key: 'some.key', value: '1' },
     };

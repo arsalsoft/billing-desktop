@@ -27,6 +27,7 @@ export type ReportId =
   | 'cheques'
   | 'ageing'
   | 'dueList'
+  | 'daySummary'
   | 'expenseCategory'
   | 'expenseList';
 
@@ -67,6 +68,7 @@ export const REPORTS: ReportDef[] = [
   { id: 'itemDetails', group: 'Item / Stock', title: 'Item details', keywords: 'in out per day item stock', inputs: ['item', 'range'] },
   { id: 'byCategory', group: 'Item / Stock', title: 'Sale / purchase by item category', keywords: 'category', inputs: ['range'] },
   { id: 'itemDiscount', group: 'Item / Stock', title: 'Item wise discount', keywords: 'discount item', inputs: ['range'] },
+  { id: 'daySummary', group: 'Business status', title: 'Day summary (closing)', keywords: 'close the day closing cash drawer counted', inputs: ['date'] },
   { id: 'profitLoss', group: 'Business status', title: 'Profit and loss', keywords: 'p&l pnl gross net profit', inputs: ['range'] },
   { id: 'cashFlow', group: 'Business status', title: 'Cash flow', keywords: 'cash in hand money in out', inputs: ['range'] },
   { id: 'balanceSheet', group: 'Business status', title: 'Balance sheet', keywords: 'assets liabilities capital', inputs: ['asOf'] },

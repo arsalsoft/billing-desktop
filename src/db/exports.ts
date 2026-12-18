@@ -2,9 +2,10 @@
 // screen shows, all of them (no paging), plus totals.
 import { TXN_LABELS, type BillFilter } from '../shared/api-types';
 import { rangeForFileName } from '../shared/date-presets';
-import { formatDate, formatMoney } from '../shared/format';
+import { formatDate, formatMoney, isoDate } from '../shared/format';
 import type { Db } from './open';
 import { buildBusinessReport, stockSummaryTable } from './reports/business';
+import { daySummary, type DaySummary } from './flows/day-closing';
 import { reportDef, type ReportId, type ReportParams } from '../shared/report-catalog';
 import { listBills } from './queries/bills';
 import { expensesByCategory } from './queries/expenses';
@@ -366,7 +367,55 @@ export function buildReport(db: Db, id: ReportId, p: ReportParams): ExportTable 
       return named(buildExportTable(db, { kind: 'expensesByCategory', from: p.from, to: p.to }));
     case 'allTransactions':
       return buildExportTable(db, { kind: 'records', filter: { from: p.from, to: p.to } });
+    case 'daySummary':
+      return daySummaryTable(daySummary(db, p.date ?? p.today ?? isoDate()));
     default:
       return buildBusinessReport(db, id, p);
   }
+}
+
+/** One page for the end of the day: what was sold and taken, and the cash count. */
+export function daySummaryTable(d: DaySummary): ExportTable {
+  const row = (label: string, amount: number | null, style?: string, count?: number) => ({ label, count: count ?? null, amount, ...(style ? { _style: style } : {}) });
+  const rows = [
+    row('Sales', null, 'section'),
+    row('Bills', d.sales.totalPaise, 'indent', d.sales.count),
+    row('Paid in cash', d.sales.cashPaise, 'indent'),
+    row('Paid by cheque / bank', d.sales.otherPaidPaise, 'indent'),
+    row('Credit given (left unpaid)', d.sales.creditPaise, 'indent'),
+    row('Money taken', null, 'section'),
+    row('Payments in', d.paymentsIn.totalPaise, 'indent', d.paymentsIn.count),
+    row('of which cash', d.paymentsIn.cashPaise, 'indent'),
+    row('Money paid', null, 'section'),
+    row('Payments out', d.paymentsOut.totalPaise, 'indent', d.paymentsOut.count),
+    row('Purchases', d.purchases.totalPaise, 'indent', d.purchases.count),
+    row('Expenses', d.expenses.totalPaise, 'indent', d.expenses.count),
+    row('Cash', null, 'section'),
+    row('Cash in', d.cashInPaise, 'indent'),
+    row('Cash out (cash expenses included)', d.cashOutPaise, 'indent'),
+    row('Cash expected in the drawer', d.expectedPaise, 'total'),
+    ...(d.closing
+      ? [
+          row('Cash counted', d.closing.countedPaise, 'indent'),
+          row(d.closing.differencePaise < 0 ? 'Short' : d.closing.differencePaise > 0 ? 'Extra' : 'Difference', Math.abs(d.closing.differencePaise), 'total'),
+        ]
+      : []),
+  ];
+  return {
+    title: 'Day summary',
+    rangeName: d.date,
+    rangeText: formatDate(d.date),
+    filters: [],
+    columns: [
+      { key: 'label', header: 'Particulars', type: 'text', width: 40 },
+      { key: 'count', header: 'Count', type: 'number', width: 8 },
+      { key: 'amount', header: 'Amount', type: 'money', width: 18 },
+    ],
+    rows,
+    totals: null,
+    notes: d.closing
+      ? [`Closed by ${d.closing.userName} at ${new Date(d.closing.closedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`, ...(d.closing.note ? [`Note: ${d.closing.note}`] : [])]
+      : ['The day is not closed yet.'],
+    landscape: false,
+  };
 }

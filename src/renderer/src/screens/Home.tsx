@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { HomeParties, HomeSummary } from '../../../shared/api-types';
 import { previousRange, rangeText, type DateRangeValue } from '../../../shared/date-presets';
-import { formatDate, formatQty } from '../../../shared/format';
+import { formatAmount, formatDate, formatQty } from '../../../shared/format';
+import { MoneyField } from '../components/fields';
+import type { DaySummary } from '../../../db/flows/day-closing';
 import { api } from '../api';
 import { Money, ShortcutBar } from '../components/common';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { fillSeries, Spark } from '../components/Spark';
 import { useKeys } from '../keys';
-import { useUi, type Route } from '../ui';
+import { Modal, useUi, type Route } from '../ui';
 import { useAuth } from '../auth';
 import { Kbd } from '../shortcut-labels';
 
@@ -28,6 +30,7 @@ export function HomeScreen() {
   const [range, setRange] = useDateRange('home', 'this_month');
   const [h, setH] = useState<HomeSummary | null>(null);
   const [privacy, setPrivacy] = useState(() => localStorage.getItem(PRIVACY_KEY) === '1');
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -74,11 +77,15 @@ export function HomeScreen() {
           <button type="button" className={`btn privacy-btn ${privacy ? 'on' : ''}`} onClick={togglePrivacy} aria-pressed={privacy} title="Hide amounts (customers at the counter)">
             <EyeIcon off={privacy} /> {privacy ? 'Hidden' : 'Privacy'} <Kbd>Ctrl+H</Kbd>
           </button>
+          <button type="button" className="btn" onClick={() => setClosing(true)} title="Count the cash drawer against what the day should have left">
+            Close the day
+          </button>
           <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'sale' })}>
             New sale <Kbd>Alt+S</Kbd>
           </button>
         </div>
       </header>
+      {closing && <CloseDayDialog onClose={() => setClosing(false)} />}
 
       <div className="home-cards">
         <Card className="hc-sales" title="Sales" note={period} onOpen={() => open({ name: 'bills', tab: 'sale' }, 'bills')}>
@@ -274,5 +281,91 @@ function EyeIcon({ off }: { off: boolean }) {
       <circle cx="12" cy="12" r="3" />
       {off && <line x1="3" y1="3" x2="21" y2="21" />}
     </svg>
+  );
+}
+
+/** Close the day: cash expected (today's cash in - cash out - cash expenses) against cash counted. */
+function CloseDayDialog({ onClose }: { onClose: () => void }) {
+  const ui = useUi();
+  const [d, setD] = useState<DaySummary | null>(null);
+  const [counted, setCounted] = useState(0);
+  const [note, setNote] = useState('');
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    api.daySummary().then((x) => {
+      setD(x);
+      if (x.closing) {
+        setCounted(x.closing.countedPaise);
+        setNote(x.closing.note ?? '');
+      }
+    });
+  }, []);
+  const diff = d ? counted - d.expectedPaise : 0;
+  const save = async () => {
+    const r = await ui.run(api.closeDay({ countedPaise: counted, note }));
+    if (!r) return;
+    setD(r);
+    setSaved(true);
+    ui.toast(diff === 0 ? 'Day closed: the cash matches.' : `Day closed: cash is ${diff < 0 ? 'short' : 'over'} by Rs ${formatAmount(Math.abs(diff))}.`);
+  };
+  const print = async () => {
+    if (!d) return;
+    const r = await window.shop.download.print({ kind: 'report', id: 'daySummary', params: { from: null, to: null, date: d.date } });
+    if (r.error) ui.toast(r.error, 'error');
+  };
+  const line = (label: string, paise: number, cls = '') => (
+    <div className={`t-row ${cls}`}>
+      <span>{label}</span>
+      <Money paise={paise} />
+    </div>
+  );
+  return (
+    <Modal title={`Close the day · ${d ? formatDate(d.date) : ''}`} onClose={onClose}>
+      {d && (
+        <div className="modal-body close-day" onKeyDown={(e) => e.key === 'Enter' && !saved && (e.preventDefault(), save())}>
+          <div className="close-day-grid">
+            <div>
+              {line(`Sales (${d.sales.count} bills)`, d.sales.totalPaise)}
+              {line('Credit given', d.sales.creditPaise, 'muted')}
+              {line(`Payments in (${d.paymentsIn.count})`, d.paymentsIn.totalPaise)}
+              {line(`Expenses (${d.expenses.count})`, d.expenses.totalPaise)}
+            </div>
+            <div>
+              {line('Cash in', d.cashInPaise)}
+              {line('Cash out (with cash expenses)', d.cashOutPaise)}
+              {line('Cash expected', d.expectedPaise, 'total-row')}
+            </div>
+          </div>
+          <div className="row">
+            <label className="field">
+              <span>Cash counted in the drawer</span>
+              <MoneyField value={counted} onValue={setCounted} autoFocus aria-label="Cash counted" />
+            </label>
+            <div className={`close-diff ${diff < 0 ? 'pay' : diff > 0 ? 'collect' : ''}`}>
+              {diff === 0 ? 'Matches' : `${diff < 0 ? 'Short' : 'Extra'} Rs ${formatAmount(Math.abs(diff))}`}
+            </div>
+          </div>
+          <label className="field">
+            <span>Note {diff !== 0 && '(needed when the count differs)'}</span>
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Rs 500 given as change from my pocket" />
+          </label>
+          <p className="muted small">Expected = today's cash taken in, minus cash paid out and cash expenses (the morning float is not counted).</p>
+          {d.closing && !saved && <p className="muted small">Already closed by {d.closing.userName}; saving again replaces that count.</p>}
+        </div>
+      )}
+      <div className="modal-actions">
+        <button type="button" className="btn" onClick={print} disabled={!d}>
+          Print day summary
+        </button>
+        <button type="button" className="btn" onClick={onClose}>
+          {saved ? 'Done' : 'Cancel'} <Kbd>Esc</Kbd>
+        </button>
+        {!saved && (
+          <button type="button" className="btn btn-primary" onClick={save} disabled={!d}>
+            Close the day <Kbd>Enter</Kbd>
+          </button>
+        )}
+      </div>
+    </Modal>
   );
 }

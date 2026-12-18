@@ -38,6 +38,7 @@ import { DEFAULT_REMINDER, reminderMessage } from '../shared/reminder';
 import { setSetting } from './flows/settings';
 import { partiesOwed } from './reports/business';
 import { buildReport } from './exports';
+import { closeDay, daySummary } from './flows/day-closing';
 import { listUsers, saveUser, type UserInput } from './flows/users';
 import { listAudit } from './queries/audit';
 import { chequeRows, moneyByType } from './reports/business';
@@ -94,6 +95,8 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     partyBalances: () => partyBalances(db),
     stockSummary: () => stockSummary(db),
     dayBook: (date: string) => dayBook(db, date),
+    daySummary: (date?: string) => daySummary(db, date ?? today()),
+    closeDay: (c: { date?: string; countedPaise: number; note?: string | null }) => closeDay(db, ds, { ...c, date: c.date ?? today() }),
     report: (id: ReportId, params: ReportParams) => buildReport(db, id, { today: today(), ...params }),
 
     // parties

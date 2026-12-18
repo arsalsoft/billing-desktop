@@ -478,3 +478,5 @@ tr.deleted-row td { color: var(--muted); text-decoration: line-through; }
 .screen-part { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
 .audit-card { flex: 1; min-height: 0; }
 .nowrap { white-space: nowrap; }
+.close-day-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
+.close-diff { font-size: 18px; font-weight: 700; align-self: flex-end; padding-bottom: 8px; }

@@ -288,7 +288,9 @@ if (!app.requestSingleInstanceLock()) {
     registerReceiptHandlers(() => (loggedIn() ? db : null), () => win);
     // A salesman downloads only sale lists, parties and statements (no purchase prices or reports).
     registerDownloadHandlers(() => (loggedIn() ? db : null), () => win, (req) =>
-      currentSession()?.role === 'salesman' && !['bills', 'parties', 'statement'].includes(req.kind) ? OWNER_ONLY_MESSAGE : null,
+      currentSession()?.role === 'salesman' && !['bills', 'parties', 'statement'].includes(req.kind) && !(req.kind === 'report' && req.id === 'daySummary')
+        ? OWNER_ONLY_MESSAGE
+        : null,
     );
 
     // Backup: answers only while unlocked and the shop is open.

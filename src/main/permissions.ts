@@ -17,6 +17,8 @@ const SALESMAN_MAY = new Set([
   'searchParties', 'partyOption', 'listParties', 'party', 'partyRates', 'partyStatement', 'saveParty',
   'searchItems', 'listItems', 'item', 'itemHistory', 'categories', 'units',
   'bill', 'listBills', 'saveSale', 'payment', 'unpaidBills', 'savePayment',
+  // closing the day at the counter
+  'daySummary', 'closeDay',
 ]);
 
 export const OWNER_ONLY_MESSAGE = 'Only the owner can do this.';

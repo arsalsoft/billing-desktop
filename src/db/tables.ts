@@ -23,6 +23,7 @@ export const SYNCED_TABLES = [
   'money_moves',
   'users',
   'audit_log',
+  'day_closings',
 ] as const;
 
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
