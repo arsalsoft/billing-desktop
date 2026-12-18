@@ -3,10 +3,11 @@ import Database from 'better-sqlite3';
 import { migration001 } from './migrations/001_initial';
 import { migration002 } from './migrations/002_daily';
 import { migration003 } from './migrations/003_sync';
+import { migration004 } from './migrations/004_records';
 import { nowIso } from './time';
 
 /** Ordered list of migrations. The database's user_version = number applied. */
-const MIGRATIONS: string[] = [migration001, migration002, migration003];
+const MIGRATIONS: string[] = [migration001, migration002, migration003, migration004];
 
 export type Db = Database.Database;
 

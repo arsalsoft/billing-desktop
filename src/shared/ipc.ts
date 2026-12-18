@@ -52,7 +52,18 @@ export interface ShopBridge {
     conflicts(): Promise<BackupResult<SyncConflictRow[]>>;
     /** The screen saw the network come back. */
     online(): Promise<BackupResult<void>>;
+    setDeviceName(name: string): Promise<BackupResult<BackupStatus>>;
+    downloadFromDrive(from: string | null, to: string | null): Promise<BackupResult<{ path: string; days: string[]; missing: string[] }> & { code?: string }>;
     onChanged(cb: () => void): () => void;
+  };
+  download: {
+    /** request is an ExportRequest (src/db/exports.ts). */
+    run(request: unknown, format: DownloadFormat): Promise<DownloadResult>;
+    folder(): Promise<string>;
+    chooseFolder(): Promise<string>;
+    /** Shows the file in its folder (or opens the folder). */
+    showFile(path?: string): Promise<void>;
+    onProgress(cb: (p: DownloadProgress) => void): () => void;
   };
   receipt: {
     printers(): Promise<PrinterEntry[]>;
@@ -82,6 +93,8 @@ export interface BackupStatus {
   initialTotal: number;
   initialSent: number;
   folderId: string | null;
+  /** This computer's name in the devices tab. */
+  deviceName?: string;
 }
 
 export interface SyncConflictRow {
@@ -97,3 +110,11 @@ export interface SyncConflictRow {
 }
 
 export type BackupResult<T> = { ok: true; value: T } | { ok: false; error: string };
+
+export type DownloadFormat = 'xlsx' | 'pdf' | 'csv';
+export type DownloadResult = { ok: true; path: string; rows: number } | { ok: false; error: string; code?: string };
+export interface DownloadProgress {
+  stage: string;
+  done: number;
+  total: number;
+}

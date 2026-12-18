@@ -27,7 +27,8 @@ export interface SyncEngineOptions {
   api: GoogleApi;
   store: SyncStore;
   layout: DriveLayout;
-  deviceName?: string;
+  /** This device's name in the "devices" tab (read each time, so a new name goes up on the next push). */
+  deviceName?: string | (() => string);
   log?: (m: string) => void;
   /** Called whenever the status may have changed. */
   onStatus?: () => void;
@@ -183,7 +184,10 @@ export class SyncEngine {
       sent += ids.length;
       this.o.onStatus?.();
     }
-    if (sent > 0) await this.touchDevice();
+    if (sent > 0 || this.store.get('device_name_changed') === '1') {
+      await this.touchDevice();
+      this.store.set('device_name_changed', '0');
+    }
     return sent;
   }
 
@@ -193,9 +197,20 @@ export class SyncEngine {
     if (this.store.get('device_row')) return;
     const sheet = await this.o.layout.syncSheet();
     const at = nowIso();
-    const r = await this.o.api.append(sheet, 'devices', [[this.device, this.o.deviceName ?? 'Shop laptop', 'desktop', this.billSeries(), at, at]]);
+    const r = await this.o.api.append(sheet, 'devices', [[this.device, this.deviceName(), 'desktop', this.billSeries(), at, at]]);
     this.store.set('device_first_seen', at);
     this.store.set('device_row', r.firstRow || 0);
+  }
+
+  private deviceName(): string {
+    const n = this.o.deviceName;
+    return (typeof n === 'function' ? n() : n) || this.store.get('device_name') || 'Shop laptop';
+  }
+
+  /** A new name: saved here, sent to the "devices" tab on the next push. */
+  setDeviceName(name: string): void {
+    this.store.set('device_name', name);
+    this.store.set('device_name_changed', '1');
   }
 
   private billSeries(): string {
@@ -209,7 +224,9 @@ export class SyncEngine {
     const row = this.store.getNumber('device_row');
     if (!row) return;
     const sheet = await this.o.layout.syncSheet();
-    await this.o.api.writeRanges(sheet, [{ range: `devices!D${row}:F${row}`, values: [[this.billSeries(), this.store.get('device_first_seen') ?? '', nowIso()]] }]);
+    await this.o.api.writeRanges(sheet, [
+      { range: `devices!B${row}:F${row}`, values: [[this.deviceName(), 'desktop', this.billSeries(), this.store.get('device_first_seen') ?? '', nowIso()]] },
+    ]);
   }
 
   // ------------------------------------------------------------ day sheets

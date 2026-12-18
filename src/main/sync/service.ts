@@ -11,6 +11,9 @@ import { GOOGLE_ENDPOINTS, GoogleApi, endpointsAt, type Endpoints, type FetchLik
 import { DriveLayout } from './layout';
 import { authUrl, emailFromIdToken, exchangeCode, makePkce, parseClientConfig, startLoopback, TokenManager, type ClientConfig } from './oauth';
 import { SyncStore } from './sync-store';
+import { downloadDaySheets, DriveDownloadError } from './drive-download';
+import { saveDownload } from '../downloads/service';
+import { rangeForFileName } from '../../shared/date-presets';
 
 const SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000;
 const realFetch: FetchLike = (url, init) => fetch(url, init);
@@ -28,6 +31,7 @@ export interface BackupServiceOptions {
 
 export class BackupService {
   private engine: SyncEngine | null = null;
+  private api: GoogleApi | null = null;
   private readonly store: SyncStore;
   private readonly endpoints: Endpoints;
   /** Running from source with the fake Google server (scripts): plain token file, no real browser. */
@@ -99,8 +103,12 @@ export class BackupService {
     if (!client || !token) return;
     const tokens = new TokenManager({ fetch: realFetch, endpoints: this.endpoints, client, refreshToken: token.refreshToken });
     const api = new GoogleApi({ endpoints: this.endpoints, tokens });
+    this.api = api;
     const layout = new DriveLayout(api, this.store, this.o.shopName);
-    this.engine = new SyncEngine({ db: this.o.db, ds: this.o.ds, api, store: this.store, layout, log: this.log, onStatus: this.o.onStatus });
+    this.engine = new SyncEngine({
+      db: this.o.db, ds: this.o.ds, api, store: this.store, layout, log: this.log, onStatus: this.o.onStatus,
+      deviceName: () => this.deviceName(),
+    });
     this.stopListening = this.o.ds.onOutboxWrite(() => this.engine?.kick());
     this.engine.start();
     this.o.onStatus();
@@ -109,6 +117,7 @@ export class BackupService {
   private stopEngine(): void {
     this.engine?.stop();
     this.engine = null;
+    this.api = null;
     this.stopListening?.();
     this.stopListening = null;
   }
@@ -169,7 +178,7 @@ export class BackupService {
     const configured = !!this.client();
     const token = configured ? this.readToken() : null;
     const base = { configured, connected: !!token, email: token?.email ?? this.store.get('linked_email') };
-    if (this.engine && token) return this.engine.status(base);
+    if (this.engine && token) return { ...this.engine.status(base), deviceName: this.deviceName() };
     const n = (sql: string) => (this.o.db.prepare(sql).get() as { n: number }).n;
     return {
       ...base,
@@ -183,7 +192,33 @@ export class BackupService {
       initialTotal: n(`SELECT COUNT(*) AS n FROM sync_outbox WHERE is_initial_load = 1`),
       initialSent: n(`SELECT COUNT(*) AS n FROM sync_outbox WHERE is_initial_load = 1 AND sent_at IS NOT NULL`),
       folderId: this.store.fileId('root'),
+      deviceName: this.deviceName(),
     };
+  }
+
+  deviceName(): string {
+    return this.store.get('device_name') || 'Shop laptop';
+  }
+
+  /** The new name goes to the "devices" tab on the next push. */
+  setDeviceName(name: string): BackupStatus {
+    const n = String(name ?? '').trim().slice(0, 60);
+    if (!n) throw new Error('Enter a name for this computer.');
+    this.store.set('device_name', n);
+    this.store.set('device_name_changed', '1');
+    this.engine?.kick(200);
+    return this.status();
+  }
+
+  /** Day sheets of a date range from Drive, joined into one Excel file in the download folder. */
+  async downloadFromDrive(from: string | null, to: string | null): Promise<{ path: string; days: string[]; missing: string[] }> {
+    const connected = !!this.client() && !!this.readToken();
+    if (!connected || !this.api) {
+      throw new DriveDownloadError('Google Drive is not connected. Use Download (Excel) on the Records screen for a copy from this computer.', 'not-connected');
+    }
+    const r = await downloadDaySheets(this.o.db, this.api, from, to);
+    const path = saveDownload(`Google Drive day sheets ${rangeForFileName(from, to)}`, 'xlsx', r.data);
+    return { path, days: r.days, missing: r.missing };
   }
 
   folderUrl(): string | null {

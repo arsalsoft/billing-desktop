@@ -370,3 +370,62 @@ describe('without backup set up', () => {
     expect(unsent(s.db)).toBe(outboxTotal(s.db));
   });
 });
+
+describe('download from Google Drive', () => {
+  it('joins the day sheets of a range into one workbook; a deleted sheet is listed; offline and not connected say so', async () => {
+    const { downloadDaySheets } = await import('../src/main/sync/drive-download');
+    const ExcelJS = (await import('exceljs')).default;
+    const s = makeShop();
+    const d = device(s.db, s.ds);
+    s.api.saveSale(s.sale({ txnDate: '2026-06-01', dueDate: '2026-06-01' }));
+    s.api.saveSale(s.sale({ txnDate: '2026-06-02', dueDate: '2026-06-02' }));
+    s.api.saveSale(s.sale({ txnDate: '2026-07-01', dueDate: '2026-07-01' }));
+    await d.engine.syncOnce();
+
+    const r = await downloadDaySheets(s.db, d.api, '2026-06-01', '2026-06-30');
+    expect(r.days).toEqual(['2026-06-01', '2026-06-02']);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(r.data as never);
+    const sales = wb.getWorksheet('Sales')!;
+    expect(sales.getRow(1).getCell(1).value).toBe('Day');
+    expect(sales.rowCount).toBe(3); // header + one sale per day
+    expect(sales.getRow(2).getCell(1).value).toBe('2026-06-01');
+
+    fake.deleteFile(d.store.fileId('daysheet:2026-06-02')!);
+    expect((await downloadDaySheets(s.db, d.api, '2026-06-01', '2026-06-30')).missing).toEqual(['2026-06-02']);
+    await expect(downloadDaySheets(s.db, d.api, '2030-01-01', '2030-01-31')).rejects.toMatchObject({ code: 'no-sheets' });
+    await expect(downloadDaySheets(s.db, null, null, null)).rejects.toMatchObject({ code: 'not-connected' });
+    fake.down = true;
+    await expect(downloadDaySheets(s.db, d.api, '2026-06-01', '2026-06-30')).rejects.toMatchObject({ code: 'offline' });
+    fake.down = false;
+  });
+
+  it('a new device name goes to the devices tab on the next push', async () => {
+    const s = makeShop();
+    const d = device(s.db, s.ds);
+    await d.engine.syncOnce();
+    d.engine.setDeviceName('Counter PC');
+    d.engine['o'].deviceName = undefined; // use the stored name, as the app does
+    await d.engine.syncOnce();
+    expect(fake.tab(syncSheetId(d), 'devices')[1][1]).toBe('Counter PC');
+  });
+});
+
+describe('purchases and expenses are backed up and synced', () => {
+  it('arrive on the other device with stock and balances worked out there; day sheets list them', async () => {
+    const { addExpenseCategory, saveExpense } = await import('../src/db/flows/expenses');
+    const s = makeShop();
+    const a = device(s.db, s.ds);
+    s.api.saveSale(s.sale({ kind: 'purchase', partyId: s.ids.other, refNumber: 'SUP-1', lines: [{ itemId: s.ids.apple, quantityMilli: 4000, unitId: s.ids.pcs, pricePaise: 7000 }] } as never));
+    const cat = addExpenseCategory(s.db, s.ds, 'Electricity').id;
+    saveExpense(s.db, s.ds, { id: randomUUID(), categoryId: cat, amountPaise: 99_900, paymentTypeId: s.ids.cash, txnDate: TODAY, txnTimeSeconds: 0, description: null });
+    await a.engine.syncOnce();
+    const b = secondDevice(a);
+    await b.engine.syncOnce();
+    expect(b.ds.get('items', s.ids.apple)!.stock_qty_milli).toBe(14_000);
+    expect(b.ds.get('parties', s.ids.other)!.current_balance_paise).toBe(-28_000);
+    expect(b.db.prepare(`SELECT COUNT(*) AS n FROM transactions WHERE txn_type = 'expense'`).get()).toEqual({ n: 1 });
+    const other = fake.tab(fake.findFiles(`Test Shop ${TODAY}`)[0].id, 'Other').slice(1).map((r) => r[3]);
+    expect(other).toEqual(expect.arrayContaining(['Purchase bill', 'Expense']));
+  });
+});

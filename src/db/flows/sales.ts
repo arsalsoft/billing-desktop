@@ -14,13 +14,15 @@ import { takeNumber } from './numbering';
  * changes nothing and returns the saved bill.
  */
 export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult {
+  const kind = input.kind ?? 'sale';
+  const word = kind === 'sale' ? 'sale bill' : 'purchase bill';
   return ds.transaction(() => {
     const existing = ds.get('transactions', input.id);
     if (existing && input.version === undefined) {
       return { id: existing.id, refNumber: existing.ref_number as string, duplicate: true, warnings: [] };
     }
     if (existing) {
-      if (existing.txn_type !== 'sale') throw new FlowError('This is not a sale bill.');
+      if (existing.txn_type !== kind) throw new FlowError(`This is not a ${word}.`);
       checkVersion(existing, input.version, 'bill');
     } else if (input.version !== undefined) {
       throw new FlowError('This bill no longer exists.');
@@ -40,6 +42,7 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
       if (party.deleted_at && partyId !== existing?.party_id) throw new FlowError('This party was deleted.');
     } else {
       partyId = null;
+      if (kind === 'purchase') throw new FlowError('Pick the supplier.');
     }
 
     // Lines: new lines need a live item; old lines may keep a deleted item.
@@ -67,7 +70,7 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
     });
     if (math.discountPaise > math.subtotalPaise) throw new FlowError('Discount is more than the bill.');
     if (input.receivedPaise < 0) throw new FlowError('Received cannot be negative.');
-    if (!partyId && input.receivedPaise !== math.totalPaise) {
+    if (kind === 'sale' && !partyId && input.receivedPaise !== math.totalPaise) {
       throw new FlowError('A walk-in sale must be paid in full. Pick a saved party to sell on credit.');
     }
     const balance = math.totalPaise - input.receivedPaise;
@@ -78,7 +81,7 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
     const fields = {
       party_id: partyId,
       // Walk-in name, or the customer's name on a counter-party sale (the bill stays with the party).
-      party_display_name: clean(input.walkInName),
+      party_display_name: kind === 'sale' ? clean(input.walkInName) : null,
       txn_date: input.txnDate,
       txn_time_seconds: input.txnTimeSeconds,
       due_date: input.dueDate,
@@ -95,10 +98,10 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
 
     let saved: Row;
     if (!existing) {
-      const ref = takeNumber(db, ds, 'sale');
-      saved = ds.insert('transactions', { id: input.id, txn_type: 'sale', ref_number: ref, ...fields });
+      const ref = kind === 'sale' ? takeNumber(db, ds, 'sale') : clean(input.refNumber);
+      saved = ds.insert('transactions', { id: input.id, txn_type: kind, ref_number: ref, ...fields });
     } else {
-      saved = ds.update('transactions', existing.id, fields);
+      saved = ds.update('transactions', existing.id, kind === 'purchase' ? { ...fields, ref_number: clean(input.refNumber) } : fields);
       // Links of another party's payments cannot stay on this bill.
       const links = db
         .prepare(`SELECT * FROM payment_links WHERE bill_id = ? AND deleted_at IS NULL ORDER BY created_at DESC`)
@@ -157,8 +160,17 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
     const itemIds = [...input.lines.map((l) => l.itemId), ...oldLines.map((l) => l.item_id as string)];
     refreshAll(db, ds, [partyId, existing?.party_id as string | null], itemIds);
 
-    // Warn (never block) when stock went below zero.
-    for (const id of new Set(input.lines.map((l) => l.itemId))) {
+    // Purchase: the price paid becomes the item's purchase price (when asked).
+    if (kind === 'purchase' && input.updateItemPrices) {
+      const last = new Map(input.lines.map((l) => [l.itemId, l.pricePaise]));
+      for (const [itemId, price] of last) {
+        const item = ds.get('items', itemId);
+        if (item && !item.deleted_at && item.purchase_price_paise !== price) ds.update('items', itemId, { purchase_price_paise: price });
+      }
+    }
+
+    // Warn (never block) when a sale took stock below zero.
+    for (const id of kind === 'sale' ? new Set(input.lines.map((l) => l.itemId)) : []) {
       const item = ds.get('items', id)!;
       if ((item.stock_qty_milli as number) < 0) {
         warnings.push(`"${item.name}" stock is now ${formatQty(item.stock_qty_milli as number)}.`);
@@ -175,7 +187,7 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
 export function deleteSale(db: Db, ds: DataService, id: string): { warnings: string[] } {
   return ds.transaction(() => {
     const bill = ds.get('transactions', id);
-    if (!bill || bill.txn_type !== 'sale') throw new FlowError('Bill not found.');
+    if (!bill || (bill.txn_type !== 'sale' && bill.txn_type !== 'purchase')) throw new FlowError('Bill not found.');
     if (bill.deleted_at) return { warnings: [] };
     const warnings: string[] = [];
     const links = db
@@ -204,7 +216,7 @@ export function deleteSale(db: Db, ds: DataService, id: string): { warnings: str
 export function restoreSale(db: Db, ds: DataService, id: string): void {
   ds.transaction(() => {
     const bill = ds.get('transactions', id);
-    if (!bill || bill.txn_type !== 'sale') throw new FlowError('Bill not found.');
+    if (!bill || (bill.txn_type !== 'sale' && bill.txn_type !== 'purchase')) throw new FlowError('Bill not found.');
     if (!bill.deleted_at) return;
     if (bill.party_id) {
       const party = ds.get('parties', bill.party_id as string);

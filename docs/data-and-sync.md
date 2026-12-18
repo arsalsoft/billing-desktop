@@ -315,3 +315,32 @@ counts, ...), `sync_conflicts`, `sync_parts` (parts of a big change still waitin
 
 Disconnect stops syncing and forgets the Drive link; shop data and the outbox stay.
 Connecting to a Drive this computer has not written to sends the whole history again.
+
+## Purchases, expenses and Records
+
+- **Purchase bill** (`transactions.txn_type = 'purchase'`, saved by the same flow as sales
+  with `kind: 'purchase'`): supplier party (required), the supplier's own bill number in
+  `ref_number`, lines at purchase price. Lines raise stock; the unpaid part lowers the
+  supplier's balance (the shop owes them). Edit, delete and restore work like sales. When a
+  line's price differs from the item's purchase price, the screen asks whether to update it.
+- **Expense** (`txn_type = 'expense'`): `expense_category_id` (migration 004), amount in
+  `total_paise` and `paid_paise`, payment type, date, note. No party, no stock.
+- Payments out are set against purchase bills, oldest first, the same way payments in are
+  set against sales.
+- **Records** (`src/db/queries/records.ts`) lists every transaction and stock adjustment in
+  a date range with filters. Totals: sales and purchases at bill total; money in = received
+  on sales + payments in; money out = paid on purchases + payments out; expenses apart;
+  net = money in - money out - expenses. Deleted entries can be shown but never count.
+
+## Downloads
+
+`src/db/exports.ts` turns every list and report into one table (columns, rows, totals).
+The main process writes it as Excel (`exceljs`: money and quantities as numbers, dates as
+dates), PDF (A4 through the receipt print engine: the shop's name and logo, range,
+filters, page numbers, no software branding) or CSV (Records only, with a byte-order mark so
+Excel keeps Urdu). Files go to the download folder (default `Documents/ArsalSoft Billing/Downloads`,
+changeable; kept in `<app data folder>/downloads.json`) with names like
+`Sales 2026-12-01 to 2026-12-18.xlsx`.
+
+"Download from Google Drive" exports the day sheets this computer made for a date range
+(Drive `files.export`) and joins them into one workbook.

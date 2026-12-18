@@ -9,6 +9,7 @@ import type { AppInfo } from '../shared/api-types';
 import { PRODUCT_NAME, WINDOW_TITLE } from '../shared/brand';
 import { isoDate } from '../shared/format';
 import { registerReceiptHandlers } from './receipts';
+import { registerDownloadHandlers } from './downloads/service';
 import type { LicenseManager } from './license/manager';
 import { PUBLIC_KEY_IS_TEST } from './license/public-key';
 import { createLicenseManager } from './license/service';
@@ -157,6 +158,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     registerReceiptHandlers(() => (unlocked() ? db : null), () => win);
+    registerDownloadHandlers(() => (unlocked() ? db : null), () => win);
 
     // Backup: answers only while unlocked and the shop is open.
     const withBackup = async <T,>(fn: (b: BackupService) => T | Promise<T>) => {
@@ -164,9 +166,11 @@ if (!app.requestSingleInstanceLock()) {
       try {
         return { ok: true as const, value: await fn(backup) };
       } catch (err) {
-        return { ok: false as const, error: (err as Error).message };
+        return { ok: false as const, error: (err as Error).message, code: (err as { code?: string }).code };
       }
     };
+    ipcMain.handle('backup:setDeviceName', (_e, name: string) => withBackup((b) => b.setDeviceName(name)));
+    ipcMain.handle('backup:downloadDrive', (_e, from: string | null, to: string | null) => withBackup((b) => b.downloadFromDrive(from, to)));
     ipcMain.handle('backup:status', () => withBackup((b) => b.status()));
     ipcMain.handle('backup:connect', () => withBackup((b) => b.connect()));
     ipcMain.handle('backup:disconnect', () => withBackup((b) => b.disconnect()));

@@ -121,6 +121,25 @@ run('real imported data (copy)', () => {
     }
   }, 120_000);
 
+  it('Records for all dates: totals equal report 001, the 2 old purchases show, and it is fast', async () => {
+    const { listRecords } = await import('../src/db/queries/records');
+    listRecords(db, {}); // warm up
+    const t0 = performance.now();
+    const r = listRecords(db, {});
+    const ms = Math.round(performance.now() - t0);
+    console.log(`[real data] Records all dates: ${r.rows.length} rows in ${ms} ms (query ${r.ms} ms)`);
+    expect(r.totals.salesPaise).toBe(REPORT_001.sales.total);
+    expect(r.totals.purchasesPaise).toBe(3600000); // Rs 36,000.00 in report 001 (type 2)
+    expect(r.totals.moneyInPaise).toBe(REPORT_001.sales.received + REPORT_001.paymentIn.total);
+    expect(r.totals.moneyOutPaise).toBe(REPORT_001.paymentOut.total); // the old purchases were not paid on the bill
+    expect(r.totals.expensesPaise).toBe(0);
+    expect(r.totals.netPaise).toBe(REPORT_001.sales.received + REPORT_001.paymentIn.total - REPORT_001.paymentOut.total);
+    expect(r.rows.filter((x) => x.kind === 'sale')).toHaveLength(REPORT_001.sales.count);
+    expect(r.rows.filter((x) => x.kind === 'purchase')).toHaveLength(2);
+    expect(r.rows.filter((x) => x.kind === 'opening' && x.source === 'txn')).toHaveLength(142);
+    expect(ms).toBeLessThan(300);
+  });
+
   it('dashboard "to collect" equals the party balances report', () => {
     const d = api.dashboard();
     expect(d.toCollectPaise).toBe(api.partyBalances().toCollectPaise);

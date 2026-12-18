@@ -1,5 +1,6 @@
 // A small local stand-in for Google OAuth, Drive v3 and Sheets v4: only the calls the app
 // makes. Used by tests and by scripts for screenshots. Never talks to real Google.
+import ExcelJS from 'exceljs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -89,6 +90,11 @@ export class FakeGoogle {
     const t = `refresh-${randomUUID()}`;
     this.refresh.add(t);
     return t;
+  }
+
+  /** As if someone deleted the file in Drive. */
+  deleteFile(id: string): void {
+    this.files.delete(id);
   }
 
   revokeRefreshTokens(): void {
@@ -195,6 +201,20 @@ export class FakeGoogle {
         this.sheets.set(id, { tabs: new Map([['Sheet1', []]]), order: ['Sheet1'] });
       }
       return done(200, { id });
+    }
+
+    const ex = /^\/drive\/v3\/files\/([^/]+)\/export$/.exec(path);
+    if (ex && method === 'GET') {
+      const s = this.sheets.get(decodeURIComponent(ex[1]));
+      if (!s || !this.files.has(decodeURIComponent(ex[1]))) return this.json(res, 404, { error: { code: 404, message: 'File not found' } });
+      const wb = new ExcelJS.Workbook();
+      for (const t of s.order) {
+        const ws = wb.addWorksheet(t);
+        for (const row of s.tabs.get(t) ?? []) ws.addRow(row);
+      }
+      const buf = Buffer.from(await wb.xlsx.writeBuffer());
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }).end(buf);
+      return;
     }
 
     let m = /^\/v4\/spreadsheets\/([^/:]+):batchUpdate$/.exec(path);

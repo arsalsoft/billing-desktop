@@ -22,10 +22,23 @@ contextBridge.exposeInMainWorld('shop', {
     openFolder: () => ipcRenderer.invoke('backup:openFolder'),
     conflicts: () => ipcRenderer.invoke('backup:conflicts'),
     online: () => ipcRenderer.invoke('backup:online'),
+    setDeviceName: (name: string) => ipcRenderer.invoke('backup:setDeviceName', name),
+    downloadFromDrive: (from: string | null, to: string | null) => ipcRenderer.invoke('backup:downloadDrive', from, to),
     onChanged: (cb: () => void) => {
       const listener = () => cb();
       ipcRenderer.on('backup:changed', listener);
       return () => ipcRenderer.removeListener('backup:changed', listener);
+    },
+  },
+  download: {
+    run: (request: unknown, format: string) => ipcRenderer.invoke('download:run', request, format),
+    folder: () => ipcRenderer.invoke('download:folder'),
+    chooseFolder: () => ipcRenderer.invoke('download:chooseFolder'),
+    showFile: (path?: string) => ipcRenderer.invoke('download:showFile', path),
+    onProgress: (cb: (p: unknown) => void) => {
+      const listener = (_e: unknown, p: unknown) => cb(p);
+      ipcRenderer.on('download:progress', listener);
+      return () => ipcRenderer.removeListener('download:progress', listener);
     },
   },
   receipt: {

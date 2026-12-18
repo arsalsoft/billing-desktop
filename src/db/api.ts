@@ -30,6 +30,9 @@ import { getLookups } from './queries/lookups';
 import { getParty, getPartyOption, listParties, partyRates, partyStatement, searchParties } from './queries/parties';
 import { dashboard, dateRange, dayBook, partyBalances, salesByDay, stockSummary } from './queries/reports';
 import { getAppSettings, getBusinessProfile } from './queries/settings';
+import { addExpenseCategory, deleteExpense, restoreExpense, saveExpense, type ExpenseInput } from './flows/expenses';
+import { expenseCategories, expensesByCategory, getExpense } from './queries/expenses';
+import { listRecords, type RecordFilter } from './queries/records';
 
 export function createApi(db: Db, ds: DataService = new DataService(db), today: () => string = () => isoDate()) {
   return {
@@ -49,7 +52,9 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     // home and reports
     dashboard: () => dashboard(db, today()),
     dateRange: () => dateRange(db),
-    salesByDay: (from: string, to: string) => salesByDay(db, from, to),
+    salesByDay: (from: string, to: string, type: 'sale' | 'purchase' = 'sale') => salesByDay(db, from, to, type),
+    expensesByCategory: (from: string | null, to: string | null) => expensesByCategory(db, from, to),
+    records: (f: RecordFilter) => listRecords(db, f),
     partyBalances: () => partyBalances(db),
     stockSummary: () => stockSummary(db),
     dayBook: (date: string) => dayBook(db, date),
@@ -81,6 +86,14 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     saveSale: (s: SaleInput) => saveSale(db, ds, s),
     deleteSale: (id: string) => deleteSale(db, ds, id),
     restoreSale: (id: string) => restoreSale(db, ds, id),
+
+    // expenses
+    expense: (id: string) => getExpense(db, id) ?? null,
+    expenseCategories: () => expenseCategories(db),
+    addExpenseCategory: (name: string) => addExpenseCategory(db, ds, name),
+    saveExpense: (e: ExpenseInput) => saveExpense(db, ds, e),
+    deleteExpense: (id: string) => deleteExpense(db, ds, id),
+    restoreExpense: (id: string) => restoreExpense(db, ds, id),
 
     // payments
     payment: (id: string) => getPayment(db, id) ?? null,

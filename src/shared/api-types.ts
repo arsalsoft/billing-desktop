@@ -215,6 +215,12 @@ export interface SaleLineInput {
 }
 
 export interface SaleInput {
+  /** 'sale' (default) or 'purchase' (a supplier's bill: stock up, we owe them). */
+  kind?: 'sale' | 'purchase';
+  /** Purchase only: the supplier's own bill number (sales get the next number of this device). */
+  refNumber?: string | null;
+  /** Purchase only: set each item's purchase price to the price on this bill. */
+  updateItemPrices?: boolean;
   /** Made by the screen when the form opens; saving twice with it is a no-op. */
   id: string;
   /** Present when editing an existing bill (must match the saved version). */

@@ -41,16 +41,16 @@ export function dashboard(db: Db, today: string): Dashboard {
 }
 
 /** Sales per day. received = paid on the bill + payments linked to it. */
-export function salesByDay(db: Db, from: string, to: string): SalesByDay {
+export function salesByDay(db: Db, from: string, to: string, type: 'sale' | 'purchase' = 'sale'): SalesByDay {
   const rows = db
     .prepare(
       `SELECT t.txn_date AS date, COUNT(*) AS count, SUM(t.total_paise) AS totalPaise,
               SUM(t.paid_paise + ${linkedSql('t')}) AS receivedPaise
        FROM transactions t
-       WHERE t.txn_type = 'sale' AND t.deleted_at IS NULL AND t.txn_date BETWEEN ? AND ?
+       WHERE t.txn_type = ? AND t.deleted_at IS NULL AND t.txn_date BETWEEN ? AND ?
        GROUP BY t.txn_date ORDER BY t.txn_date`,
     )
-    .all(from, to) as { date: string; count: number; totalPaise: number; receivedPaise: number }[];
+    .all(type, from, to) as { date: string; count: number; totalPaise: number; receivedPaise: number }[];
   const out = rows.map((r) => ({ ...r, unpaidPaise: r.totalPaise - r.receivedPaise }));
   const totals = out.reduce(
     (a, r) => ({
@@ -94,10 +94,12 @@ export function stockSummary(db: Db): StockSummary {
 export function dayBook(db: Db, date: string): DayBook {
   const rows = db
     .prepare(
-      `SELECT t.id, t.txn_type AS txnType, t.ref_number AS refNumber, ${partyNameSql('t', 'p')} AS partyName,
+      `SELECT t.id, t.txn_type AS txnType, t.ref_number AS refNumber,
+              COALESCE(t.party_display_name, p.name, c.name, 'Walk-in') AS partyName,
               t.total_paise AS totalPaise, t.paid_paise AS paidPaise, t.balance_paise AS balancePaise,
               t.txn_time_seconds AS timeSeconds
        FROM transactions t LEFT JOIN parties p ON p.id = t.party_id
+       LEFT JOIN expense_categories c ON c.id = t.expense_category_id
        WHERE t.txn_date = ? AND t.deleted_at IS NULL
        ORDER BY t.txn_time_seconds, t.created_at`,
     )

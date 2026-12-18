@@ -81,7 +81,7 @@ export class GoogleApi {
    * connection or a server error they are not repeated here but reported as uncertain,
    * so the caller can first look whether the write landed.
    */
-  async request<T = any>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, body?: unknown, idempotent = true): Promise<T> {
+  async request<T = any>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, body?: unknown, idempotent = true, binary = false): Promise<T> {
     let refreshed = false;
     let uncertain = false;
     let last: GoogleError | null = null;
@@ -103,6 +103,7 @@ export class GoogleApi {
         continue;
       }
       if (res.ok) {
+        if (binary) return Buffer.from(await res.arrayBuffer()) as T;
         const text = await res.text();
         return (text ? JSON.parse(text) : {}) as T;
       }
@@ -149,6 +150,12 @@ export class GoogleApi {
       ...(parentId ? { parents: [parentId] } : {}),
     });
     return r.id;
+  }
+
+  /** A spreadsheet this app made, as an .xlsx file (Drive export). */
+  async exportXlsx(fileId: string): Promise<Buffer> {
+    const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    return this.request<Buffer>('GET', `${this.o.endpoints.driveBase}/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=${encodeURIComponent(mime)}`, undefined, true, true);
   }
 
   // ----------------------------------------------------------------- Sheets
