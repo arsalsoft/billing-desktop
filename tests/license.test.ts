@@ -165,9 +165,9 @@ function manager(o: { machine?: string; fetcher?: Fetcher; now?: Date; folder?: 
 }
 
 describe('license manager', () => {
-  it('first run is locked; activating with a valid key opens it and survives a restart', async () => {
+  it('first run is locked (connect once: no list or key yet); activating with a valid key opens it and survives a restart', async () => {
     const m = manager();
-    expect(await m.init()).toMatchObject({ unlocked: false, reason: 'no-key', machineCode: MACHINE });
+    expect(await m.init()).toMatchObject({ unlocked: false, reason: 'connect-once', machineCode: MACHINE });
     expect(m.activate('rubbish')).toMatchObject({ ok: false, error: expect.stringMatching(/not valid/) });
     expect(m.activate(key({ machine: OTHER_MACHINE }))).toMatchObject({ ok: false, error: expect.stringMatching(/another computer/) });
     expect(m.activate(key({ expires: '2026-01-01' }))).toMatchObject({ ok: false, error: expect.stringMatching(/expired/) });

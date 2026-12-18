@@ -38,7 +38,7 @@ internet", so SmartScreen does not stop them.
 | The app | `%LOCALAPPDATA%\Programs\shop-billing\ArsalSoft Billing.exe` |
 | Shortcuts | Desktop and Start menu: "ArsalSoft Billing" |
 | Shop data (database) | `%APPDATA%\ArsalSoft Billing\shop-billing.db` |
-| Activation key | `%APPDATA%\ArsalSoft Billing\license\` |
+| Shop code / last verified shop list | `%APPDATA%\ArsalSoft Billing\shop.json`, `license\license-state.json` |
 | Google Drive sign-in (encrypted) | `%APPDATA%\ArsalSoft Billing\google-token.bin` |
 | Google client file (setup day) | `%APPDATA%\ArsalSoft Billing\google-client.json` |
 | Safety copies (before updates) | `%APPDATA%\ArsalSoft Billing\safety\` (last 5 kept) |
@@ -57,8 +57,16 @@ Windows user the shop uses):
 
 1. Install the app with the one command above (run it in a PowerShell on the laptop, or
    over SSH: `ssh shop01 "powershell -ExecutionPolicy Bypass -NoProfile -Command \"irm https://arsalsoft.github.io/install.ps1 | iex\""`).
-2. Start the app once so it makes its data folder, and read the **machine code** from the
-   lock screen. Make the activation key on the Mac (`npm run license:make ...`) and paste it.
+2. Start the app once (with internet) and read the **machine code** from the lock screen.
+   On the Mac: `npm run shop:allow -- <shop code> <machine code>`, `npm run shop:sign --
+   --private <private.pem>`, commit `licenses/shops.json` + `.sig` and push. The app opens
+   by itself within 5 minutes (or press "Check again"). Nothing is typed on the laptop. If
+   the computer is new to the shop list, also write its shop code once:
+
+       ssh shop01 "echo {\"shopId\": \"shop01\"} > \"AppData/Roaming/ArsalSoft Billing/shop.json\""
+
+   (or type it in "Shop code" on the lock screen; a listed computer is found by its machine
+   code anyway).
 3. Google Drive backup: copy the Google client file (never in the repo or the installer):
 
        scp google-client.json "shop01:AppData/Roaming/ArsalSoft Billing/google-client.json"

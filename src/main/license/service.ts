@@ -16,6 +16,9 @@ export function createLicenseManager(): LicenseManager {
     machineCodeOverride: devMachineCode(app.isPackaged, process.env),
     devUnlock: devUnlockAllowed(app.isPackaged, process.env),
     fetcher: devSkipRevocation(app.isPackaged, process.env) ? null : (globalThis.fetch as unknown as Fetcher),
+    // ArsalSoft's shop list (on / off per shop and computer); the shop code saved on setup day
+    listFetcher: devSkipRevocation(app.isPackaged, process.env) ? null : (globalThis.fetch as unknown as Fetcher),
+    shopFile: join(app.getPath('userData'), 'shop.json'),
     log: (m) => console.log(`[license] ${m}`),
   });
 }

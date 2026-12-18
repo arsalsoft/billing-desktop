@@ -1,4 +1,49 @@
-# Activation lock
+# Activation: controlled from ArsalSoft's side
+
+Nobody types activation keys any more. ArsalSoft turns shops and computers on and off in a
+signed list in this repo; the app reads it at start and every hour when online (every 5
+minutes while it is locked).
+
+## The shop list
+
+`licenses/shops.json` + `licenses/shops.json.sig` (Ed25519 signature of the exact file, made
+with ArsalSoft's private key; the app has only the public key in `src/main/license/public-key.ts`):
+
+    { "version": 3, "updatedAt": "...", "shops": {
+        "shop01": { "name": "Shop 01", "status": "active", "desktops": ["4CC0-DBD6-D47C-F5C8"], "phones": "any" } } }
+
+- **active + this computer's machine code listed** → the app opens.
+- **blocked** → "This shop's licence is turned off. Call ArsalSoft." An open bill is never cut
+  off: the app locks once it is saved or closed.
+- **machine code not listed** → lock screen with the machine code and shop code, "Call ArsalSoft
+  to turn this computer on". It opens by itself at the next check after it is added ("Check
+  again" checks at once).
+- **Unsigned, wrongly signed, changed or broken file** → ignored. A list with a lower `version`
+  than one already seen on this computer is ignored (no going back to an older list).
+- **Offline** → the last verified list decides, with no time limit and no warnings. A computer
+  that has never verified a list (and has no old key) shows "Connect to the internet once".
+- **The shop of a computer**: the shop it is listed under; else `shop.json` in the app data
+  folder (`{"shopId": "shop01"}`, setup day or the lock screen's "Shop code"); else the shop id
+  in an old activation key.
+- **Old activation keys** (the first laptop) keep working exactly as before until the list is
+  reached once; after that the list decides. `revoked.json` is still read for this release.
+
+## Arslan's side (never commits or pushes by itself)
+
+    npm run shop:add -- shop02 "Shop name"
+    npm run shop:allow -- shop02 1A2B-3C4D-5E6F-7A8B        (shop:disallow to take a computer off)
+    npm run shop:block -- shop02                            (shop:unblock to turn it on again)
+    npm run shop:sign -- --private ~/arsalsoft-keys/private.pem
+    npm run shop:show                                       (SIGNED, valid / NOT SIGNED)
+    git add licenses/shops.json licenses/shops.json.sig && git commit -m "Shop list" && git push
+
+`shop:sign` adds 1 to `version`, sets `updatedAt`, writes the `.sig`, and refuses a private key
+that does not match the app's public key.
+
+---
+
+# Before (activation keys, still read for the first laptop)
+
 
 The app opens only on a computer ArsalSoft has activated. A copy of the installed app
 or of its data folder on another computer opens locked.

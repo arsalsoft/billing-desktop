@@ -86,6 +86,11 @@ export function useUi(): Ui {
   return ui;
 }
 
+/** The open form's "unsaved?" check, for code outside the app's screens (the licence gate). */
+let activeGuard: (() => boolean) | null = null;
+/** True while a bill or form has unsaved changes (in the open screen or another sale tab). */
+export const anyUnsavedWork = () => !!activeGuard?.() || saleTabs.anyDirty();
+
 export function UiProvider({ children }: { children: ReactNode }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [lookups, setLookups] = useState<Lookups | null>(null);
@@ -164,6 +169,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     hasUnsavedWork: () => !!guard.current?.() || saleTabs.anyDirty(),
     setLeaveGuard: (fn) => {
       guard.current = fn;
+      activeGuard = fn;
     },
     toast,
     confirm,

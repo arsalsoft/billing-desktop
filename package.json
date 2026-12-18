@@ -22,7 +22,14 @@
     "license:keygen": "node tools/license/keygen.mjs",
     "license:make": "node tools/license/make.mjs",
     "license:check": "node tools/license/check.mjs",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "shop:add": "node tools/license/shops.mjs add",
+    "shop:allow": "node tools/license/shops.mjs allow",
+    "shop:disallow": "node tools/license/shops.mjs disallow",
+    "shop:block": "node tools/license/shops.mjs block",
+    "shop:unblock": "node tools/license/shops.mjs unblock",
+    "shop:sign": "node tools/license/shops.mjs sign",
+    "shop:show": "node tools/license/shops.mjs show"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

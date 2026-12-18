@@ -13,9 +13,25 @@ export interface LicenseState {
   revoked: boolean;
   /** Machine ids remembered for this computer (keeps the code stable). */
   machineParts: MachineParts | null;
+  /** The last shop list verified here (exact text and signature, checked again on every load). */
+  shopListText: string | null;
+  shopListSig: string | null;
+  /** Highest list version ever verified here: an older list is never taken again. */
+  shopListVersion: number | null;
+  /** When the list was last read successfully (ISO). */
+  shopListCheckedAt: string | null;
 }
 
-const EMPTY_STATE: LicenseState = { lastSeenAt: null, lastRevocationCheckAt: null, revoked: false, machineParts: null };
+const EMPTY_STATE: LicenseState = {
+  lastSeenAt: null,
+  lastRevocationCheckAt: null,
+  revoked: false,
+  machineParts: null,
+  shopListText: null,
+  shopListSig: null,
+  shopListVersion: null,
+  shopListCheckedAt: null,
+};
 
 export class LicenseStore {
   constructor(private readonly dir: string) {}

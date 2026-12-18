@@ -3,7 +3,7 @@ import type { AppInfo } from './api-types';
 /** Activation state as the screen sees it. */
 export interface LicenseView {
   unlocked: boolean;
-  reason: 'no-key' | 'bad-key' | 'wrong-machine' | 'expired' | 'revoked' | null;
+  reason: 'no-key' | 'bad-key' | 'wrong-machine' | 'expired' | 'revoked' | 'blocked' | 'not-allowed' | 'unknown-shop' | 'connect-once' | null;
   machineCode: string;
   license: { licenseId: string; shopId: string; shopName: string; expiresAt: string | null; features: string[] } | null;
   expiresInDays: number | null;
@@ -14,6 +14,14 @@ export interface LicenseView {
   packaged: boolean;
   weakMachineCode: boolean;
   lastRevocationCheckAt: string | null;
+  /** What decided: ArsalSoft's shop list, an old activation key, or development */
+  source?: 'list' | 'key' | 'dev' | null;
+  shopId?: string | null;
+  shopName?: string | null;
+  listVersion?: number | null;
+  listCheckedAt?: string | null;
+  /** Turned off while a bill may be open: the app locks once it is saved or closed. */
+  lockPending: boolean;
 }
 import type { Paper, ReceiptRequest } from './receipt/types';
 
@@ -74,6 +82,12 @@ export interface ShopBridge {
   license: {
     status(): Promise<LicenseView>;
     activate(key: string): Promise<{ ok: boolean; error: string | null; status: LicenseView }>;
+    /** Reads ArsalSoft's shop list now ("Check again"). */
+    checkNow(): Promise<LicenseView>;
+    /** Saves the shop code typed on the lock screen, then checks. */
+    setShopCode(code: string): Promise<{ ok: boolean; error: string | null; status: LicenseView }>;
+    /** No bill is open: a turned-off shop locks now. */
+    lockNow(): Promise<LicenseView>;
     copyCode(): Promise<boolean>;
     /** Called when the lock state may have changed (revocation check, expiry). Returns an unsubscribe. */
     onChanged(cb: () => void): () => void;

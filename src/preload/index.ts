@@ -35,6 +35,9 @@ contextBridge.exposeInMainWorld('shop', {
   license: {
     status: () => ipcRenderer.invoke('license:status'),
     activate: (key: string) => ipcRenderer.invoke('license:activate', key),
+    checkNow: () => ipcRenderer.invoke('license:checkNow'),
+    setShopCode: (code: string) => ipcRenderer.invoke('license:setShopCode', code),
+    lockNow: () => ipcRenderer.invoke('license:lockNow'),
     copyCode: () => ipcRenderer.invoke('license:copyCode'),
     onChanged: (cb: () => void) => {
       const listener = () => cb();

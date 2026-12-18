@@ -2,7 +2,20 @@
 import { CLOCK_BACK_TOLERANCE_MS, EXPIRY_WARNING_DAYS } from './constants';
 import { decodeLicense, normalizeMachineCode, type LicensePayload } from './codec';
 
-export type LockReason = 'no-key' | 'bad-key' | 'wrong-machine' | 'expired' | 'revoked';
+export type LockReason =
+  | 'no-key'
+  | 'bad-key'
+  | 'wrong-machine'
+  | 'expired'
+  | 'revoked'
+  /** shop list: the shop is turned off */
+  | 'blocked'
+  /** shop list: this computer is not one of the shop's */
+  | 'not-allowed'
+  /** shop list: no shop for this computer / shop code */
+  | 'unknown-shop'
+  /** never verified a shop list and no old key: connect to the internet once */
+  | 'connect-once';
 
 export interface LicenseStatus {
   unlocked: boolean;
@@ -15,6 +28,14 @@ export interface LicenseStatus {
   clockBack: boolean;
   /** Opened without a key while running from source (ARSALSOFT_DEV_UNLOCK). */
   devUnlocked: boolean;
+  /** What decided: ArsalSoft's shop list, an old activation key, or development */
+  source?: 'list' | 'key' | 'dev' | null;
+  /** The shop this computer belongs to (from the list, the shop code or the old key) */
+  shopId?: string | null;
+  shopName?: string | null;
+  /** The shop list last verified on this computer */
+  listVersion?: number | null;
+  listCheckedAt?: string | null;
 }
 
 export interface EvaluateInput {

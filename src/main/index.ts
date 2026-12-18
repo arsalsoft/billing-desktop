@@ -21,6 +21,7 @@ import { registerDownloadHandlers } from './downloads/service';
 import type { LicenseManager } from './license/manager';
 import { PUBLIC_KEY_IS_TEST } from './license/public-key';
 import { createLicenseManager } from './license/service';
+import { afterCheck, scheduleChecks } from './license/shop-list';
 import { ARSALSOFT_PHONE } from '../shared/brand';
 import type { LicenseView } from '../shared/ipc';
 import { BackupService } from './sync/service';
@@ -69,7 +70,9 @@ async function runLocalBackup(onlyIfNoneToday = false): Promise<void> {
 }
 
 const LOCKED_MESSAGE = 'This computer is not activated.';
-const unlocked = () => !!license && license.status.unlocked;
+/** Turned off while the shop was open: it keeps working until the open bill is saved or closed. */
+let lockPending = false;
+const unlocked = () => !!license && (license.status.unlocked || lockPending);
 
 /**
  * Opens the shop's database. Only ever called when the license is valid: a locked app
@@ -116,6 +119,35 @@ function openShop(): void {
   backup.start();
 }
 
+/** Reads the lists again and applies the result: opens a shop turned on, closes one turned off. */
+async function recheckLicense(): Promise<void> {
+  try {
+    await license.checkRevocation();
+    await license.checkShopList();
+    license.refresh();
+  } catch (err) {
+    console.error(err);
+  }
+  const next = afterCheck(license.status.unlocked, !!db, lockPending);
+  lockPending = next === 'pending'; // never yank the screen from an open bill: it locks once saved or closed
+  if (next === 'open' && !shopProblem) {
+    openShop();
+    if (!shopProblem) updates?.start();
+  }
+  notifyLicense();
+}
+
+function closeShopForLock(): void {
+  lockPending = false;
+  backup?.stop();
+  backup = null;
+  db?.close();
+  db = null;
+  ds = null;
+  api = null;
+  session = null;
+}
+
 function licenseView(): LicenseView {
   return {
     ...license.status,
@@ -124,6 +156,7 @@ function licenseView(): LicenseView {
     packaged: app.isPackaged,
     weakMachineCode: license.isWeakMachineCode,
     lastRevocationCheckAt: license.lastRevocationCheckAt,
+    lockPending,
   };
 }
 
@@ -181,6 +214,25 @@ if (!app.requestSingleInstanceLock()) {
     if (unlocked()) openShop();
 
     ipcMain.handle('license:status', () => licenseView());
+    ipcMain.handle('license:checkNow', async () => {
+      await recheckLicense();
+      return licenseView();
+    });
+    ipcMain.handle('license:setShopCode', async (_e, code: string) => {
+      try {
+        license.setShopCode(String(code ?? ''));
+      } catch (err) {
+        return { ok: false, error: (err as Error).message, status: licenseView() };
+      }
+      await recheckLicense();
+      return { ok: true, error: null, status: licenseView() };
+    });
+    // The screen says no bill is open any more: a turned-off shop locks now.
+    ipcMain.handle('license:lockNow', () => {
+      if (!license.status.unlocked) closeShopForLock();
+      notifyLicense();
+      return licenseView();
+    });
     ipcMain.handle('app:problem', () => shopProblem);
 
     // Setup day: import the old program's data file into a new database, check it, switch only if clean.
@@ -394,14 +446,10 @@ if (!app.requestSingleInstanceLock()) {
     // the first start of the day makes the day's second backup
     if (unlocked() && !shopProblem) setTimeout(() => void runLocalBackup(true), 5_000);
 
-    // Revocation list (online only; offline keeps working), then a check every hour
-    // (expiry, latest time seen).
-    license.checkRevocation().then(notifyLicense, (err) => console.error(err));
-    setInterval(() => {
-      const before = license.status.unlocked;
-      license.refresh();
-      if (license.status.unlocked !== before) notifyLicense();
-    }, 60 * 60 * 1000);
+    // ArsalSoft's shop list (and the old revocation list) at start and every hour, online only:
+    // offline keeps the last verified result, no timers.
+    // (every 5 minutes while locked, so a computer ArsalSoft turns on opens soon)
+    scheduleChecks(() => void recheckLicense(), () => !license.status.unlocked);
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });

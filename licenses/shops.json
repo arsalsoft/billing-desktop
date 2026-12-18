@@ -1,0 +1,14 @@
+{
+  "version": 0,
+  "updatedAt": "",
+  "shops": {
+    "shop01": {
+      "name": "Shop 01",
+      "status": "active",
+      "desktops": [
+        "4CC0-DBD6-D47C-F5C8"
+      ],
+      "phones": "any"
+    }
+  }
+}

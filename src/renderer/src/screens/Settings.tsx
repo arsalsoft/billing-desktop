@@ -163,10 +163,18 @@ function BusinessTab() {
           <dd>
             {lic?.devUnlocked
               ? 'Development (not activated)'
-              : lic?.license
-                ? `${lic.license.shopName} (${lic.license.shopId}) · ${lic.license.expiresAt ? `until ${lic.license.expiresAt}` : 'no end date'}`
-                : ''}
+              : lic?.source === 'list'
+                ? `On, by ArsalSoft's list: ${lic.shopName ?? lic.shopId} (${lic.shopId}) · list version ${lic.listVersion}`
+                : lic?.license
+                  ? `${lic.license.shopName} (${lic.license.shopId}) · activation key (until ArsalSoft's list is reached)`
+                  : ''}
           </dd>
+          {lic?.listCheckedAt && (
+            <>
+              <dt>List checked</dt>
+              <dd>{new Date(lic.listCheckedAt).toLocaleString('en-GB')}</dd>
+            </>
+          )}
           {lic?.license && (
             <>
               <dt>License id</dt>

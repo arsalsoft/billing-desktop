@@ -767,6 +767,22 @@ export const UR_WORDS: Record<string, string> = {
   'No folder chosen yet.': 'ابھی کوئی فولڈر نہیں چنا۔',
   'No local backup yet.': 'ابھی کوئی مقامی بیک اپ نہیں۔',
 
+  // ------------------------------------------------------------ lock screen
+  "This shop's licence is turned off. Call ArsalSoft.": 'اس دکان کا لائسنس بند ہے۔ ارسل سافٹ کو فون کریں۔',
+  'Call ArsalSoft to turn this computer on': 'یہ کمپیوٹر چالو کرنے کے لیے ارسل سافٹ کو فون کریں',
+  'Connect to the internet once to turn on ArsalSoft Billing': 'ارسل سافٹ بلنگ چالو کرنے کے لیے ایک بار انٹرنیٹ سے جوڑیں',
+  'After that the app works without internet too.': 'اس کے بعد ایپ انٹرنیٹ کے بغیر بھی چلے گی۔',
+  'Shop code': 'دکان کا کوڈ',
+  'Shop code (from ArsalSoft, typed once)': 'دکان کا کوڈ (ارسل سافٹ سے، ایک بار لکھیں)',
+  'Check again': 'دوبارہ چیک کریں',
+  'Checking…': 'چیک ہو رہا ہے…',
+  'Copy': 'کاپی',
+  'Copied': 'کاپی ہو گیا',
+  'Could not reach ArsalSoft: is the internet on?': 'ارسل سافٹ تک رسائی نہیں ہوئی: کیا انٹرنیٹ چل رہا ہے؟',
+  "Your shop's data is safe. Nothing is changed or deleted while the app is locked.": 'آپ کی دکان کا ڈیٹا محفوظ ہے۔ ایپ بند ہونے پر کچھ تبدیل یا حذف نہیں ہوتا۔',
+  "This shop's licence is turned off. Save or close the open bill; the app then locks. Call ArsalSoft.": 'اس دکان کا لائسنس بند ہے۔ کھلا بل محفوظ یا بند کریں؛ پھر ایپ بند ہو جائے گی۔ ارسل سافٹ کو فون کریں۔',
+  "ArsalSoft's list has no shop with this shop code for this computer.": 'ارسل سافٹ کی فہرست میں اس کمپیوٹر کے لیے اس کوڈ کی کوئی دکان نہیں۔',
+
   // ------------------------------------------------------------ log-in
   'Who is working?': 'کون کام کر رہا ہے؟',
   PIN: 'پن',

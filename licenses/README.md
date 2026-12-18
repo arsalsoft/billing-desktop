@@ -1,13 +1,17 @@
-# Revoked licenses
+# Shop list (who may use ArsalSoft Billing)
 
-The app reads `revoked.json` from this folder on GitHub when it starts and is online
-(`https://raw.githubusercontent.com/arsalsoft/billing-desktop/main/licenses/revoked.json`,
-5 second timeout). If its license id or shop id is listed, the app locks with
-"This license was turned off, call ArsalSoft". When it cannot reach the file it keeps working.
+`shops.json` says which shops are on (`active` / `blocked`) and which computers each may use
+(machine codes in `desktops`; phones: `"any"`). `shops.json.sig` is ArsalSoft's Ed25519 signature
+of the exact file. The apps read both from
+`https://raw.githubusercontent.com/arsalsoft/billing-desktop/main/licenses/` at start and every
+hour when online, and ignore an unsigned, wrongly signed or older list. Details:
+`docs/activation.md`.
 
-Format:
+Change it only with the tools, then sign, commit and push:
 
-    { "revoked": ["<license id or shop id>", "..."] }
+    npm run shop:allow -- shop01 <machine code>
+    npm run shop:block -- shop01
+    npm run shop:sign -- --private <private.pem outside this repo>
+    npm run shop:show
 
-To turn a license off, add its license id (shown by `npm run license:check -- <key>`) or the
-shop id, commit and push. To turn it back on, remove it again.
+`revoked.json` (the older list of turned-off licenses) is still read for one release.

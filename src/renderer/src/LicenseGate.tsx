@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { COMPANY } from '../../shared/brand';
 import type { LicenseView } from '../../shared/ipc';
+import { anyUnsavedWork } from './ui';
 import logo from './assets/logo-light.png';
-import { Kbd } from './shortcut-labels';
+
 
 /** Shows the lock screen until this computer is activated; then the app. */
 export function LicenseGate({ children }: { children: ReactNode }) {
@@ -18,12 +19,25 @@ export function LicenseGate({ children }: { children: ReactNode }) {
     load();
     return window.shop.license.onChanged(load);
   }, [load]);
+  // Turned off while open: lock as soon as no bill or form has unsaved changes.
+  useEffect(() => {
+    if (!status?.lockPending) return;
+    const t = setInterval(() => {
+      if (!anyUnsavedWork()) window.shop.license.lockNow().then(setStatus);
+    }, 1500);
+    return () => clearInterval(t);
+  }, [status?.lockPending]);
 
   if (!status) return <div className="loading">Starting…</div>;
-  if (!status.unlocked) return <LockScreen status={status} onActivated={(s) => { setStatus(s); window.shop.problem().then(setProblem); }} />;
+  if (!status.unlocked && !status.lockPending) return <LockScreen status={status} onChange={(s) => { setStatus(s); if (s.unlocked) window.shop.problem().then(setProblem); }} />;
   if (problem) return <ProblemScreen text={problem} />;
   return (
     <div className="app-frame">
+      {status.lockPending && (
+        <div className="license-banner">
+          <div className="banner banner-warn">This shop's licence is turned off. Save or close the open bill; the app then locks. Call ArsalSoft.</div>
+        </div>
+      )}
       <LicenseBanner status={status} />
       <div className="app-main">{children}</div>
     </div>
@@ -31,28 +45,45 @@ export function LicenseGate({ children }: { children: ReactNode }) {
 }
 
 const TITLES: Record<string, string> = {
-  'no-key': 'This computer is not activated',
-  'bad-key': 'This computer is not activated',
-  'wrong-machine': 'This computer is not activated',
-  expired: 'This license has expired',
-  revoked: 'This license was turned off, call ArsalSoft',
+  blocked: "This shop's licence is turned off. Call ArsalSoft.",
+  'not-allowed': 'Call ArsalSoft to turn this computer on',
+  'unknown-shop': 'Call ArsalSoft to turn this computer on',
+  'connect-once': 'Connect to the internet once to turn on ArsalSoft Billing',
+  'no-key': 'Connect to the internet once to turn on ArsalSoft Billing',
+  'bad-key': 'Call ArsalSoft to turn this computer on',
+  'wrong-machine': 'Call ArsalSoft to turn this computer on',
+  expired: 'Call ArsalSoft to turn this computer on',
+  revoked: "This shop's licence is turned off. Call ArsalSoft.",
 };
 
-export function LockScreen({ status, onActivated }: { status: LicenseView; onActivated: (s: LicenseView) => void }) {
-  const [key, setKey] = useState('');
+/**
+ * Locked. Nothing is typed but, once, the shop code: ArsalSoft turns computers on and off from
+ * its side, and the app unlocks by itself at its next check (or "Check again").
+ */
+export function LockScreen({ status, onChange }: { status: LicenseView; onChange: (s: LicenseView) => void }) {
+  const [code, setCode] = useState(status.shopId ?? '');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const keyRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => keyRef.current?.focus(), []);
+  const [checked, setChecked] = useState(false);
 
-  const activate = async () => {
-    if (busy || !key.trim()) return;
+  const checkAgain = async () => {
+    if (busy) return;
     setBusy(true);
-    const r = await window.shop.license.activate(key);
+    setError(null);
+    const s = await window.shop.license.checkNow();
     setBusy(false);
-    if (r.ok) onActivated(r.status);
-    else setError(r.error);
+    setChecked(true);
+    onChange(s);
+  };
+  const saveCode = async () => {
+    if (busy || !code.trim()) return;
+    setBusy(true);
+    const r = await window.shop.license.setShopCode(code);
+    setBusy(false);
+    setChecked(true);
+    if (!r.ok) setError(r.error);
+    onChange(r.status);
   };
   const copy = async () => {
     await window.shop.license.copyCode();
@@ -60,16 +91,16 @@ export function LockScreen({ status, onActivated }: { status: LicenseView; onAct
     setTimeout(() => setCopied(false), 2500);
   };
 
-  const reason = status.reason ?? 'no-key';
+  const reason = status.reason ?? 'connect-once';
+  const askCode = reason === 'unknown-shop' || reason === 'connect-once' || !status.shopId;
   return (
     <div className="lock-screen">
       <div className="lock-card">
         <img className="lock-logo" src={logo} alt={COMPANY} />
-        <h1>{TITLES[reason]}</h1>
-        {reason === 'wrong-machine' && <p className="muted">The saved activation is for another computer.</p>}
-        {reason === 'bad-key' && <p className="muted">The saved activation key is not valid.</p>}
-        {reason === 'expired' && status.license?.expiresAt && <p className="muted">It was valid until {status.license.expiresAt}.</p>}
-        {status.clockBack && <p className="warn-text">Check the computer's date and time.</p>}
+        <h1>{TITLES[reason] ?? TITLES['not-allowed']}</h1>
+        {reason === 'connect-once' && <p className="muted">After that the app works without internet too.</p>}
+        {reason === 'not-allowed' && <p className="muted">This computer is not yet on {status.shopName ?? status.shopId}'s list. It opens by itself once ArsalSoft adds it.</p>}
+        {reason === 'unknown-shop' && <p className="muted">ArsalSoft's list has no shop with this shop code for this computer.</p>}
 
         <div className="lock-code">
           <span>Machine code</span>
@@ -79,46 +110,42 @@ export function LockScreen({ status, onActivated }: { status: LicenseView; onAct
               {copied ? 'Copied' : 'Copy'}
             </button>
           </div>
+          {status.shopId && (
+            <>
+              <span>Shop code</span>
+              <div className="code-row">
+                <code>{status.shopId}</code>
+              </div>
+            </>
+          )}
         </div>
 
         <p className="lock-call">
-          {status.phone ? (
-            <>
-              Call {COMPANY}: <b>{status.phone}</b> and give them this machine code.
-            </>
-          ) : (
-            <>Call {COMPANY} and give them this machine code.</>
-          )}
+          Call {COMPANY}{status.phone ? <>: <b>{status.phone}</b></> : null} and give them {status.shopId ? 'these codes' : 'this machine code'}.
         </p>
 
-        <label className="field">
-          <span>Activation key</span>
-          <textarea
-            ref={keyRef}
-            rows={3}
-            value={key}
-            spellCheck={false}
-            placeholder="Paste the activation key here"
-            onChange={(e) => {
-              setKey(e.target.value);
-              setError(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                activate();
-              }
-            }}
-          />
-        </label>
-        {error && <p className="lock-error">{error}</p>}
-        <button type="button" className="btn btn-primary btn-big" disabled={busy || !key.trim()} onClick={activate}>
-          Activate <Kbd>Enter</Kbd>
-        </button>
-        <p className="muted small">Your shop's data is safe. Nothing is changed or deleted while the app is locked.</p>
-        {status.publicKeyIsTest && (
-          <p className="lock-test">Test activation key in this build: not for giving to a shop.</p>
+        {askCode && (
+          <label className="field">
+            <span>Shop code (from ArsalSoft, typed once)</span>
+            <span className="code-row">
+              <input value={code} spellCheck={false} placeholder="e.g. shop01" onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveCode()} />
+              <button type="button" className="btn" disabled={busy || !code.trim()} onClick={saveCode}>
+                Save
+              </button>
+            </span>
+          </label>
         )}
+        {error && <p className="lock-error">{error}</p>}
+        <button type="button" className="btn btn-primary btn-big" disabled={busy} onClick={checkAgain} autoFocus>
+          {busy ? 'Checking…' : 'Check again'}
+        </button>
+        {checked && !busy && !status.unlocked && (
+          <p className="muted small">
+            {status.listCheckedAt ? `Checked ${new Date(status.listCheckedAt).toLocaleString('en-GB')}.` : 'Could not reach ArsalSoft: is the internet on?'}
+          </p>
+        )}
+        <p className="muted small">Your shop's data is safe. Nothing is changed or deleted while the app is locked.</p>
+        {status.publicKeyIsTest && <p className="lock-test">Test key in this build: not for giving to a shop.</p>}
       </div>
     </div>
   );
@@ -151,7 +178,7 @@ function LicenseBanner({ status }: { status: LicenseView }) {
       kind: 'warn',
     });
   }
-  if (status.clockBack) notes.push({ text: "Check the computer's date and time: it is earlier than the app has seen before.", kind: 'warn' });
+  if (status.clockBack && status.source !== 'list') notes.push({ text: "Check the computer's date and time: it is earlier than the app has seen before.", kind: 'warn' });
   if (!notes.length) return null;
   return (
     <div className="license-banner">
