@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { HomeParties, HomeSummary } from '../../../shared/api-types';
 import { previousRange, rangeText, type DateRangeValue } from '../../../shared/date-presets';
 import { formatAmount, formatDate, formatQty } from '../../../shared/format';
@@ -291,6 +291,11 @@ function CloseDayDialog({ onClose }: { onClose: () => void }) {
   const [counted, setCounted] = useState(0);
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState(false);
+  const doneRef = useRef<HTMLButtonElement>(null);
+  // after saving the Save button goes: keep the keyboard in the dialog (Esc / Enter close it)
+  useEffect(() => {
+    if (saved) doneRef.current?.focus();
+  }, [saved]);
   useEffect(() => {
     api.daySummary().then((x) => {
       setD(x);
@@ -357,7 +362,7 @@ function CloseDayDialog({ onClose }: { onClose: () => void }) {
         <button type="button" className="btn" onClick={print} disabled={!d}>
           Print day summary
         </button>
-        <button type="button" className="btn" onClick={onClose}>
+        <button type="button" className="btn" ref={doneRef} onClick={onClose}>
           {saved ? 'Done' : 'Cancel'} <Kbd>Esc</Kbd>
         </button>
         {!saved && (

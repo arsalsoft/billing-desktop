@@ -745,7 +745,7 @@ export const UR_WORDS: Record<string, string> = {
   'Folder': 'فولڈر',
   'Backup made': 'بیک اپ بن گیا',
   'Backing up…': 'بیک اپ ہو رہا ہے…',
-  'Every day, at the first start and when the app closes (and after closing the day), a full copy of the data goes to this folder. The': 'ہر روز، پہلی بار کھولنے پر اور ایپ بند کرتے وقت (اور دن بند کرنے کے بعد)، ڈیٹا کی پوری کاپی اس فولڈر میں جاتی ہے۔ آخری',
+  'Every day, at the first start and when the app closes (and after closing the day), a full copy of the data goes to this folder. The last': 'ہر روز، پہلی بار کھولنے پر اور ایپ بند کرتے وقت (اور دن بند کرنے کے بعد)، ڈیٹا کی پوری کاپی اس فولڈر میں جاتی ہے۔ آخری',
   'last': 'آخری',
   'days are kept.': 'دن رکھے جاتے ہیں۔',
   'The folder is not there now (is the USB drive plugged in?).': 'فولڈر ابھی موجود نہیں (کیا یو ایس بی لگی ہے؟)۔',

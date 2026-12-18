@@ -288,7 +288,7 @@ export function LocalBackupSection() {
       </p>
       <dl className="kv-list">
         <dt>Folder</dt>
-        <dd className="mono">{st.folder ?? 'No folder chosen yet.'}</dd>
+        <dd className={st.folder ? 'mono' : ''}>{st.folder ?? 'No folder chosen yet.'}</dd>
         <dt>Last local backup</dt>
         <dd>{st.lastAt ? new Date(st.lastAt).toLocaleString('en-GB') : 'No local backup yet.'}</dd>
         <dt>Backups kept</dt>
