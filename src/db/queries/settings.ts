@@ -6,6 +6,7 @@ export const SETTING_KEYS = {
   defaultPaymentTypeId: 'payment.default_type_id',
   counterPartyId: 'sale.counter_party_id',
   oldPaymentsLinkedAt: 'data.old_payments_linked_at',
+  oldPaymentsRule: 'data.old_payments_rule',
 } as const;
 
 /** Name of the counter party used when none is set: the shop's existing one. */

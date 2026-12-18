@@ -9,8 +9,19 @@ import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow } from 'electron';
 import type { Paper } from '../shared/receipt/types';
 import { isThermal } from '../shared/receipt/types';
+import { healthFromOptions, windowsPrinterHealth, type PrinterHealth } from './printer-status';
 
-export class PrintError extends Error {}
+/** Why printing could not start: the screen offers different help for each. */
+export type PrintErrorCode = 'no-printer' | 'not-found' | 'failed' | 'other';
+
+export class PrintError extends Error {
+  constructor(
+    message: string,
+    readonly code: PrintErrorCode = 'other',
+  ) {
+    super(message);
+  }
+}
 
 const MM_PER_INCH = 25.4;
 const PX_PER_MM = 96 / MM_PER_INCH;
@@ -36,6 +47,7 @@ export interface PrinterEntry {
   displayName: string;
   isDefault: boolean;
   offline: boolean;
+  health: PrinterHealth;
 }
 
 /**
@@ -53,7 +65,8 @@ export async function listPrinters(win: BrowserWindow | null): Promise<PrinterEn
       name: p.name,
       displayName: p.displayName || p.name,
       isDefault: o['is-default'] === 'true' || o['isDefault'] === 'true',
-      offline: o['printer-state'] === '5' || o['printer-status'] === '5', // CUPS: 5 = stopped
+      offline: healthFromOptions(o) === 'offline',
+      health: healthFromOptions(o),
     };
   });
 }
@@ -116,18 +129,28 @@ export interface PrintOptions {
 }
 
 /** Prints silently. Throws PrintError with a message for the user if it cannot. */
-export async function printHtml(html: string, opts: PrintOptions, mainWin: BrowserWindow | null): Promise<void> {
+/**
+ * Prints silently. Throws PrintError if it cannot start. Returns a warning when the
+ * printer looks offline or in error: the job is still sent (it may print once the
+ * printer is back).
+ */
+export async function printHtml(html: string, opts: PrintOptions, mainWin: BrowserWindow | null): Promise<{ warning?: string }> {
   const printers = await listPrinters(mainWin);
   if (printers.length === 0) {
-    throw new PrintError('No printer is installed on this computer. The entry is saved; print it later from Bills.');
+    throw new PrintError('No printer is installed on this computer. The entry is saved; print it later from Bills.', 'no-printer');
   }
   // A chosen printer must exist; with none chosen the job goes to the system default printer.
   const target = opts.printer ? printers.find((p) => p.name === opts.printer) : printers.find((p) => p.isDefault);
   if (opts.printer && !target) {
-    throw new PrintError(`Printer "${opts.printer}" was not found. Pick a printer in Settings > Receipt. The entry is saved.`);
+    throw new PrintError(`Printer "${opts.printer}" was not found. Pick a printer in Settings > Receipt. The entry is saved.`, 'not-found');
   }
-  if (target?.offline) {
-    throw new PrintError(`Printer "${target.displayName}" is offline. The entry is saved; print it later from Bills.`);
+  let warning: string | undefined;
+  if (target) {
+    let health = target.health;
+    if (health === 'unknown') health = await windowsPrinterHealth(target.name);
+    if (health === 'offline' || health === 'error') {
+      warning = `Printer "${target.displayName}" looks ${health === 'offline' ? 'offline' : 'in error'}. The bill is saved; if nothing prints, print again later from Bills.`;
+    }
   }
 
   const { win, heightPx, cleanup } = await loadHidden(html, opts.paper);
@@ -149,11 +172,12 @@ export async function printHtml(html: string, opts: PrintOptions, mainWin: Brows
         },
         (success, reason) => {
           if (success) resolve();
-          else reject(new PrintError(`Printing failed (${reason || 'unknown reason'}). The entry is saved; print it again from Bills.`));
+          else reject(new PrintError(`Printing failed (${reason || 'unknown reason'}). The entry is saved; print it again from Bills.`, 'failed'));
         },
       );
     });
   } finally {
     cleanup();
   }
+  return { warning };
 }

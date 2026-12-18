@@ -10,7 +10,7 @@ import { isThermal, receiptFileName } from '../shared/receipt/types';
 import { WINDOW_TITLE } from '../shared/brand';
 import { fontUrls, htmlToPdf, listPrinters, PrintError, printHtml } from './printing';
 
-export type ReceiptResult = { ok: true; path?: string } | { ok: false; error: string };
+export type ReceiptResult = { ok: true; path?: string; warning?: string } | { ok: false; error: string; code?: string };
 
 export interface ReceiptCallOptions {
   /** Use this paper instead of the one in settings. */
@@ -61,7 +61,9 @@ async function savePdf(db: Db, req: ReceiptRequest, opts: ReceiptCallOptions, as
 
 const fail = (err: unknown): ReceiptResult => {
   if (!(err instanceof PrintError)) console.error(err);
-  return { ok: false, error: err instanceof PrintError ? err.message : `Could not make the receipt: ${(err as Error).message}` };
+  return err instanceof PrintError
+    ? { ok: false, error: err.message, code: err.code }
+    : { ok: false, error: `Could not make the receipt: ${(err as Error).message}`, code: 'other' };
 };
 
 export function registerReceiptHandlers(db: Db, mainWindow: () => BrowserWindow | null): void {
@@ -71,8 +73,8 @@ export function registerReceiptHandlers(db: Db, mainWindow: () => BrowserWindow 
     try {
       const { doc, settings, paper, html } = prepare(db, req, opts.paper);
       const printer = isThermal(paper) ? settings.thermalPrinter : settings.pagePrinter;
-      await printHtml(html, { paper, printer, copies: doc.kind === 'statement' ? 1 : settings.copies }, mainWindow());
-      return { ok: true };
+      const r = await printHtml(html, { paper, printer, copies: doc.kind === 'statement' ? 1 : settings.copies }, mainWindow());
+      return { ok: true, warning: r.warning };
     } catch (err) {
       return fail(err);
     }

@@ -464,8 +464,44 @@ describe('old payments set against old bills', () => {
     expect(balance(s, s.ids.customer)).toBe(balanceBefore);
     expect(s.api.oldPaymentsLinkedAt()).toBe(r.ranAt);
 
+    const outbox = s.outboxCount();
     const again = s.api.linkOldPayments();
-    expect(again).toMatchObject({ linksAdded: 0, amountLinkedPaise: 0, billsChanged: 0 });
+    expect(again).toMatchObject({ linksAdded: 0, amountLinkedPaise: 18000, billsChanged: 0 });
+    expect(s.outboxCount() - outbox).toBeLessThanOrEqual(1); // at most the "last run" time
     expect(balance(s, s.ids.customer)).toBe(balanceBefore);
+  });
+
+  it('clears the opening balance first, then sales oldest first; fixes links made by the older rule', () => {
+    const opening = s.ds.insert('transactions', {
+      legacy_id: 50, txn_type: 'party_opening_balance', party_id: s.ids.customer, txn_date: '2026-03-01',
+      total_paise: 15000, paid_paise: 0, balance_paise: 15000, payment_status: 'unpaid',
+    }).id;
+    const b1 = legacySale(1, '2026-01-01', 10000, 0); // dated before the opening balance entry
+    const b2 = legacySale(2, '2026-01-02', 20000, 0);
+    const pay = legacyPayment(10, '2026-01-05', 20000);
+    refreshPartyBalance(s.db, s.ds, s.ids.customer);
+    const balanceBefore = balance(s, s.ids.customer);
+    // the older rule had set the payment against the sales only
+    s.ds.insert('payment_links', { payment_id: pay, bill_id: b1, amount_paise: 10000 });
+    s.ds.insert('payment_links', { payment_id: pay, bill_id: b2, amount_paise: 10000 });
+
+    const r = s.api.linkOldPayments();
+    // 20000 -> opening 15000 (cleared), b1 5000 (part paid); b2 back to unpaid
+    expect(s.api.bill(opening)).toMatchObject({ duePaise: 0, status: 'paid' });
+    expect(s.api.bill(b1)).toMatchObject({ duePaise: 5000, status: 'partial' });
+    expect(s.api.bill(b2)).toMatchObject({ duePaise: 20000, status: 'unpaid' });
+    expect(r).toMatchObject({ amountLinkedPaise: 20000, linksAdded: 1 });
+    expect(balance(s, s.ids.customer)).toBe(balanceBefore);
+    expect(s.api.linkOldPayments()).toMatchObject({ linksAdded: 0, billsChanged: 0 });
+  });
+
+  it('runs once at start-up, and again once when the rule changes', async () => {
+    const { linkOldPaymentsOnce } = await import('../src/db/flows/old-payments');
+    legacySale(1, '2026-01-01', 10000, 0);
+    legacyPayment(10, '2026-01-05', 4000);
+    expect(linkOldPaymentsOnce(s.db, s.ds)).toMatchObject({ amountLinkedPaise: 4000 });
+    expect(linkOldPaymentsOnce(s.db, s.ds)).toBeNull();
+    s.db.prepare(`UPDATE settings SET value = 'older-rule' WHERE key = 'data.old_payments_rule'`).run();
+    expect(linkOldPaymentsOnce(s.db, s.ds)).toMatchObject({ linksAdded: 0, billsChanged: 0 });
   });
 });

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderReceiptHtml } from '../src/shared/receipt/render';
 import type { PaymentReceipt, ReceiptSettings, SaleReceipt, StatementReceipt } from '../src/shared/receipt/types';
 import { DEFAULT_RECEIPT_SETTINGS, receiptFileName, withReceiptDefaults } from '../src/shared/receipt/types';
-import { TODAY, makeShop, type Shop } from './fixture';
+import { TODAY, balance, makeShop, type Shop } from './fixture';
 
 const FONTS = { regular: 'font-regular.woff2', bold: 'font-bold.woff2' };
 const LOGO = 'data:image/png;base64,iVBORw0KGgo=';
@@ -232,6 +232,20 @@ describe('receipt data from the database', () => {
       note: 'note here', cancelled: false, shop: { name: 'Made Up Store' },
     });
     expect(doc.lines).toEqual([{ name: 'Pear', quantityMilli: 10000, unit: 'Pcs', pricePaise: 3333, amountPaise: 33330 }]);
+  });
+
+  it('a reprint keeps "Previous balance" as of that bill, whatever came later', () => {
+    const first = s.api.saveSale(s.sale({ txnDate: '2026-06-01', dueDate: '2026-06-01' })); // 100.00
+    const bill = s.api.saveSale(s.sale({ txnDate: '2026-06-05', dueDate: '2026-06-05', receivedPaise: 2000 })); // 80.00 left
+    const atSave = s.api.receiptDoc({ kind: 'sale', id: bill.id }) as SaleReceipt;
+    expect(atSave).toMatchObject({ previousBalancePaise: 10000, billBalancePaise: 8000, totalBalancePaise: 18000 });
+    // later: a payment, another bill, and an edit of an earlier bill's date-neutral note
+    s.api.savePayment(s.payment({ amountPaise: 15000, txnDate: '2026-06-10' }));
+    s.api.saveSale(s.sale({ txnDate: '2026-06-12', dueDate: '2026-06-12' }));
+    const v = s.api.bill(first.id)!.version;
+    s.api.saveSale({ ...s.sale({ txnDate: '2026-06-01', dueDate: '2026-06-01' }), id: first.id, version: v, description: 'later note' });
+    expect(s.api.receiptDoc({ kind: 'sale', id: bill.id })).toMatchObject({ previousBalancePaise: 10000, totalBalancePaise: 18000 });
+    expect(balance(s, s.ids.customer)).toBe(10000 + 8000 - 15000 + 10000); // today's balance differs
   });
 
   it('counter sale and walk-in: typed name, no balances', () => {

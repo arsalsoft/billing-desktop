@@ -459,7 +459,9 @@ export interface AppSettings {
 export interface OldPaymentLinkResult {
   /** Old sale bills whose paid / partial / unpaid status changed. */
   billsChanged: number;
+  /** New links written by this run (0 when nothing changed). */
   linksAdded: number;
+  /** Total of all old payments now set against old bills. */
   amountLinkedPaise: number;
   /** When the step ran (UTC ISO). */
   ranAt: string;

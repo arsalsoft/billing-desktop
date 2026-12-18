@@ -86,11 +86,14 @@ what those bills show as still due, never the balance.
 ### Old payments and old bills
 
 Imported data has no links. A one-time step (`linkOldPayments`, run by the
-import, once at start-up for databases imported before it existed, and from
-Settings > Data) sets each party's imported payments against its imported
-sale bills, oldest payment and oldest bill first. Only rows with a
-`legacy_id` take part. Balances do not change. Running it again links
-nothing new. The time it ran is kept in the setting `data.old_payments_linked_at`.
+import, once at start-up per rule version, and from Settings > Data) sets
+each party's imported payments against its imported debts: the party's
+opening balance first, then its sale bills oldest first, oldest payment
+first. Only rows with a `legacy_id` take part. Balances do not change. The
+wanted links are worked out from scratch and only differences are written,
+so running it again changes nothing and links made by an older rule are
+corrected. Settings `data.old_payments_linked_at` and `data.old_payments_rule`
+record when and under which rule it ran.
 
 ## Counter sales
 

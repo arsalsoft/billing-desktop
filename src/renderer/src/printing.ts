@@ -1,18 +1,52 @@
 // Print, PDF and share from any screen. Messages appear as toasts; failures never undo a save.
 import type { Paper, ReceiptRequest } from '../../shared/receipt/types';
+import { api } from './api';
 import { useUi } from './ui';
 
 export type ReceiptAction = 'print' | 'pdf' | 'share';
 
+/** The "no printer" message for automatic printing is shown once per app run. */
+let noPrinterShownThisRun = false;
+export const resetNoPrinterNotice = () => {
+  noPrinterShownThisRun = false;
+};
+/** Whether to show "no printer" now: always when asked for, once per run when automatic. */
+export function takeNoPrinterNotice(auto: boolean): boolean {
+  if (auto && noPrinterShownThisRun) return false;
+  noPrinterShownThisRun = true;
+  return true;
+}
+
 export function useReceipts() {
   const ui = useUi();
-  const run = async (action: ReceiptAction, req: ReceiptRequest, paper?: Paper): Promise<boolean> => {
+
+  const turnOffPrintAfterSave = async () => {
+    const current = await api.receiptSettings();
+    const r = await ui.run(api.saveReceiptSettings({ ...current, printAfterSave: false }));
+    if (r) {
+      await ui.reloadLookups();
+      ui.toast('Print after save is off. Turn it on again in Settings > Receipt.');
+    }
+  };
+
+  /**
+   * auto = printing right after a save (not asked for by a key or button). Then "no printer"
+   * is said only once per run, with a button to turn automatic printing off.
+   */
+  const run = async (action: ReceiptAction, req: ReceiptRequest, paper?: Paper, auto = false): Promise<boolean> => {
     const r = await window.shop.receipt[action](req, paper ? { paper } : {});
     if (!r.ok) {
-      if (r.error) ui.toast(r.error, 'error'); // '' = the save dialog was cancelled
+      if (!r.error) return false; // the save dialog was cancelled
+      if (r.code === 'no-printer') {
+        if (!takeNoPrinterNotice(auto)) return false;
+        ui.toast(r.error, 'error', ui.receipt?.printAfterSave ? { label: 'Turn off print after save', run: turnOffPrintAfterSave } : undefined);
+        return false;
+      }
+      ui.toast(r.error, 'error');
       return false;
     }
-    if (action === 'print') ui.toast('Sent to the printer');
+    if (r.warning) ui.toast(r.warning, 'warn');
+    else if (action === 'print') ui.toast('Sent to the printer');
     else if (action === 'pdf') ui.toast(`PDF saved: ${r.path}`);
     else ui.toast('PDF ready in the opened folder; drag it into WhatsApp');
     return true;
@@ -21,6 +55,8 @@ export function useReceipts() {
     print: (req: ReceiptRequest, paper?: Paper) => run('print', req, paper),
     pdf: (req: ReceiptRequest, paper?: Paper) => run('pdf', req, paper),
     share: (req: ReceiptRequest, paper?: Paper) => run('share', req, paper),
+    /** Printing right after a save. */
+    autoPrint: (req: ReceiptRequest) => run('print', req, undefined, true),
     run,
   };
 }

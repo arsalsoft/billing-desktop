@@ -387,8 +387,8 @@ export function SaleForm({ id }: { id?: string }) {
       ui.toast(`Bill ${r.refNumber ?? ''} saved — ${formatAmount(math.totalPaise)}`);
       for (const w of r.warnings) ui.toast(w, 'warn');
       // New bills print straight away when the shop wants that; any failure leaves the bill saved.
-      const action = then ?? (isNew && ui.receipt!.printAfterSave ? 'print' : undefined);
-      if (action) receipts.run(action, { kind: 'sale', id: r.id });
+      if (then) receipts.run(then, { kind: 'sale', id: r.id });
+      else if (isNew && ui.receipt!.printAfterSave) receipts.autoPrint({ kind: 'sale', id: r.id });
     }
     setDirty(false);
     dirtyRef.current = false;

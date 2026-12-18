@@ -201,8 +201,8 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
     }
     if (!r.duplicate) {
       ui.toast(`${title} ${r.refNumber ?? ''} saved — ${formatAmount(f.amountPaise)}`);
-      const action = then ?? (isNew && ui.receipt!.printAfterSave ? 'print' : undefined);
-      if (action) receipts.run(action, { kind: 'payment', id: r.id });
+      if (then) receipts.run(then, { kind: 'payment', id: r.id });
+      else if (isNew && ui.receipt!.printAfterSave) receipts.autoPrint({ kind: 'payment', id: r.id });
     }
     setDirty(false);
     dirtyRef.current = false;

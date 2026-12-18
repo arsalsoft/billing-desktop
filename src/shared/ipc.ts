@@ -1,7 +1,7 @@
 import type { AppInfo } from './api-types';
 import type { Paper, ReceiptRequest } from './receipt/types';
 
-export type ReceiptResult = { ok: true; path?: string } | { ok: false; error: string };
+export type ReceiptResult = { ok: true; path?: string; warning?: string } | { ok: false; error: string; code?: string };
 export interface ReceiptCallOptions {
   paper?: Paper;
   filePath?: string;
@@ -11,6 +11,7 @@ export interface PrinterEntry {
   displayName: string;
   isDefault: boolean;
   offline: boolean;
+  health: 'ok' | 'offline' | 'error' | 'unknown';
 }
 
 /** What the preload script exposes as window.shop. */

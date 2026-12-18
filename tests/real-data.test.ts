@@ -75,8 +75,14 @@ run('real imported data (copy)', () => {
     // bill totals do not change; only what counts as received / due moves
     const statusAfter = api.listBills({ txnType: 'sale', limit: 1 });
     expect(statusAfter.totalPaise).toBe(statusBefore.totalPaise);
-    expect(statusAfter.receivedPaise - statusBefore.receivedPaise).toBe(r.amountLinkedPaise);
-    expect(api.linkOldPayments()).toMatchObject({ linksAdded: 0, billsChanged: 0 });
+    // linked money lands on sales or on opening balances (cleared first)
+    const toOpening = (db.prepare(
+      `SELECT COALESCE(SUM(pl.amount_paise), 0) AS s FROM payment_links pl JOIN transactions b ON b.id = pl.bill_id
+       WHERE pl.deleted_at IS NULL AND b.txn_type = 'party_opening_balance'`,
+    ).get() as { s: number }).s;
+    console.log(`[real data] of which set against opening balances: Rs ${(toOpening / 100).toFixed(2)}`);
+    expect(statusAfter.receivedPaise - statusBefore.receivedPaise + toOpening).toBe(r.amountLinkedPaise);
+    expect(api.linkOldPayments()).toMatchObject({ linksAdded: 0, billsChanged: 0, amountLinkedPaise: r.amountLinkedPaise });
   });
 
   it('dashboard "to collect" equals the party balances report', () => {

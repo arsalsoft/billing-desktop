@@ -42,7 +42,7 @@ describe('legacy import', () => {
       expect.arrayContaining(['recycle_bin', 'kb_fts_vtable_content']),
     );
     expect(summary.unknownTablesWithRows).toEqual({});
-    // old payment (50.00) set against the oldest old sale of that party
+    // old payment (50.00) goes to that party's opening balance first
     expect(summary.oldPaymentLinks).toMatchObject({ linksAdded: 1, amountLinkedPaise: 5000 });
 
     const db = new Database(target, { readonly: true });
@@ -97,7 +97,8 @@ describe('legacy import', () => {
         rows += n;
       }
       expect(one(db, 'SELECT COUNT(*) n FROM sync_outbox WHERE is_initial_load = 1 AND operation = \'insert\'').n).toBe(rows);
-      expect(summary.outboxRows).toBe(rows);
+      // plus status updates of old bills that old payments now pay
+      expect(summary.outboxRows).toBe(one(db, 'SELECT COUNT(*) n FROM sync_outbox WHERE is_initial_load = 1').n);
     } finally {
       db.close();
     }

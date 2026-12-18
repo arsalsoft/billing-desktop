@@ -23,10 +23,16 @@ export type BillsTab = 'sale' | 'payment_in' | 'payment_out' | 'deleted';
 
 // -------------------------------------------------------------- app context
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 interface Toast {
   id: number;
   text: string;
   kind: 'ok' | 'warn' | 'error';
+  action?: ToastAction;
 }
 
 interface ConfirmRequest {
@@ -51,7 +57,7 @@ interface Ui {
   /** Replaces the current screen. */
   replace: (r: Route) => void;
   back: () => void;
-  toast: (text: string, kind?: Toast['kind']) => void;
+  toast: (text: string, kind?: Toast['kind'], action?: ToastAction) => void;
   confirm: (title: string, opts?: { body?: ReactNode; yes?: string; danger?: boolean }) => Promise<boolean>;
   /** Runs a request; shows its error as a toast and returns undefined on failure. */
   run: <T>(p: Promise<T>) => Promise<T | undefined>;
@@ -91,11 +97,12 @@ export function UiProvider({ children }: { children: ReactNode }) {
     reloadLookups();
   }, [reloadLookups]);
 
-  const toast = useCallback((text: string, kind: Toast['kind'] = 'ok') => {
+  const toast = useCallback((text: string, kind: Toast['kind'] = 'ok', action?: ToastAction) => {
     const id = ++toastId.current;
-    setToasts((t) => [...t, { id, text, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'ok' ? 3500 : 8000);
+    setToasts((t) => [...t, { id, text, kind, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 15000 : kind === 'ok' ? 3500 : 8000);
   }, []);
+  const dismiss = (id: number) => setToasts((t) => t.filter((x) => x.id !== id));
 
   const confirm = useCallback(
     (title: string, opts: { body?: ReactNode; yes?: string; danger?: boolean } = {}) =>
@@ -154,6 +161,18 @@ export function UiProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.kind}`}>
             {t.text}
+            {t.action && (
+              <button
+                type="button"
+                className="toast-action"
+                onClick={() => {
+                  t.action!.run();
+                  dismiss(t.id);
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
           </div>
         ))}
       </div>
