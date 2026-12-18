@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.3 (2026-12-18)
+
+- Cleaner screens: the keyboard shortcut labels are hidden (hover a button to see its key; Settings > General can show them again)
+
 ## 0.1.2 (2026-12-18)
 
 - Money shows in lakh and crore (2,38,45,990.68)
