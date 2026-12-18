@@ -220,6 +220,7 @@ export interface SaleInput {
   /** Present when editing an existing bill (must match the saved version). */
   version?: number;
   partyId: string | null;
+  /** Name typed on the bill: a walk-in with no party, or the customer's name on a counter-party sale. */
   walkInName: string | null;
   txnDate: string;
   txnTimeSeconds: number;
@@ -448,4 +449,18 @@ export interface BusinessProfileInput {
 export interface AppSettings {
   roundOffDefault: boolean;
   defaultPaymentTypeId: string | null;
+  /**
+   * The saved party new sales start with (counter sales). The setting if set, else a
+   * party named "Cash Sale" (any case). null when neither exists.
+   */
+  counterPartyId: string | null;
+}
+
+export interface OldPaymentLinkResult {
+  /** Old sale bills whose paid / partial / unpaid status changed. */
+  billsChanged: number;
+  linksAdded: number;
+  amountLinkedPaise: number;
+  /** When the step ran (UTC ISO). */
+  ranAt: string;
 }

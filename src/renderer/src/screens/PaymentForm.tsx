@@ -6,6 +6,7 @@ import { Balance, Money, PageHeader, ShortcutBar } from '../components/common';
 import { DateField, MoneyField, TimeField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
+import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
 
 interface Form {
@@ -225,8 +226,8 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
   };
 
   useKeys({
-    'ctrl+s': () => save(false),
-    'ctrl+p': () => save(true),
+    [FORM_KEYS.save]: () => save(false),
+    [FORM_KEYS.saveAndNew]: () => save(true),
     'alt+d': () => remove(),
     'ctrl+r': () => restore(),
     'alt+l': () => update({ linkOn: !f.linkOn }),
@@ -249,7 +250,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
               </button>
             )}
             <button type="button" className="btn" onClick={() => save(true)}>
-              Save and new <kbd>Ctrl+P</kbd>
+              Save and new <kbd>{keyLabel(FORM_KEYS.saveAndNew)}</kbd>
             </button>
             <button type="button" className="btn btn-primary" onClick={() => save(false)}>
               Save <kbd>Ctrl+S</kbd>
@@ -390,7 +391,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
           { keys: 'Tab', label: 'next field' },
           { keys: 'Alt+L', label: 'link to bills on/off' },
           { keys: 'Ctrl+S', label: 'save' },
-          { keys: 'Ctrl+P', label: 'save and new' },
+          { keys: keyLabel(FORM_KEYS.saveAndNew), label: 'save and new' },
           { keys: 'Esc', label: 'back' },
         ]}
       />

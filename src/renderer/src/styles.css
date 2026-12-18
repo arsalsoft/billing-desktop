@@ -252,3 +252,8 @@ ul.plain { margin: 0; padding-left: 18px; }
   .tile b { font-size: 22px; }
   .total-row { font-size: 20px; }
 }
+
+/* counter sale */
+.counter-info { display: flex; gap: 8px; align-items: center; }
+.tag-counter { background: #dbeafe; color: var(--navy); }
+.name-on-bill { flex: 1; padding: 4px 8px; }

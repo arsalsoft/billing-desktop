@@ -42,6 +42,8 @@ describe('legacy import', () => {
       expect.arrayContaining(['recycle_bin', 'kb_fts_vtable_content']),
     );
     expect(summary.unknownTablesWithRows).toEqual({});
+    // old payment (50.00) set against the oldest old sale of that party
+    expect(summary.oldPaymentLinks).toMatchObject({ linksAdded: 1, amountLinkedPaise: 5000 });
 
     const db = new Database(target, { readonly: true });
     try {
@@ -84,13 +86,14 @@ describe('legacy import', () => {
       const synced = [
         'business_profile', 'units', 'unit_conversions', 'item_categories', 'items', 'party_groups', 'parties', 'party_addresses',
         'expense_categories', 'payment_types', 'payment_terms', 'custom_fields', 'extra_charges', 'transactions',
-        'transaction_lines', 'stock_adjustments', 'party_item_rates',
+        'transaction_lines', 'stock_adjustments', 'party_item_rates', 'payment_links', 'settings',
       ];
       let rows = 0;
       for (const t of synced) {
         const n = one(db, `SELECT COUNT(*) n FROM ${t}`).n;
         expect(n, t).toBeGreaterThan(0);
-        expect(one(db, `SELECT COUNT(*) n FROM ${t} WHERE legacy_id IS NULL OR length(id) <> 36`).n, t).toBe(0);
+        const ours = t === 'payment_links' || t === 'settings'; // made by the import, not copied rows
+        expect(one(db, `SELECT COUNT(*) n FROM ${t} WHERE ${ours ? '0' : 'legacy_id IS NULL'} OR length(id) <> 36`).n, t).toBe(0);
         rows += n;
       }
       expect(one(db, 'SELECT COUNT(*) n FROM sync_outbox WHERE is_initial_load = 1 AND operation = \'insert\'').n).toBe(rows);

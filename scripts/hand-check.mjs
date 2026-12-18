@@ -79,6 +79,7 @@ note(`Item A price ${rs(plainItem.salePricePaise)}; item B default ${rs(rateItem
 await shot('01-home');
 
 const pickParty = async (name) => {
+  await key('Alt+a'); // new sales start on the counter party; go to the party box (its text is selected)
   await type(name);
   await key('Enter');
   await page.waitForTimeout(300);
@@ -119,10 +120,10 @@ await page.waitForSelector('.sale-screen');
 await pickParty('Walk-in Test Buyer');
 await addItem(plainItem.name, '1');
 await shot('03-sale-walk-in');
-await key('Control+p');
+await key('Control+Enter'); // save and new
 await page.waitForTimeout(600);
 const sale2 = await call('bill', (await lastBill()).id);
-note(`Sale 2 (walk-in): bill ${sale2.refNumber}, name "${sale2.partyName}", party id ${sale2.partyId}, total ${rs(sale2.totalPaise)}, received ${rs(sale2.paidPaise)}, status ${sale2.status}`);
+note(`Sale 2 (walk-in name): bill ${sale2.refNumber}, name on bill "${sale2.partyName}", on the counter party: ${sale2.partyId !== null}, total ${rs(sale2.totalPaise)}, received ${rs(sale2.paidPaise)}, status ${sale2.status}`);
 
 // ----------------------- sale 3 (same fresh form): special rate, double save
 await pickParty(rateParty.name);

@@ -7,6 +7,7 @@ import { Balance, Money, PageHeader, ShortcutBar, StatusTag } from '../component
 import { DateField, MoneyField, PercentField, QtyField, TimeField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
+import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
 
 interface Line {
@@ -31,6 +32,8 @@ interface Form {
   linkCount: number;
   party: PartyOption | null;
   partyText: string;
+  /** Customer name typed on a counter-party bill (printed on the receipt). */
+  nameOnBill: string;
   rates: Record<string, number>;
   txnDate: string;
   txnTime: number;
@@ -75,6 +78,7 @@ export function SaleForm({ id }: { id?: string }) {
       linkCount: 0,
       party: null,
       partyText: '',
+      nameOnBill: '',
       rates: {},
       txnDate: today,
       txnTime: secondsNow(),
@@ -124,10 +128,26 @@ export function SaleForm({ id }: { id?: string }) {
     setF((cur) => ({ ...cur, ...(typeof patch === 'function' ? patch(cur) : patch) }));
   };
 
+  /** New bills start with the counter party (if the shop has one), ready for items. */
+  const startNew = async () => {
+    const counterId = settings.counterPartyId;
+    const counter = counterId ? await api.partyOption(counterId) : null;
+    if (!counter) {
+      requestAnimationFrame(() => partyRef.current?.focus());
+      return;
+    }
+    const rates = await api.partyRates(counter.id);
+    setF((cur) => ({ ...cur, party: counter, partyText: counter.name, rates }));
+    requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLInputElement>('.lines tbody input');
+      first?.focus();
+    });
+  };
+
   // ------------------------------------------------------------- load bill
   useEffect(() => {
     if (!id) {
-      partyRef.current?.focus();
+      startNew();
       return;
     }
     (async () => {
@@ -156,6 +176,7 @@ export function SaleForm({ id }: { id?: string }) {
         linkCount: bill.links.length,
         party,
         partyText: bill.partyId ? (party?.name ?? bill.partyName) : (bill.walkInName ?? ''),
+        nameOnBill: bill.partyId ? (bill.walkInName ?? '') : '',
         rates,
         txnDate: bill.txnDate,
         txnTime: bill.txnTimeSeconds ?? 0,
@@ -200,8 +221,9 @@ export function SaleForm({ id }: { id?: string }) {
     roundOff: f.roundOff,
   });
   const walkIn = !f.party;
-  // Received follows the total for walk-in and stays 0 for a credit party, until typed.
-  const received = f.receivedTouched ? f.receivedPaise : walkIn ? math.totalPaise : 0;
+  const isCounter = !!f.party && f.party.id === settings.counterPartyId;
+  // Received follows the total for walk-in and counter sales, and stays 0 for a credit party, until typed.
+  const received = f.receivedTouched ? f.receivedPaise : walkIn || isCounter ? math.totalPaise : 0;
   const due = math.totalPaise - received - f.linkedPaise;
   const balanceAfter = f.party ? f.party.balancePaise + (f.version ? 0 : math.totalPaise - received) : 0;
 
@@ -230,10 +252,18 @@ export function SaleForm({ id }: { id?: string }) {
     }));
     focusCell(f.lines[0].key, 'item');
   };
-  const pickWalkIn = (name: string) => {
+  const pickWalkIn = async (name: string) => {
+    // With a counter party, a typed name goes on a counter-party bill; without one, a plain walk-in.
+    const counter = settings.counterPartyId ? await api.partyOption(settings.counterPartyId) : null;
+    if (counter) {
+      await pickParty(counter);
+      update({ nameOnBill: name });
+      return;
+    }
     update((cur) => ({
       party: null,
       partyText: name,
+      nameOnBill: '',
       rates: {},
       dueDate: cur.dueTouched ? cur.dueDate : cur.txnDate,
     }));
@@ -319,7 +349,7 @@ export function SaleForm({ id }: { id?: string }) {
       id: f.id,
       version: f.version,
       partyId: f.party?.id ?? null,
-      walkInName: f.party ? null : f.partyText.trim() || null,
+      walkInName: f.party ? (isCounter ? f.nameOnBill.trim() || null : null) : f.partyText.trim() || null,
       txnDate: f.txnDate,
       txnTimeSeconds: f.txnTime,
       dueDate: f.dueDate < f.txnDate ? f.txnDate : f.dueDate,
@@ -348,7 +378,7 @@ export function SaleForm({ id }: { id?: string }) {
     if (andNew && f.version === undefined) {
       setF(blank());
       savingRef.current = false;
-      requestAnimationFrame(() => partyRef.current?.focus());
+      startNew();
     } else if (andNew) {
       ui.replace({ name: 'sale' }); // savingRef stays set: this form is done
     } else {
@@ -393,9 +423,10 @@ export function SaleForm({ id }: { id?: string }) {
   };
 
   useKeys({
-    'ctrl+s': () => save(false),
-    'ctrl+p': () => save(true),
+    [FORM_KEYS.save]: () => save(false),
+    [FORM_KEYS.saveAndNew]: () => save(true),
     'alt+d': () => remove(),
+    'alt+a': () => partyRef.current?.focus(),
     'ctrl+r': () => restore(),
   });
 
@@ -420,7 +451,7 @@ export function SaleForm({ id }: { id?: string }) {
               </button>
             )}
             <button type="button" className="btn" disabled={saving} onClick={() => save(true)}>
-              Save and new <kbd>Ctrl+P</kbd>
+              Save and new <kbd>{keyLabel(FORM_KEYS.saveAndNew)}</kbd>
             </button>
             <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>
               Save <kbd>Ctrl+S</kbd>
@@ -436,7 +467,7 @@ export function SaleForm({ id }: { id?: string }) {
             <SearchSelect<PartyOption>
               ref={partyRef}
               value={f.partyText}
-              onChange={(t) => update({ partyText: t, party: null, rates: {} })}
+              onChange={(t) => update({ partyText: t, party: null, nameOnBill: '', rates: {} })}
               search={(t) => api.searchParties(t)}
               onPick={pickParty}
               optionKey={(p) => p.id}
@@ -449,11 +480,33 @@ export function SaleForm({ id }: { id?: string }) {
                   <Balance paise={p.balancePaise} />
                 </div>
               )}
-              extra={(t) => ({ label: <span>Walk-in customer: <b>{t}</b></span>, pick: () => pickWalkIn(t) })}
+              extra={(t) => ({
+                label: settings.counterPartyId ? (
+                  <span>
+                    Counter sale, name on bill: <b>{t}</b>
+                  </span>
+                ) : (
+                  <span>
+                    Walk-in customer: <b>{t}</b>
+                  </span>
+                ),
+                pick: () => pickWalkIn(t),
+              })}
               onEmptyEnter={() => pickWalkIn('')}
             />
             <div className="party-info">
-              {f.party ? (
+              {isCounter ? (
+                <span className="counter-info">
+                  <span className="tag tag-counter">Counter sale</span>
+                  <input
+                    className="name-on-bill"
+                    value={f.nameOnBill}
+                    placeholder="Customer name on bill (optional)"
+                    aria-label="Customer name on bill"
+                    onChange={(e) => update({ nameOnBill: e.target.value })}
+                  />
+                </span>
+              ) : f.party ? (
                 <>
                   Balance now <Balance paise={f.party.balancePaise} />
                   {f.version === undefined && math.totalPaise > 0 && (
@@ -663,6 +716,11 @@ export function SaleForm({ id }: { id?: string }) {
               <Money paise={Math.abs(due)} />
             </div>
             {walkIn && due > 0 && <div className="warn-text">A walk-in sale must be paid in full.</div>}
+            {isCounter && due > 0 && (
+              <div className="warn-text">
+                Rs {formatAmount(due)} left unpaid is added to the balance of {f.party!.name}.
+              </div>
+            )}
             {f.dueDate && due > 0 && <div className="muted small">Due on {formatDate(f.dueDate)}</div>}
           </div>
         </section>
@@ -670,12 +728,13 @@ export function SaleForm({ id }: { id?: string }) {
 
       <ShortcutBar
         items={[
+          { keys: 'Alt+A', label: 'party' },
           { keys: 'Enter', label: 'next field / pick' },
           { keys: '↑ ↓', label: 'move in list or lines' },
           { keys: 'Enter on empty item', label: 'go to discount' },
           { keys: 'Ctrl+Del', label: 'remove line' },
           { keys: 'Ctrl+S', label: 'save' },
-          { keys: 'Ctrl+P', label: 'save and new' },
+          { keys: keyLabel(FORM_KEYS.saveAndNew), label: 'save and new' },
           { keys: 'Esc', label: 'back' },
         ]}
       />

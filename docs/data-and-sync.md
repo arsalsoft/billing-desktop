@@ -83,6 +83,23 @@ what those bills show as still due, never the balance.
 - If a bill is deleted, its links are removed; the payment stays as advance.
   Restoring the bill does not bring the links back.
 
+### Old payments and old bills
+
+Imported data has no links. A one-time step (`linkOldPayments`, run by the
+import, once at start-up for databases imported before it existed, and from
+Settings > Data) sets each party's imported payments against its imported
+sale bills, oldest payment and oldest bill first. Only rows with a
+`legacy_id` take part. Balances do not change. Running it again links
+nothing new. The time it ran is kept in the setting `data.old_payments_linked_at`.
+
+## Counter sales
+
+New sales start with the counter party: the setting `sale.counter_party_id`,
+or else the party named "Cash Sale" (any case). For it, "Received now"
+defaults to the full total; a balance is allowed with a warning. A customer
+name typed on such a bill is stored in `transactions.party_display_name`;
+the bill still belongs to the counter party.
+
 ## Bill numbers
 
 Each device has its own series per entry type in `number_series`

@@ -59,7 +59,10 @@ function SearchSelectInner<T>(props: Props<T>, ref: React.ForwardedRef<HTMLInput
           props.onChange(e.target.value);
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={(e) => {
+          e.target.select(); // typing replaces the current choice
+          setOpen(true);
+        }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' && open && count > 0) {

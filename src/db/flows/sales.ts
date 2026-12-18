@@ -77,7 +77,8 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
 
     const fields = {
       party_id: partyId,
-      party_display_name: partyId ? null : clean(input.walkInName),
+      // Walk-in name, or the customer's name on a counter-party sale (the bill stays with the party).
+      party_display_name: clean(input.walkInName),
       txn_date: input.txnDate,
       txn_time_seconds: input.txnTimeSeconds,
       due_date: input.dueDate,

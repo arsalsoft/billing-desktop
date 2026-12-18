@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createApi, type ApiImpl, type ApiMethod } from '../db/api';
 import { DataService } from '../db/data-service';
 import { FlowError } from '../db/flows/common';
+import { linkOldPaymentsOnce } from '../db/flows/old-payments';
 import { openDatabase, type Db } from '../db/open';
 import type { AppInfo } from '../shared/api-types';
 import { PRODUCT_NAME, WINDOW_TITLE } from '../shared/brand';
@@ -59,6 +60,9 @@ if (!app.requestSingleInstanceLock()) {
     const path = databasePath();
     db = openDatabase(path);
     const ds = new DataService(db);
+    // Databases imported before this step existed: set old payments against old sales once.
+    const linked = linkOldPaymentsOnce(db, ds);
+    if (linked) console.log(`Old payments linked: ${linked.linksAdded} links, ${linked.billsChanged} bills changed status`);
     const api: ApiImpl = createApi(db, ds);
 
     ipcMain.handle('app:info', (): AppInfo => ({

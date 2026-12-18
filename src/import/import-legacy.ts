@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs';
+import type { OldPaymentLinkResult } from '../shared/api-types';
 import { DataService, type Values } from '../db/data-service';
 import { computeItemStock, computePartyBalance } from '../db/ledger';
 import { openDatabase, type Db } from '../db/open';
 import type { SyncedTable } from '../db/tables';
 import { toPctMilli, toMilli, toPaise } from '../db/units';
 import { storeImage } from '../db/flows/settings';
+import { linkOldPayments } from '../db/flows/old-payments';
 import {
   IMPORTED_TABLES,
   LEGACY_ADJ_TYPES,
@@ -39,6 +41,8 @@ export interface ImportSummary {
   /** Parties / items whose stored balance or stock disagrees with our formula after import. */
   balanceMismatches: number;
   stockMismatches: number;
+  /** Result of setting old payments against old sales. */
+  oldPaymentLinks?: OldPaymentLinkResult;
 }
 
 type LegacyRow = Record<string, any>;
@@ -462,6 +466,9 @@ export function runImport(src: Db, db: Db): ImportSummary {
         summary.warnings.push(`item legacy ${it.legacy_id}: stored stock differs from formula`);
       }
     }
+    // Old payments set against old sales (oldest first), so old bills show the right status.
+    const linked = linkOldPayments(db, ds, opts);
+    summary.oldPaymentLinks = linked;
   });
 
   // ------------------------------------------- tables we did not touch
@@ -491,6 +498,10 @@ export function formatSummary(s: ImportSummary): string {
   lines.push('', `Outbox rows (initial load): ${s.outboxRows}`);
   lines.push(`Party balance mismatches after import: ${s.balanceMismatches}`);
   lines.push(`Item stock mismatches after import: ${s.stockMismatches}`);
+  if (s.oldPaymentLinks) {
+    const o = s.oldPaymentLinks;
+    lines.push(`Old payments set against old sales: ${o.linksAdded} links, ${(o.amountLinkedPaise / 100).toFixed(2)}, ${o.billsChanged} bills changed status`);
+  }
   lines.push('', `Rows that could not be mapped: ${s.unmapped.length}`);
   for (const u of s.unmapped) lines.push(`  ${u.table} #${u.legacyId}: ${u.reason}`);
   lines.push('', `Warnings: ${s.warnings.length}`);

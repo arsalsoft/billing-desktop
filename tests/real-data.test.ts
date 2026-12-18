@@ -62,6 +62,23 @@ run('real imported data (copy)', () => {
     expect(api.listParties()).toHaveLength(REPORT_001.parties);
   });
 
+  it('setting old payments against old bills changes statuses but no balance; second run does nothing', () => {
+    const balancesBefore = api.listParties().map((p) => [p.id, p.balancePaise]);
+    const statusBefore = api.listBills({ txnType: 'sale', limit: 1 });
+    const before = { paid: api.listBills({ txnType: 'sale', status: 'paid', limit: 1 }).count, partial: api.listBills({ txnType: 'sale', status: 'partial', limit: 1 }).count, unpaid: api.listBills({ txnType: 'sale', status: 'unpaid', limit: 1 }).count };
+    const r = api.linkOldPayments();
+    const after = { paid: api.listBills({ txnType: 'sale', status: 'paid', limit: 1 }).count, partial: api.listBills({ txnType: 'sale', status: 'partial', limit: 1 }).count, unpaid: api.listBills({ txnType: 'sale', status: 'unpaid', limit: 1 }).count };
+    console.log(`[real data] old payments: ${r.linksAdded} links, Rs ${(r.amountLinkedPaise / 100).toFixed(2)}, ${r.billsChanged} bills changed status; before ${JSON.stringify(before)} after ${JSON.stringify(after)}`);
+    expect(r.billsChanged).toBeGreaterThan(0);
+    expect(api.listParties().map((p) => [p.id, p.balancePaise])).toEqual(balancesBefore);
+    expect(api.partyBalances().netPaise).toBe(REPORT_001.partyNet);
+    // bill totals do not change; only what counts as received / due moves
+    const statusAfter = api.listBills({ txnType: 'sale', limit: 1 });
+    expect(statusAfter.totalPaise).toBe(statusBefore.totalPaise);
+    expect(statusAfter.receivedPaise - statusBefore.receivedPaise).toBe(r.amountLinkedPaise);
+    expect(api.linkOldPayments()).toMatchObject({ linksAdded: 0, billsChanged: 0 });
+  });
+
   it('dashboard "to collect" equals the party balances report', () => {
     const d = api.dashboard();
     expect(d.toCollectPaise).toBe(api.partyBalances().toCollectPaise);

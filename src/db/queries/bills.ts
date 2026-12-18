@@ -57,7 +57,7 @@ export function getBill(db: Db, id: string): BillDetail | undefined {
     partyId: t.party_id,
     partyName: t.party_display_name ?? t.party_name ?? 'Walk-in',
     partyDeleted: t.party_deleted !== null && t.party_deleted !== undefined,
-    walkInName: t.party_id ? null : t.party_display_name,
+    walkInName: t.party_display_name,
     txnDate: t.txn_date,
     txnTimeSeconds: t.txn_time_seconds,
     dueDate: t.due_date,

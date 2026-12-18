@@ -19,6 +19,8 @@ import { deleteParty, restoreParty, saveParty } from './flows/parties';
 import { deletePayment, restorePayment, savePayment } from './flows/payments';
 import { deleteSale, restoreSale, saveSale } from './flows/sales';
 import { addBankAccount, saveAppSettings, saveBusinessProfile } from './flows/settings';
+import { linkOldPayments } from './flows/old-payments';
+import { getSetting, SETTING_KEYS } from './queries/settings';
 import type { Db } from './open';
 import { getBill, getPayment, listBills, unpaidBills } from './queries/bills';
 import { getItem, itemHistory, listItems, searchItems } from './queries/items';
@@ -36,6 +38,8 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     businessProfile: () => getBusinessProfile(db),
     saveBusinessProfile: (p: BusinessProfileInput) => saveBusinessProfile(db, ds, p),
     addBankAccount: (name: string) => addBankAccount(db, ds, name),
+    linkOldPayments: () => linkOldPayments(db, ds),
+    oldPaymentsLinkedAt: () => getSetting(db, SETTING_KEYS.oldPaymentsLinkedAt),
 
     // home and reports
     dashboard: () => dashboard(db, today()),

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { computeItemStock, computePartyBalance } from '../src/db/ledger';
+import { computeItemStock, computePartyBalance, refreshPartyBalance } from '../src/db/ledger';
 import { calcBill } from '../src/shared/bill-math';
 import { TODAY, balance, makeShop, stock, type Shop } from './fixture';
 
@@ -377,9 +377,9 @@ describe('settings', () => {
     expect(s.api.businessProfile().logoDataUrl).toBeNull();
     expect(() => s.api.saveBusinessProfile({ name: 'x', phone: null, address: null, logoDataUrl: 'data:text/html;base64,AA==' })).toThrow();
 
-    expect(s.api.appSettings()).toEqual({ roundOffDefault: true, defaultPaymentTypeId: s.ids.cash });
-    s.api.saveAppSettings({ roundOffDefault: false, defaultPaymentTypeId: s.ids.bank });
-    expect(s.api.appSettings()).toEqual({ roundOffDefault: false, defaultPaymentTypeId: s.ids.bank });
+    expect(s.api.appSettings()).toEqual({ roundOffDefault: true, defaultPaymentTypeId: s.ids.cash, counterPartyId: null });
+    s.api.saveAppSettings({ roundOffDefault: false, defaultPaymentTypeId: s.ids.bank, counterPartyId: s.ids.other });
+    expect(s.api.appSettings()).toEqual({ roundOffDefault: false, defaultPaymentTypeId: s.ids.bank, counterPartyId: s.ids.other });
     const bank = s.api.addBankAccount('Shop Bank 2');
     expect(s.api.lookups().paymentTypes.map((p) => p.id)).toContain(bank.id);
   });
@@ -392,7 +392,7 @@ describe('outbox', () => {
     s.api.savePayment(s.payment({ links: [{ billId: sale.id, amountPaise: 10000 }] }));
     s.api.adjustStock({ itemId: s.ids.pear, direction: 'add', quantityMilli: 1000, date: TODAY, reason: null });
     s.api.deleteSale(sale.id);
-    s.api.saveAppSettings({ roundOffDefault: false, defaultPaymentTypeId: null });
+    s.api.saveAppSettings({ roundOffDefault: false, defaultPaymentTypeId: null, counterPartyId: null });
     expect(s.outboxCount()).toBeGreaterThan(before + 10);
     const rows = s.db.prepare('SELECT table_name, row_id, payload FROM sync_outbox').all() as { table_name: string; row_id: string; payload: string }[];
     for (const r of rows) {
@@ -408,5 +408,64 @@ describe('outbox', () => {
       const live = s.db.prepare(`SELECT version FROM ${r.table_name} WHERE id = ?`).get(r.row_id) as { version: number };
       expect(JSON.parse(r.payload).version).toBe(live.version);
     }
+  });
+});
+
+describe('counter party', () => {
+  it('defaults to a party named "Cash Sale" (any case); the setting overrides; a deleted one falls back', () => {
+    expect(s.api.appSettings().counterPartyId).toBeNull();
+    const cash = s.api.saveParty(s.party({ name: 'cash SALE', phone: null })).id;
+    expect(s.api.appSettings().counterPartyId).toBe(cash);
+    s.api.saveAppSettings({ roundOffDefault: true, defaultPaymentTypeId: s.ids.cash, counterPartyId: s.ids.other });
+    expect(s.api.appSettings().counterPartyId).toBe(s.ids.other);
+    s.api.deleteParty(s.ids.other);
+    expect(s.api.appSettings().counterPartyId).toBe(cash);
+    expect(() => s.api.saveAppSettings({ roundOffDefault: true, defaultPaymentTypeId: null, counterPartyId: s.ids.other })).toThrow(/Counter party/);
+  });
+
+  it('a counter sale keeps the typed name on the bill, belongs to the counter party, and may leave a balance', () => {
+    const cash = s.api.saveParty(s.party({ name: 'Cash Sale', phone: null })).id;
+    const r = s.api.saveSale(s.sale({ partyId: cash, walkInName: 'Passing Buyer', receivedPaise: 6000 }));
+    expect(s.api.bill(r.id)).toMatchObject({ partyId: cash, partyName: 'Passing Buyer', walkInName: 'Passing Buyer', duePaise: 4000, status: 'partial' });
+    expect(balance(s, cash)).toBe(4000);
+    expect(s.api.listBills({ txnType: 'sale' }).rows[0].partyName).toBe('Passing Buyer');
+  });
+});
+
+describe('old payments set against old bills', () => {
+  const legacySale = (id: number, date: string, total: number, paid: number) =>
+    s.ds.insert('transactions', {
+      legacy_id: id, txn_type: 'sale', party_id: s.ids.customer, txn_date: date, total_paise: total, paid_paise: paid,
+      balance_paise: total - paid, payment_status: paid === 0 ? 'unpaid' : paid >= total ? 'paid' : 'partial',
+    }).id;
+  const legacyPayment = (id: number, date: string, amount: number) =>
+    s.ds.insert('transactions', {
+      legacy_id: id, txn_type: 'payment_in', party_id: s.ids.customer, txn_date: date, total_paise: amount, paid_paise: amount, payment_status: 'paid',
+    }).id;
+
+  it('links oldest payment to oldest bill, changes statuses, keeps balances, and does nothing new the second time', () => {
+    const b1 = legacySale(1, '2026-01-01', 10000, 0);
+    const b2 = legacySale(2, '2026-01-02', 20000, 5000);
+    const b3 = legacySale(3, '2026-01-03', 30000, 0);
+    legacyPayment(10, '2026-01-05', 12000);
+    legacyPayment(11, '2026-01-06', 6000);
+    // a payment made in this app is never touched
+    const mine = s.api.savePayment(s.payment({ amountPaise: 1000 })).id;
+    refreshPartyBalance(s.db, s.ds, s.ids.customer); // rows above were written without a flow
+    const balanceBefore = balance(s, s.ids.customer);
+
+    const r = s.api.linkOldPayments();
+    // 12000 -> b1 10000 (paid), b2 2000; 6000 -> b2 6000 (due 15000 -> 7000, still partial)
+    expect(r).toMatchObject({ linksAdded: 3, amountLinkedPaise: 18000, billsChanged: 1 });
+    expect(s.api.bill(b1)!.status).toBe('paid');
+    expect(s.api.bill(b2)).toMatchObject({ status: 'partial', duePaise: 7000 });
+    expect(s.api.bill(b3)!.status).toBe('unpaid');
+    expect(s.api.payment(mine)!.links).toEqual([]);
+    expect(balance(s, s.ids.customer)).toBe(balanceBefore);
+    expect(s.api.oldPaymentsLinkedAt()).toBe(r.ranAt);
+
+    const again = s.api.linkOldPayments();
+    expect(again).toMatchObject({ linksAdded: 0, amountLinkedPaise: 0, billsChanged: 0 });
+    expect(balance(s, s.ids.customer)).toBe(balanceBefore);
   });
 });

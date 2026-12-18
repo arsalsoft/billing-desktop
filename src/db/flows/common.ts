@@ -1,5 +1,5 @@
 import { paymentStatus } from '../../shared/bill-math';
-import type { DataService, Row } from '../data-service';
+import type { DataService, Row, WriteOptions } from '../data-service';
 import { refreshItemStock, refreshPartyBalance } from '../ledger';
 import type { Db } from '../open';
 
@@ -27,12 +27,12 @@ export function linkedTotal(db: Db, billId: string, exceptPaymentId?: string): n
 }
 
 /** Keeps transactions.payment_status in line with what is still due. */
-export function refreshBillStatus(db: Db, ds: DataService, billId: string): void {
+export function refreshBillStatus(db: Db, ds: DataService, billId: string, opts?: WriteOptions): void {
   const bill = ds.get('transactions', billId);
   if (!bill || bill.deleted_at) return;
   const due = (bill.total_paise as number) - (bill.paid_paise as number) - linkedTotal(db, billId);
   const status = paymentStatus(bill.total_paise as number, due);
-  if (bill.payment_status !== status) ds.update('transactions', billId, { payment_status: status });
+  if (bill.payment_status !== status) ds.update('transactions', billId, { payment_status: status }, opts);
 }
 
 /** Recomputes cached balances and stock after a change. */

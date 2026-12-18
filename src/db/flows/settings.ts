@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AppSettings, BusinessProfileInput } from '../../shared/api-types';
-import type { DataService } from '../data-service';
+import type { DataService, WriteOptions } from '../data-service';
 import type { Db } from '../open';
 import { SETTING_KEYS } from '../queries/settings';
 import { nowIso } from '../time';
@@ -36,12 +36,12 @@ export function saveBusinessProfile(db: Db, ds: DataService, input: BusinessProf
   });
 }
 
-function setSetting(db: Db, ds: DataService, key: string, value: string | null): void {
+export function setSetting(db: Db, ds: DataService, key: string, value: string | null, opts?: WriteOptions): void {
   const row = db
     .prepare(`SELECT id, value FROM settings WHERE key = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1`)
     .get(key) as { id: string; value: string | null } | undefined;
-  if (!row) ds.insert('settings', { key, value });
-  else if (row.value !== value) ds.update('settings', row.id, { value });
+  if (!row) ds.insert('settings', { key, value }, opts);
+  else if (row.value !== value) ds.update('settings', row.id, { value }, opts);
 }
 
 export function saveAppSettings(db: Db, ds: DataService, input: AppSettings): void {
@@ -49,8 +49,13 @@ export function saveAppSettings(db: Db, ds: DataService, input: AppSettings): vo
     if (input.defaultPaymentTypeId && !ds.get('payment_types', input.defaultPaymentTypeId)) {
       throw new FlowError('Payment type not found.');
     }
+    if (input.counterPartyId) {
+      const p = ds.get('parties', input.counterPartyId);
+      if (!p || p.deleted_at) throw new FlowError('Counter party not found.');
+    }
     setSetting(db, ds, SETTING_KEYS.roundOffDefault, input.roundOffDefault ? '1' : '0');
     setSetting(db, ds, SETTING_KEYS.defaultPaymentTypeId, input.defaultPaymentTypeId);
+    setSetting(db, ds, SETTING_KEYS.counterPartyId, input.counterPartyId);
   });
 }
 

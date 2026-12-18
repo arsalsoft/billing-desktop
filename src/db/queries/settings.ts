@@ -4,7 +4,24 @@ import type { Db } from '../open';
 export const SETTING_KEYS = {
   roundOffDefault: 'sale.round_off_default',
   defaultPaymentTypeId: 'payment.default_type_id',
+  counterPartyId: 'sale.counter_party_id',
+  oldPaymentsLinkedAt: 'data.old_payments_linked_at',
 } as const;
+
+/** Name of the counter party used when none is set: the shop's existing one. */
+export const DEFAULT_COUNTER_PARTY_NAME = 'cash sale';
+
+export function counterPartyId(db: Db): string | null {
+  const set = getSetting(db, SETTING_KEYS.counterPartyId);
+  if (set) {
+    const live = db.prepare(`SELECT id FROM parties WHERE id = ? AND deleted_at IS NULL`).get(set) as { id: string } | undefined;
+    if (live) return live.id;
+  }
+  const byName = db
+    .prepare(`SELECT id FROM parties WHERE lower(trim(name)) = ? AND deleted_at IS NULL ORDER BY created_at LIMIT 1`)
+    .get(DEFAULT_COUNTER_PARTY_NAME) as { id: string } | undefined;
+  return byName?.id ?? null;
+}
 
 export function getSetting(db: Db, key: string): string | null {
   const r = db
@@ -22,7 +39,11 @@ export function getAppSettings(db: Db): AppSettings {
       .get() as { id: string } | undefined;
     payType = cash?.id ?? null;
   }
-  return { roundOffDefault: round === null ? true : round === '1', defaultPaymentTypeId: payType };
+  return {
+    roundOffDefault: round === null ? true : round === '1',
+    defaultPaymentTypeId: payType,
+    counterPartyId: counterPartyId(db),
+  };
 }
 
 export function getBusinessProfile(db: Db): BusinessProfile {

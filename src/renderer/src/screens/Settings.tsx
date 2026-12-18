@@ -1,20 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BusinessProfile } from '../../../shared/api-types';
+import type { BusinessProfile, OldPaymentLinkResult, PartyOption } from '../../../shared/api-types';
+import { formatAmount } from '../../../shared/format';
 import { api } from '../api';
-import { PageHeader, ShortcutBar } from '../components/common';
+import { Balance, PageHeader, ShortcutBar } from '../components/common';
+import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi } from '../ui';
 
+type Tab = 'business' | 'bills' | 'data';
+const TABS: { tab: Tab; label: string; key: string }[] = [
+  { tab: 'business', label: 'Business', key: '1' },
+  { tab: 'bills', label: 'Bills', key: '2' },
+  { tab: 'data', label: 'Data', key: '3' },
+];
+
 export function SettingsScreen() {
+  const [tab, setTab] = useState<Tab>('business');
+  useKeys({
+    'alt+1': () => setTab('business'),
+    'alt+2': () => setTab('bills'),
+    'alt+3': () => setTab('data'),
+  });
+  return (
+    <div className="screen form-screen">
+      <PageHeader title="Settings" />
+      <div className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
+            {t.label} <kbd>Alt+{t.key}</kbd>
+          </button>
+        ))}
+      </div>
+      {tab === 'business' && <BusinessTab />}
+      {tab === 'bills' && <BillsTab />}
+      {tab === 'data' && <DataTab />}
+      <ShortcutBar items={[{ keys: 'Alt+1..3', label: 'tabs' }, { keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
+    </div>
+  );
+}
+
+function BusinessTab() {
   const ui = useUi();
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [logo, setLogo] = useState<string | null | undefined>(undefined); // undefined = unchanged
-  const [roundOff, setRoundOff] = useState(ui.settings!.roundOffDefault);
-  const [payType, setPayType] = useState(ui.settings!.defaultPaymentTypeId ?? '');
-  const [bankName, setBankName] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -29,15 +60,107 @@ export function SettingsScreen() {
   }, []);
 
   const save = async () => {
-    const ok1 = await ui.run(api.saveBusinessProfile({ name, phone, address, logoDataUrl: logo }).then(() => true));
-    if (!ok1) return;
-    const ok2 = await ui.run(api.saveAppSettings({ roundOffDefault: roundOff, defaultPaymentTypeId: payType || null }).then(() => true));
-    if (!ok2) return;
-    await ui.reloadLookups();
+    if ((await ui.run(api.saveBusinessProfile({ name, phone, address, logoDataUrl: logo }).then(() => true))) !== true) return;
     setProfile(await api.businessProfile());
     setLogo(undefined);
-    ui.toast('Settings saved');
+    ui.toast('Business details saved');
   };
+  useKeys({ 'ctrl+s': () => save() });
+
+  const shownLogo = logo === undefined ? profile?.logoDataUrl : logo;
+  return (
+    <div className="form-grid">
+      <section className="card">
+        <h2>Business (printed on receipts)</h2>
+        <label className="field">
+          <span>Name</span>
+          <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Phone</span>
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Address</span>
+          <textarea rows={3} value={address} onChange={(e) => setAddress(e.target.value)} />
+        </label>
+        <div className="field">
+          <span>Logo</span>
+          <div className="logo-row">
+            {shownLogo ? <img className="logo-preview" src={shownLogo} alt="Business logo" /> : <span className="muted">No logo</span>}
+            <button type="button" className="btn btn-small" onClick={() => fileRef.current?.click()}>
+              Choose image
+            </button>
+            {shownLogo && (
+              <button type="button" className="btn btn-small" onClick={() => setLogo(null)}>
+                Remove
+              </button>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => setLogo(String(reader.result));
+                reader.readAsDataURL(file);
+                e.target.value = '';
+              }}
+            />
+          </div>
+        </div>
+        <div>
+          <button type="button" className="btn btn-primary" onClick={save}>
+            Save <kbd>Ctrl+S</kbd>
+          </button>
+        </div>
+      </section>
+      <section className="card">
+        <h2>About</h2>
+        <dl className="about">
+          <dt>App</dt>
+          <dd>
+            {ui.info?.productName} {ui.info?.version}
+          </dd>
+          <dt>Device id</dt>
+          <dd className="mono">{ui.info?.deviceId}</dd>
+          <dt>Data file</dt>
+          <dd className="mono small">{ui.info?.dbPath}</dd>
+        </dl>
+      </section>
+    </div>
+  );
+}
+
+function BillsTab() {
+  const ui = useUi();
+  const s = ui.settings!;
+  const [roundOff, setRoundOff] = useState(s.roundOffDefault);
+  const [payType, setPayType] = useState(s.defaultPaymentTypeId ?? '');
+  const [counter, setCounter] = useState<PartyOption | null>(null);
+  const [counterText, setCounterText] = useState('');
+  const [bankName, setBankName] = useState('');
+
+  useEffect(() => {
+    if (s.counterPartyId)
+      api.partyOption(s.counterPartyId).then((p) => {
+        setCounter(p);
+        setCounterText(p?.name ?? '');
+      });
+  }, [s.counterPartyId]);
+
+  const save = async () => {
+    const ok = await ui.run(
+      api.saveAppSettings({ roundOffDefault: roundOff, defaultPaymentTypeId: payType || null, counterPartyId: counter?.id ?? null }).then(() => true),
+    );
+    if (ok !== true) return;
+    await ui.reloadLookups();
+    ui.toast('Bill settings saved');
+  };
+  useKeys({ 'ctrl+s': () => save() });
 
   const addBank = async () => {
     const r = await ui.run(api.addBankAccount(bankName));
@@ -48,104 +171,125 @@ export function SettingsScreen() {
     }
   };
 
-  useKeys({ 'ctrl+s': () => save() });
-
-  const shownLogo = logo === undefined ? profile?.logoDataUrl : logo;
   return (
-    <div className="screen form-screen">
-      <PageHeader title="Settings">
-        <button type="button" className="btn btn-primary" onClick={save}>
-          Save <kbd>Ctrl+S</kbd>
-        </button>
-      </PageHeader>
-      <div className="form-grid">
-        <section className="card">
-          <h2>Business</h2>
-          <label className="field">
-            <span>Name</span>
-            <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Phone</span>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Address</span>
-            <textarea rows={3} value={address} onChange={(e) => setAddress(e.target.value)} />
-          </label>
-          <div className="field">
-            <span>Logo</span>
-            <div className="logo-row">
-              {shownLogo ? <img className="logo-preview" src={shownLogo} alt="Business logo" /> : <span className="muted">No logo</span>}
-              <button type="button" className="btn btn-small" onClick={() => fileRef.current?.click()}>
-                Choose image
-              </button>
-              {shownLogo && (
-                <button type="button" className="btn btn-small" onClick={() => setLogo(null)}>
-                  Remove
-                </button>
-              )}
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/png,image/jpeg,image/gif,image/webp"
-                hidden
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  const reader = new FileReader();
-                  reader.onload = () => setLogo(String(reader.result));
-                  reader.readAsDataURL(file);
-                  e.target.value = '';
-                }}
-              />
-            </div>
-          </div>
-        </section>
-        <section className="card">
-          <h2>Bills</h2>
-          <label className="check">
-            <input type="checkbox" checked={roundOff} onChange={(e) => setRoundOff(e.target.checked)} /> Round off new bills to the
-            nearest rupee
-          </label>
-          <label className="field">
-            <span>Default payment type</span>
-            <select value={payType} onChange={(e) => setPayType(e.target.value)}>
-              {ui.lookups!.paymentTypes.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <h2>Payment types</h2>
-          <ul className="plain">
+    <div className="form-grid">
+      <section className="card">
+        <h2>New sale bills</h2>
+        <label className="check">
+          <input type="checkbox" checked={roundOff} onChange={(e) => setRoundOff(e.target.checked)} /> Round off to the nearest rupee
+        </label>
+        <label className="field">
+          <span>Default payment type</span>
+          <select value={payType} onChange={(e) => setPayType(e.target.value)}>
             {ui.lookups!.paymentTypes.map((p) => (
-              <li key={p.id}>
-                {p.name} <small className="muted">({p.kind})</small>
-              </li>
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
             ))}
-          </ul>
-          <div className="row">
-            <input value={bankName} placeholder="New bank account name" onChange={(e) => setBankName(e.target.value)} />
-            <button type="button" className="btn btn-small" onClick={addBank}>
-              Add bank account
-            </button>
-          </div>
-          <h2>About</h2>
-          <dl className="about">
-            <dt>App</dt>
-            <dd>
-              {ui.info?.productName} {ui.info?.version}
-            </dd>
-            <dt>Device id</dt>
-            <dd className="mono">{ui.info?.deviceId}</dd>
-            <dt>Data file</dt>
-            <dd className="mono small">{ui.info?.dbPath}</dd>
-          </dl>
-        </section>
-      </div>
-      <ShortcutBar items={[{ keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
+          </select>
+        </label>
+        <div className="field">
+          <span>Default counter party (new sales start with it; "Received now" = full total)</span>
+          <SearchSelect<PartyOption>
+            value={counterText}
+            onChange={(t) => {
+              setCounterText(t);
+              if (!t.trim()) setCounter(null);
+            }}
+            search={(t) => api.searchParties(t)}
+            onPick={(p) => {
+              setCounter(p);
+              setCounterText(p.name);
+            }}
+            optionKey={(p) => p.id}
+            placeholder="None: new sales start with an empty party"
+            renderOption={(p) => (
+              <div className="opt">
+                <b>{p.name}</b> <Balance paise={p.balancePaise} />
+              </div>
+            )}
+          />
+          {counter && (
+            <small className="muted">
+              Now: {counter.name} · balance <Balance paise={counter.balancePaise} />
+            </small>
+          )}
+        </div>
+        <div>
+          <button type="button" className="btn btn-primary" onClick={save}>
+            Save <kbd>Ctrl+S</kbd>
+          </button>
+        </div>
+      </section>
+      <section className="card">
+        <h2>Payment types</h2>
+        <ul className="plain">
+          {ui.lookups!.paymentTypes.map((p) => (
+            <li key={p.id}>
+              {p.name} <small className="muted">({p.kind})</small>
+            </li>
+          ))}
+        </ul>
+        <div className="row">
+          <input value={bankName} placeholder="New bank account name" onChange={(e) => setBankName(e.target.value)} />
+          <button type="button" className="btn btn-small" onClick={addBank}>
+            Add bank account
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DataTab() {
+  const ui = useUi();
+  const [ranAt, setRanAt] = useState<string | null>(null);
+  const [last, setLast] = useState<OldPaymentLinkResult | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.oldPaymentsLinkedAt().then(setRanAt);
+  }, []);
+
+  const run = async () => {
+    const ok = await ui.confirm('Set old payments against old bills?', {
+      yes: 'Run',
+      body: (
+        <p>
+          Each party's imported payments are set against its imported sale bills, oldest bill first, so old bills show paid, part
+          paid or unpaid. Balances do not change. Running it again does nothing new.
+        </p>
+      ),
+    });
+    if (!ok) return;
+    setBusy(true);
+    const r = await ui.run(api.linkOldPayments());
+    setBusy(false);
+    if (r) {
+      setLast(r);
+      setRanAt(r.ranAt);
+      ui.toast(`${r.billsChanged} old bills changed status`);
+    }
+  };
+
+  return (
+    <div className="form-grid">
+      <section className="card">
+        <h2>Old bills: set old payments against old bills</h2>
+        <p className="muted">
+          Done automatically once after importing old data. {ranAt ? `Last run: ${new Date(ranAt).toLocaleString('en-GB')}.` : 'Not run yet.'}
+        </p>
+        <div>
+          <button type="button" className="btn" disabled={busy} onClick={run}>
+            Run now
+          </button>
+        </div>
+        {last && (
+          <p>
+            {last.billsChanged} bills changed status · {last.linksAdded} links · Rs {formatAmount(last.amountLinkedPaise)} set against bills
+          </p>
+        )}
+      </section>
     </div>
   );
 }
