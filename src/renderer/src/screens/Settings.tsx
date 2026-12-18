@@ -7,6 +7,7 @@ import { Balance, PageHeader, ShortcutBar } from '../components/common';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useAuth } from '../auth';
+import { currentLang, setLang } from '../i18n';
 import { DateRange, useDateRange } from '../components/DateRange';
 import type { AuditRow } from '../../../db/queries/audit';
 import { useUi } from '../ui';
@@ -421,9 +422,22 @@ function DataTab() {
 /** How the screens look on this computer, and the reminder message. */
 function GeneralTab() {
   const show = useShowShortcuts();
+  const lang = currentLang();
   return (
     <div className="form-grid">
       <ReminderSettings />
+      <section className="card">
+        <h2>Language / زبان</h2>
+        <div className="segmented" role="radiogroup" aria-label="Language / زبان" data-no-translate>
+          <label>
+            <input type="radio" checked={lang === 'en'} onChange={() => setLang('en')} /> English
+          </label>
+          <label>
+            <input type="radio" checked={lang === 'ur'} onChange={() => setLang('ur')} /> اردو
+          </label>
+        </div>
+        <p className="muted small">The screens change language on this computer. Receipts keep their own language setting.</p>
+      </section>
       <section className="card">
         <h2>Screen</h2>
         <label className="check">

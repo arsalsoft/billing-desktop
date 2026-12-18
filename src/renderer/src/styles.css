@@ -480,3 +480,19 @@ tr.deleted-row td { color: var(--muted); text-decoration: line-through; }
 .nowrap { white-space: nowrap; }
 .close-day-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
 .close-diff { font-size: 18px; font-weight: 700; align-self: flex-end; padding-bottom: 8px; }
+
+/* --------------------------------------------------------- Urdu (right to left) */
+@font-face { font-family: 'UiUrdu'; src: url('../../../resources/fonts/NotoNaskhArabic-Regular.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'UiUrdu'; src: url('../../../resources/fonts/NotoNaskhArabic-Bold.woff2') format('woff2'); font-weight: 600 700; }
+.lang-ur, .lang-ur button, .lang-ur input, .lang-ur select, .lang-ur textarea { font-family: 'UiUrdu', 'Segoe UI', system-ui, sans-serif; }
+.lang-ur body { font-size: 15px; line-height: 1.5; }
+/* numbers, amounts, dates and codes keep left-to-right inside the right-to-left page */
+.lang-ur .money, .lang-ur .c-num, .lang-ur kbd, .lang-ur input, .lang-ur .mono { direction: ltr; unicode-bidi: isolate; }
+.lang-ur .c-num { text-align: left; }
+.lang-ur .sidebar li button { text-align: right; }
+.lang-ur .hc-title small, .lang-ur .pc-balance { text-align: left; }
+.lang-ur .home-actions, .lang-ur .report-actions, .lang-ur .pane-sub .small, .lang-ur .small-search { margin-left: 0; margin-right: auto; }
+.lang-ur .ellipsis { text-align: right; }
+/* names and other data keep their own direction inside the right-to-left page */
+.lang-ur td, .lang-ur .hc-list span, .lang-ur .opt b, .lang-ur .party-card h2 { unicode-bidi: plaintext; }
+.lang-ur .ellipsis { direction: rtl; }

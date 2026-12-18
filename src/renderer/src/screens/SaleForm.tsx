@@ -908,7 +908,7 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
             {info.number === 'typed' ? (
               <input value={f.refNumber ?? ''} onChange={(e) => update({ refNumber: e.target.value })} aria-label="Supplier bill number" />
             ) : (
-              <input value={f.refNumber ?? 'Next number'} readOnly tabIndex={-1} className="readonly" />
+              <input value={f.refNumber ?? ''} placeholder="Next number" readOnly tabIndex={-1} className="readonly" />
             )}
           </label>
           <label className="field">
@@ -1239,7 +1239,7 @@ export function SaleTabs() {
             </button>
           </div>
         ))}
-        <button type="button" className="btn btn-small bill-tab-add" onClick={() => saleTabs.add()} title="Another bill (Ctrl+T)">
+        <button type="button" className="btn btn-small bill-tab-add" onClick={() => saleTabs.add()} title="Another bill">
           + <Kbd>Ctrl+T</Kbd>
         </button>
       </div>

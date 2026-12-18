@@ -343,7 +343,7 @@ function CatalogEditor({ kind }: { kind: 'category' | 'unit' }) {
     <>
       <PageHeader title={title} sub={`${rows.length} ${title.toLowerCase()}`}>
         <button type="button" className="btn btn-primary" onClick={() => setEditing({ id: null, name: '', shortName: '' })}>
-          Add {kind} <Kbd>Ctrl+N</Kbd>
+          {`Add ${kind}`} <Kbd>Ctrl+N</Kbd>
         </button>
       </PageHeader>
       {editing && (

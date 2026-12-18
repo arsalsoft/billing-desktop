@@ -765,7 +765,7 @@ function RemindersDialog({ onClose }: { onClose: () => void }) {
           WhatsApp and attach the PDFs from the folder that opens.
         </p>
         <div className="row">
-          <button type="button" className="btn btn-small" onClick={() => setPicked(new Set(rows.slice(0, 20).map((r) => r.id)))}>
+          <button type="button" className="btn btn-small" autoFocus onClick={() => setPicked(new Set(rows.slice(0, 20).map((r) => r.id)))}>
             Pick the 20 who owe most
           </button>
           <button type="button" className="btn btn-small" onClick={() => setPicked(new Set())}>
