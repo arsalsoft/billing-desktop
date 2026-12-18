@@ -1,5 +1,16 @@
 # Changes
 
+## 0.1.5 (2026-12-18)
+
+- See who owes how long (ageing), overdue and due today on Home, optional credit limits
+- WhatsApp reminders: statement PDF plus a ready message for one or many parties
+- Optional PIN log-in for owner and salesman, and a record of every edit and delete
+- Close the day: count the cash drawer against expected cash, print a day summary
+- Urdu screens: switch the whole app to اردو in Settings
+- A daily second backup to a folder or USB drive, with restore
+- Best sellers, slow movers and a reorder list
+- A return linked to a bill now lowers that bill's due amount
+
 ## 0.1.4 (2026-12-18)
 
 - Estimates, sale orders, delivery challans and purchase orders, with one click to turn them into a bill
