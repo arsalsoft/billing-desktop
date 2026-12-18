@@ -1,5 +1,14 @@
 # Changes
 
+## 0.1.1 (2026-12-18)
+
+- New Home screen with sales, money to receive and pay, low stock, stock value and cash in hand
+- Bills show Paid + Unpaid = Total, with a chart
+- Parties and Items show the selected one on the right
+- Several bills can be open at once
+- Cash / Credit switch on the sale bill
+- Old bills show their balances as in the old program again
+
 ## 0.1.0 (2026-12-18)
 
 - Sale bills with discount, round off, counter sales and special prices for parties
