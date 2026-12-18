@@ -56,10 +56,12 @@ jobs:
       # electron-builder rebuilds better-sqlite3 for Electron on Windows and runs the pack guard.
       - name: Build installer (dry run, no release)
         if: env.DRY_RUN == 'true'
+        shell: bash
         run: npx electron-builder --win --x64 --publish never -c.releaseInfo.releaseNotesFile=release-notes.md
 
       - name: Build installer and publish the release
         if: env.DRY_RUN != 'true'
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx electron-builder --win --x64 --publish always -c.releaseInfo.releaseNotesFile=release-notes.md
