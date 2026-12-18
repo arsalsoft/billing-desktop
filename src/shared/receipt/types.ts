@@ -1,3 +1,4 @@
+import { BILL_KINDS, type BillKind } from '../bill-kinds';
 // What a receipt shows. Built from the database in the main process (src/db/queries/receipt.ts),
 // turned into HTML by render.ts (used for printing, PDF and the settings preview).
 // A receipt shows only the SHOP: never the software maker.
@@ -99,8 +100,8 @@ export interface ReceiptLine {
 
 export interface SaleReceipt {
   kind: 'sale';
-  /** A sale bill, or a purchase bill (supplier's bill, money we owe). */
-  billType: 'sale' | 'purchase';
+  /** A sale or purchase bill, a document (estimate, order, challan) or a return (credit / debit note). */
+  billType: BillKind;
   shop: ReceiptShop;
   number: string | null;
   date: string; // YYYY-MM-DD
@@ -168,7 +169,7 @@ export type ReceiptRequest =
 export function receiptFileName(doc: ReceiptDoc, settings: ReceiptSettings): string {
   const clean = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (doc.kind === 'sale') {
-    const title = doc.billType === 'purchase' ? settings.titles.purchase : settings.titles.sale;
+    const title = billTitleOf(doc.billType, settings);
     return `${clean(title)} ${clean(doc.number ?? '')}.pdf`.replace(/\s+\./, '.');
   }
   if (doc.kind === 'payment') {
@@ -176,4 +177,11 @@ export function receiptFileName(doc: ReceiptDoc, settings: ReceiptSettings): str
     return `${clean(title)} ${clean(doc.number ?? '')}.pdf`.replace(/\s+\./, '.');
   }
   return `${clean(settings.titles.statement)} ${clean(doc.party.name)} ${doc.from} to ${doc.to}.pdf`;
+}
+
+/** Printed title of a bill: the shop's own words for sales and purchases, fixed for the rest. */
+export function billTitleOf(kind: BillKind, settings: ReceiptSettings): string {
+  if (kind === 'sale') return settings.titles.sale;
+  if (kind === 'purchase') return settings.titles.purchase;
+  return BILL_KINDS[kind].printTitle;
 }

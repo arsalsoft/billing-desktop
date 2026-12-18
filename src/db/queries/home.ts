@@ -1,6 +1,7 @@
 import type { HomeSummary } from '../../shared/api-types';
 import type { Db } from '../open';
 import { dateRange, stockSummary } from './reports';
+import { moneyByType } from '../reports/business';
 
 const TOP = 3;
 
@@ -94,28 +95,9 @@ export function homeSummary(
     )
     .all() as HomeSummary['lowStock']['top'];
 
-  // Money by payment type, all dates: opening + in - out - expenses (as Records "Net").
-  // Entries without a payment type count as cash.
-  const types = db
-    .prepare(`SELECT id, name, kind, opening_balance_paise AS opening FROM payment_types WHERE deleted_at IS NULL ORDER BY (kind <> 'cash'), legacy_id IS NULL, legacy_id, name`)
-    .all() as { id: string; name: string; kind: string; opening: number }[];
-  const flows = db
-    .prepare(
-      `SELECT t.payment_type_id AS id, SUM(CASE
-           WHEN t.txn_type IN ('sale', 'payment_in', 'purchase_return') THEN t.paid_paise
-           WHEN t.txn_type IN ('purchase', 'payment_out', 'sale_return') THEN -t.paid_paise
-           WHEN t.txn_type = 'expense' THEN -t.total_paise
-           ELSE 0 END) AS net
-       FROM transactions t WHERE ${live} GROUP BY t.payment_type_id`,
-    )
-    .all() as { id: string | null; net: number }[];
-  const cashId = types.find((t) => t.kind === 'cash')?.id ?? null;
-  const net = new Map<string | null, number>();
-  for (const f of flows) {
-    const id = f.id !== null && types.some((t) => t.id === f.id) ? f.id : cashId;
-    net.set(id, (net.get(id) ?? 0) + f.net);
-  }
-  const money = types.map((t) => ({ id: t.id, name: t.name, kind: t.kind, amountPaise: t.opening + (net.get(t.id) ?? 0) }));
+  // Money by payment type, all dates: opening + in - out - expenses (as Records "Net"),
+  // plus money moves (cash added / removed, transfers). Entries without a type count as cash.
+  const money = moneyByType(db).map(({ last4: _l, ...m }) => m);
 
   return {
     today: { date: p.today, salesPaise: today.sales, bills: today.bills, receivedPaise: today.received },

@@ -3,7 +3,12 @@
 import type { Db } from '../open';
 import { likeArg } from './common';
 
-export type RecordKind = 'sale' | 'sale_return' | 'purchase' | 'purchase_return' | 'payment_in' | 'payment_out' | 'expense' | 'stock' | 'opening';
+export type RecordKind =
+  | 'sale' | 'sale_return' | 'purchase' | 'purchase_return' | 'payment_in' | 'payment_out' | 'expense' | 'stock' | 'opening'
+  /** estimate, sale order, purchase order, delivery challan (no money, no stock) */
+  | 'document'
+  /** cash added or removed, transfers between cash, cheque and bank accounts */
+  | 'money';
 
 export const RECORD_KIND_LABELS: Record<RecordKind, string> = {
   sale: 'Sale',
@@ -15,6 +20,8 @@ export const RECORD_KIND_LABELS: Record<RecordKind, string> = {
   expense: 'Expense',
   stock: 'Stock adjustment',
   opening: 'Opening balance',
+  document: 'Estimate / order / challan',
+  money: 'Cash / bank',
 };
 
 export interface RecordFilter {
@@ -34,7 +41,7 @@ export interface RecordFilter {
 
 export interface RecordRow {
   id: string;
-  source: 'txn' | 'adjustment';
+  source: 'txn' | 'adjustment' | 'move';
   kind: RecordKind;
   /** Underlying entry type, e.g. 'sale', 'opening_stock'. */
   type: string;
@@ -74,6 +81,7 @@ export interface RecordList {
 
 const KIND_SQL = `CASE
   WHEN t.txn_type = 'party_opening_balance' THEN 'opening'
+  WHEN t.txn_type IN ('estimate', 'sale_order', 'purchase_order', 'delivery_challan') THEN 'document'
   ELSE t.txn_type END`;
 
 /** Bills: total - paid on the bill - linked payments. */
@@ -84,7 +92,8 @@ const DUE_SQL = `CASE WHEN t.txn_type IN ('sale', 'purchase', 'party_opening_bal
 export function listRecords(db: Db, f: RecordFilter = {}): RecordList {
   const t0 = performance.now();
   const kinds = f.kinds?.length ? f.kinds : null;
-  const wantTxns = !kinds || kinds.some((k) => k !== 'stock');
+  const wantTxns = !kinds || kinds.some((k) => k !== 'stock' && k !== 'money');
+  const wantMoves = !kinds || kinds.includes('money');
   const wantAdj = !kinds || kinds.includes('stock') || kinds.includes('opening');
   const params = {
     from: f.from ?? null,
@@ -125,12 +134,12 @@ export function listRecords(db: Db, f: RecordFilter = {}): RecordList {
   if (wantAdj) {
     const adjKinds = kinds ? [kinds.includes('stock') ? `'add','reduce'` : '', kinds.includes('opening') ? `'opening_stock'` : ''].filter(Boolean).join(',') : null;
     parts.push(`
-      SELECT a.id, 'adjustment', CASE a.adjustment_type WHEN 'opening_stock' THEN 'opening' ELSE 'stock' END, a.adjustment_type,
-             a.adjustment_date, NULL, NULL, i.name,
-             ROUND(a.quantity_milli * a.price_paise / 1000.0), 0, 0, NULL, NULL,
+      SELECT a.id, 'adjustment' AS source, CASE a.adjustment_type WHEN 'opening_stock' THEN 'opening' ELSE 'stock' END AS kind,
+             a.adjustment_type AS type, a.adjustment_date AS date, NULL AS timeSeconds, NULL AS number, i.name AS party,
+             ROUND(a.quantity_milli * a.price_paise / 1000.0) AS amountPaise, 0 AS paidPaise, 0 AS balancePaise, NULL AS paymentType, NULL AS status,
              (CASE a.adjustment_type WHEN 'reduce' THEN '-' ELSE '+' END) || printf('%.2f', a.quantity_milli / 1000.0)
-               || COALESCE(' ' || u.short_name, '') || COALESCE(' · ' || a.description, ''),
-             (a.deleted_at IS NOT NULL), NULL, a.item_id, a.created_at
+               || COALESCE(' ' || u.short_name, '') || COALESCE(' · ' || a.description, '') AS note,
+             (a.deleted_at IS NOT NULL) AS deleted, NULL AS partyId, a.item_id AS itemId, a.created_at AS created
       FROM stock_adjustments a JOIN items i ON i.id = a.item_id LEFT JOIN units u ON u.id = a.unit_id
       WHERE (@deleted = 1 OR a.deleted_at IS NULL)
         AND (@from IS NULL OR a.adjustment_date >= @from) AND (@to IS NULL OR a.adjustment_date <= @to)
@@ -138,6 +147,20 @@ export function listRecords(db: Db, f: RecordFilter = {}): RecordList {
         AND @party IS NULL AND @pay IS NULL AND @status IS NULL
         AND (@item IS NULL OR a.item_id = @item)
         AND (@like IS NULL OR i.name LIKE @like ESCAPE '\\' OR a.description LIKE @like ESCAPE '\\')`);
+  }
+  if (wantMoves) {
+    parts.push(`
+      SELECT m.id, 'move' AS source, 'money' AS kind, m.move_type AS type, m.move_date AS date, NULL AS timeSeconds, NULL AS number,
+             CASE m.move_type WHEN 'add' THEN 'Added to ' || tt.name WHEN 'reduce' THEN 'Taken from ' || ft.name
+               ELSE ft.name || ' to ' || tt.name END AS party,
+             m.amount_paise AS amountPaise, m.amount_paise AS paidPaise, 0 AS balancePaise, COALESCE(tt.name, ft.name) AS paymentType,
+             NULL AS status, m.reason AS note, (m.deleted_at IS NOT NULL) AS deleted, NULL AS partyId, NULL AS itemId, m.created_at AS created
+      FROM money_moves m LEFT JOIN payment_types ft ON ft.id = m.from_type_id LEFT JOIN payment_types tt ON tt.id = m.to_type_id
+      WHERE (@deleted = 1 OR m.deleted_at IS NULL)
+        AND (@from IS NULL OR m.move_date >= @from) AND (@to IS NULL OR m.move_date <= @to)
+        AND @party IS NULL AND @item IS NULL AND @status IS NULL
+        AND (@pay IS NULL OR m.from_type_id = @pay OR m.to_type_id = @pay)
+        AND (@like IS NULL OR m.reason LIKE @like ESCAPE '\\' OR ft.name LIKE @like ESCAPE '\\' OR tt.name LIKE @like ESCAPE '\\')`);
   }
   if (parts.length === 0) return { rows: [], totals: emptyTotals(), ms: 0 };
   const dir = f.oldestFirst ? 'ASC' : 'DESC';
@@ -175,4 +198,7 @@ function addToTotals(t: RecordTotals, r: RecordRow): void {
   else if (r.kind === 'expense') t.expensesPaise += r.amountPaise;
   else if (r.kind === 'sale_return') t.moneyOutPaise += r.paidPaise;
   else if (r.kind === 'purchase_return') t.moneyInPaise += r.paidPaise;
+  // cash added / removed; a transfer stays inside the shop (no change to the total)
+  else if (r.kind === 'money' && r.type === 'add') t.moneyInPaise += r.paidPaise;
+  else if (r.kind === 'money' && r.type === 'reduce') t.moneyOutPaise += r.paidPaise;
 }

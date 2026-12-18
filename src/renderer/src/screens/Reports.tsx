@@ -12,6 +12,8 @@ import { DateField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi, type Route } from '../ui';
+import { billRoute } from '../bill-routes';
+import { isBillKind } from '../../../shared/bill-kinds';
 import { Kbd } from '../shortcut-labels';
 
 const LAST_KEY = 'reports.last';
@@ -129,6 +131,15 @@ function ReportView({ id }: { id: ReportId }) {
   const [item, setItem] = useState<ItemOption | null>(null);
   const [itemText, setItemText] = useState('');
   const [balanceFilter, setBalanceFilter] = useState<BalanceFilter>('all');
+  const [accountId, setAccountId] = useState('');
+  const [chequeFilter, setChequeFilter] = useState<'all' | 'open' | 'deposited' | 'cleared'>('all');
+  const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (def.inputs.includes('account')) api.accounts().then((a) => {
+      setAccounts(a);
+      setAccountId((cur) => cur || a.find((x) => x.kind === 'bank')?.id || a[0]?.id || '');
+    });
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [t, setT] = useState<ExportTable | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -141,8 +152,11 @@ function ReportView({ id }: { id: ReportId }) {
     partyId: party?.id ?? null,
     itemId: item?.id ?? null,
     balanceFilter,
+    accountId: accountId || null,
+    chequeFilter,
   };
-  const waitingFor = needs('party') && !party ? 'Pick a party above.' : needs('item') && !item ? 'Pick an item above.' : null;
+  const waitingFor =
+    needs('party') && !party ? 'Pick a party above.' : needs('item') && !item ? 'Pick an item above.' : needs('account') && !accountId ? 'Pick an account above.' : null;
 
   useEffect(() => {
     if (waitingFor) {
@@ -158,7 +172,7 @@ function ReportView({ id }: { id: ReportId }) {
     return () => {
       live = false;
     };
-  }, [id, range.from, range.to, date, party?.id, item?.id, balanceFilter, waitingFor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, range.from, range.to, date, party?.id, item?.id, balanceFilter, accountId, chequeFilter, waitingFor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const request = () => ({ kind: 'report', id, params });
   const print = async () => {
@@ -179,6 +193,7 @@ function ReportView({ id }: { id: ReportId }) {
       item: { name: 'items', id: entryId },
     };
     if (routes[kind]) ui.go(routes[kind]);
+    else if (isBillKind(kind)) ui.go(billRoute(kind, entryId));
   };
 
   const rows = t ? (showAll ? t.rows : t.rows.slice(0, SHOW)) : [];
@@ -243,6 +258,29 @@ function ReportView({ id }: { id: ReportId }) {
               />
             </label>
           )}
+          {needs('account') && (
+            <label className="field inline">
+              <span>Account</span>
+              <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {needs('chequeFilter') && (
+            <label className="field inline">
+              <span>Show</span>
+              <select value={chequeFilter} onChange={(e) => setChequeFilter(e.target.value as typeof chequeFilter)}>
+                <option value="all">All cheques</option>
+                <option value="open">Open</option>
+                <option value="deposited">Deposited</option>
+                <option value="cleared">Cleared</option>
+              </select>
+            </label>
+          )}
           {needs('balanceFilter') && (
             <label className="field inline">
               <span>Show</span>
@@ -266,53 +304,7 @@ function ReportView({ id }: { id: ReportId }) {
         {problem && <p className="warn-text">{problem}</p>}
         {t && !waitingFor && (
           <>
-            <div className="table-wrap">
-              <table className="list report-table">
-                <thead>
-                  <tr>
-                    {t.columns.map((c) => (
-                      <th key={c.key} className={numeric(c) ? 'c-num' : ''}>
-                        {c.header}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, i) => (
-                    <tr
-                      key={i}
-                      className={`${typeof r._style === 'string' ? `r-${r._style}` : ''} ${r._open ? 'r-open' : ''}`}
-                      onDoubleClick={() => open(r._open)}
-                      title={r._open ? 'Double-click to open' : undefined}
-                    >
-                      {t.columns.map((c) => (
-                        <td key={c.key} className={`${numeric(c) ? 'c-num' : ''} ${c.type === 'money' && typeof r[c.key] === 'number' && (r[c.key] as number) < 0 ? 'neg' : ''}`}>
-                          {cellText(c, r[c.key] ?? null)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                  {t.rows.length === 0 && (
-                    <tr>
-                      <td colSpan={t.columns.length} className="empty">
-                        Nothing in this period.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-                {t.totals && (
-                  <tfoot>
-                    <tr>
-                      {t.columns.map((c) => (
-                        <td key={c.key} className={numeric(c) ? 'c-num' : ''}>
-                          {cellText(c, t.totals![c.key] ?? null)}
-                        </td>
-                      ))}
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
-            </div>
+            <ReportTable t={t} rows={rows} onOpen={open} />
             {t.rows.length > rows.length && (
               <button type="button" className="btn btn-link" onClick={() => setShowAll(true)}>
                 Showing {rows.length} of {t.rows.length} rows: show all (the download always has all)
@@ -330,5 +322,60 @@ function ReportView({ id }: { id: ReportId }) {
         )}
       </div>
     </section>
+  );
+}
+
+/** A report table as on screen: typed cells, section / total rows, totals; double-click opens. */
+export function ReportTable({ t, rows, onOpen }: { t: ExportTable; rows?: ExportTable['rows']; onOpen?: (target: unknown) => void }) {
+  const shown = rows ?? t.rows;
+  const open = onOpen ?? (() => undefined);
+  return (
+    <div className="table-wrap">
+      <table className="list report-table">
+        <thead>
+          <tr>
+            {t.columns.map((c) => (
+              <th key={c.key} className={numeric(c) ? 'c-num' : ''}>
+                {c.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((r, i) => (
+            <tr
+              key={i}
+              className={`${typeof r._style === 'string' ? `r-${r._style}` : ''} ${r._open ? 'r-open' : ''}`}
+              onDoubleClick={() => open(r._open)}
+              title={r._open ? 'Double-click to open' : undefined}
+            >
+              {t.columns.map((c) => (
+                <td key={c.key} className={`${numeric(c) ? 'c-num' : ''} ${c.type === 'money' && typeof r[c.key] === 'number' && (r[c.key] as number) < 0 ? 'neg' : ''}`}>
+                  {cellText(c, r[c.key] ?? null)}
+                </td>
+              ))}
+            </tr>
+          ))}
+          {t.rows.length === 0 && (
+            <tr>
+              <td colSpan={t.columns.length} className="empty">
+                Nothing in this period.
+              </td>
+            </tr>
+          )}
+        </tbody>
+        {t.totals && (
+          <tfoot>
+            <tr>
+              {t.columns.map((c) => (
+                <td key={c.key} className={numeric(c) ? 'c-num' : ''}>
+                  {cellText(c, t.totals![c.key] ?? null)}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
   );
 }

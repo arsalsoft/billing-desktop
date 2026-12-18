@@ -11,6 +11,8 @@ import { ReportsScreen } from './screens/Reports';
 import { SaleForm, SaleTabs } from './screens/SaleForm';
 import { ExpenseForm } from './screens/ExpenseForm';
 import { RecordsScreen } from './screens/Records';
+import { DocumentsScreen } from './screens/Documents';
+import { CashBankScreen } from './screens/CashBank';
 import { SettingsScreen } from './screens/Settings';
 import { UiProvider, useUi, type Route } from './ui';
 import { LicenseGate } from './LicenseGate';
@@ -44,6 +46,8 @@ const NAV: NavItem[] = [
   { keys: 'Alt+O', combo: 'alt+o', label: 'Payment out', route: { name: 'payment', kind: 'out' }, match: [] },
   { keys: 'Alt+U', combo: 'alt+u', label: 'Purchase', route: { name: 'purchase' }, match: ['purchase'] },
   { keys: 'Alt+X', combo: 'alt+x', label: 'Expense', route: { name: 'expense' }, match: ['expense'] },
+  { keys: 'Alt+Q', combo: 'alt+q', label: 'Documents', route: { name: 'documents' }, match: ['documents', 'doc'] },
+  { keys: 'Alt+K', combo: 'alt+k', label: 'Cash & bank', route: { name: 'cashbank' }, match: ['cashbank'] },
   { keys: 'Alt+E', combo: 'alt+e', label: 'Records', route: { name: 'records' }, match: ['records'] },
   { keys: 'Alt+B', combo: 'alt+b', label: 'Bills', route: { name: 'bills' }, match: ['bills'] },
   { keys: 'Alt+N', combo: 'alt+n', label: 'Parties', route: { name: 'parties' }, match: ['parties', 'party', 'partyForm'] },
@@ -117,9 +121,16 @@ function Screen({ route }: { route: Route }) {
       return <HomeScreen />;
     case 'sale':
       // new bills open in tabs; an existing bill opens on its own
+      if (route.fromDoc) return <SaleForm fromDoc={route.fromDoc} />;
       return route.id ? <SaleForm id={route.id} /> : <SaleTabs />;
     case 'purchase':
-      return <SaleForm id={route.id} kind="purchase" />;
+      return <SaleForm id={route.id} kind="purchase" fromDoc={route.fromDoc} />;
+    case 'doc':
+      return <SaleForm key={`${route.kind}:${route.id ?? 'new'}`} id={route.id} kind={route.kind} />;
+    case 'documents':
+      return <DocumentsScreen tab={route.tab} />;
+    case 'cashbank':
+      return <CashBankScreen />;
     case 'expense':
       return <ExpenseForm id={route.id} />;
     case 'records':

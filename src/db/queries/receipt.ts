@@ -1,3 +1,4 @@
+import { BILL_KINDS, isBillKind } from '../../shared/bill-kinds';
 import { TXN_LABELS } from '../../shared/api-types';
 import type { ReceiptDoc, ReceiptRequest, ReceiptSettings, ReceiptShop } from '../../shared/receipt/types';
 import { withReceiptDefaults } from '../../shared/receipt/types';
@@ -112,8 +113,9 @@ export function buildReceipt(db: Db, req: ReceiptRequest): ReceiptDoc | undefine
     };
   }
 
-  if (t.txn_type !== 'sale' && t.txn_type !== 'purchase') return undefined;
-  const isPurchase = t.txn_type === 'purchase';
+  if (!isBillKind(t.txn_type)) return undefined;
+  const info = BILL_KINDS[t.txn_type];
+  const isPurchase = info.side === 'supplier';
   const lines = db
     .prepare(
       `SELECT COALESCE(i.name, l.description, '') AS name, l.quantity_milli AS quantityMilli, u.short_name AS unit,
@@ -126,10 +128,13 @@ export function buildReceipt(db: Db, req: ReceiptRequest): ReceiptDoc | undefine
     .all({ id: t.id, deletedAt: t.deleted_at }) as SaleLines;
   const counter = counterPartyId(db);
   const savedParty = !!t.party_id && (isPurchase || t.party_id !== counter);
-  const before = savedParty ? balanceBefore(db, t as any) : null;
+  // Documents change no balance: no balance lines on them.
+  const before = savedParty && info.money ? balanceBefore(db, t as any) : null;
+  // How this bill moves the party balance (+ = the party owes more)
+  const effect = (t.txn_type === 'sale' || t.txn_type === 'purchase_return' ? 1 : -1) * t.balance_paise;
   return {
     kind: 'sale',
-    billType: isPurchase ? 'purchase' : 'sale',
+    billType: t.txn_type,
     shop,
     number: t.ref_number,
     date: t.txn_date,
@@ -138,7 +143,7 @@ export function buildReceipt(db: Db, req: ReceiptRequest): ReceiptDoc | undefine
       name: t.party_display_name ?? t.party_name ?? 'Walk-in',
       phone: t.party_display_name && !savedParty ? null : t.party_phone,
     },
-    showBalances: savedParty,
+    showBalances: savedParty && info.money,
     lines,
     subtotalPaise: lines.reduce((a, l) => a + l.amountPaise, 0),
     discountPctMilli: t.discount_pct_milli,
@@ -149,7 +154,7 @@ export function buildReceipt(db: Db, req: ReceiptRequest): ReceiptDoc | undefine
     paymentType: paymentTypeName(db, t.payment_type_id),
     billBalancePaise: t.balance_paise,
     previousBalancePaise: before,
-    totalBalancePaise: before === null ? null : before + t.balance_paise,
+    totalBalancePaise: before === null ? null : before + effect,
     note: t.description,
     cancelled: t.deleted_at !== null,
   };

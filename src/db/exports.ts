@@ -112,7 +112,7 @@ export function buildExportTable(db: Db, req: ExportRequest): ExportTable {
         rows: r.rows.map((x) => ({
           date: x.date,
           time: x.timeSeconds,
-          type: (x.type === 'opening_stock' ? 'Opening stock' : RECORD_KIND_LABELS[x.kind]) + (x.deleted ? ' (deleted)' : ''),
+          type: (x.type === 'opening_stock' ? 'Opening stock' : x.kind === 'document' ? (TXN_LABELS[x.type] ?? x.type) : RECORD_KIND_LABELS[x.kind]) + (x.deleted ? ' (deleted)' : ''),
           number: x.number,
           party: x.party,
           amount: x.amountPaise,

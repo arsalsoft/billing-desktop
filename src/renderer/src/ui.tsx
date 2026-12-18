@@ -4,6 +4,7 @@ import type { ReceiptSettings } from '../../shared/receipt/types';
 import { api } from './api';
 import { saleTabs } from './sale-tabs';
 import type { ReportId } from '../../shared/report-catalog';
+import type { BillKind } from '../../shared/bill-kinds';
 import type { RecordKind } from '../../db/queries/records';
 import { Kbd } from './shortcut-labels';
 
@@ -11,8 +12,11 @@ import { Kbd } from './shortcut-labels';
 
 export type Route =
   | { name: 'home' }
-  | { name: 'sale'; id?: string }
-  | { name: 'purchase'; id?: string }
+  | { name: 'sale'; id?: string; fromDoc?: string }
+  | { name: 'purchase'; id?: string; fromDoc?: string }
+  | { name: 'doc'; kind: BillKind; id?: string }
+  | { name: 'documents'; tab?: BillKind }
+  | { name: 'cashbank' }
   | { name: 'expense'; id?: string }
   | { name: 'records'; kinds?: RecordKind[] }
   | { name: 'payment'; kind: 'in' | 'out'; id?: string; partyId?: string }

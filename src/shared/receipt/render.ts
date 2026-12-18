@@ -1,10 +1,11 @@
+import { BILL_KINDS } from '../bill-kinds';
 // Turns a receipt into a self-contained HTML page with print CSS.
 // Thermal: exact paper width, no margins, any length. A4 / A5: page margins, the
 // lines table header repeats on every page. Shop details only; no software branding.
 
 import { formatAmount, formatDate, formatPercent, formatQty, formatTime } from '../format';
 import type { PaymentReceipt, Paper, ReceiptDoc, ReceiptSettings, SaleReceipt, StatementReceipt } from './types';
-import { isThermal } from './types';
+import { billTitleOf, isThermal } from './types';
 
 export interface RenderOptions {
   paper: Paper;
@@ -172,18 +173,22 @@ const row = (label: string, value: string, cls = '') => `<tr class="${cls}"><td>
 const owe = (paise: number) => (paise < 0 ? `${rs(-paise)} (we owe)` : paise > 0 ? `${rs(paise)} (they owe us)` : rs(0));
 
 function saleTotals(doc: SaleReceipt, s: ReceiptSettings): string {
-  const purchase = doc.billType === 'purchase';
+  const info = BILL_KINDS[doc.billType];
+  const supplier = info.side === 'supplier';
   const rows = [row('Subtotal', amt(doc.subtotalPaise))];
   if (doc.discountPaise !== 0) rows.push(row(`Discount (${esc(formatPercent(doc.discountPctMilli))}%)`, `-${amt(doc.discountPaise)}`));
   if (doc.roundOffPaise !== 0) rows.push(row('Round off', `${doc.roundOffPaise > 0 ? '+' : ''}${amt(doc.roundOffPaise)}`));
   rows.push(row('Total', rs(doc.totalPaise), 'big'));
-  rows.push(row(`${purchase ? 'Paid' : 'Received'}${doc.paymentType ? ` (${esc(doc.paymentType)})` : ''}`, amt(doc.receivedPaise)));
-  rows.push(row('Balance of this bill', bal(doc.billBalancePaise), 'strong'));
+  // An estimate, order or challan: no money taken, no balance.
+  if (!info.money) return `<table class="kv totals">${rows.join('')}</table>`;
+  const paidWord = doc.billType === 'purchase' ? 'Paid' : doc.billType === 'sale_return' ? 'Paid back' : doc.billType === 'purchase_return' ? 'Received back' : 'Received';
+  rows.push(row(`${paidWord}${doc.paymentType ? ` (${esc(doc.paymentType)})` : ''}`, amt(doc.receivedPaise)));
+  rows.push(row(info.returnOf ? 'Balance of this note' : 'Balance of this bill', bal(doc.billBalancePaise), 'strong'));
   if (doc.showBalances && s.show.previousBalance && doc.previousBalancePaise !== null && doc.totalBalancePaise !== null && !doc.cancelled) {
-    if (purchase) {
-      // The party balance after a purchase is lower by the unpaid part (we owe it).
+    if (supplier) {
+      // Supplier side: balances as what the shop owes.
       rows.push(row('Previous balance', owe(doc.previousBalancePaise)));
-      rows.push(row('Total balance now', owe(doc.previousBalancePaise - doc.billBalancePaise), 'strong'));
+      rows.push(row('Total balance now', owe(doc.totalBalancePaise), 'strong'));
     } else {
       rows.push(row('Previous balance', bal(doc.previousBalancePaise)));
       rows.push(row('Total balance now', bal(doc.totalBalancePaise), 'strong'));
@@ -192,9 +197,9 @@ function saleTotals(doc: SaleReceipt, s: ReceiptSettings): string {
   return `<table class="kv totals">${rows.join('')}</table>`;
 }
 
-const billTitle = (doc: SaleReceipt, s: ReceiptSettings) => (doc.billType === 'purchase' ? s.titles.purchase : s.titles.sale);
-const partyWord = (doc: SaleReceipt) => (doc.billType === 'purchase' ? 'Supplier' : 'Customer');
-const youSave = (doc: SaleReceipt, s: ReceiptSettings) => s.show.youSave && doc.billType !== 'purchase' && doc.discountPaise > 0;
+const billTitle = (doc: SaleReceipt, s: ReceiptSettings) => billTitleOf(doc.billType, s);
+const partyWord = (doc: SaleReceipt) => (BILL_KINDS[doc.billType].side === 'supplier' ? 'Supplier' : 'Customer');
+const youSave = (doc: SaleReceipt, s: ReceiptSettings) => s.show.youSave && doc.billType === 'sale' && doc.discountPaise > 0;
 
 function saleThermal(doc: SaleReceipt, s: ReceiptSettings, paper: Paper): string {
   const lines = doc.lines
@@ -241,7 +246,7 @@ function salePage(doc: SaleReceipt, s: ReceiptSettings, paper: Paper): string {
   return [
     shopHeaderPage(doc, s, billTitle(doc, s), meta),
     doc.cancelled ? cancelledBlock(paper) : '',
-    `<div class="billto"><b>${doc.billType === 'purchase' ? 'Supplier' : 'Bill to'}:</b> ${txt(doc.customer.name)}${doc.customer.phone ? ` · ${esc(doc.customer.phone)}` : ''}</div>`,
+    `<div class="billto"><b>${BILL_KINDS[doc.billType].side === 'supplier' ? 'Supplier' : 'Bill to'}:</b> ${txt(doc.customer.name)}${doc.customer.phone ? ` · ${esc(doc.customer.phone)}` : ''}</div>`,
     `<table class="lines"><thead>${head}</thead><tbody>${body}</tbody></table>`,
     `<div class="bottom"><div class="left">${left}</div>${saleTotals(doc, s)}</div>`,
     closingBlocks({ ...s, show: { ...s.show, terms: false } }, paper),

@@ -23,6 +23,8 @@ export type ReportId =
   | 'profitLoss'
   | 'cashFlow'
   | 'balanceSheet'
+  | 'bankStatement'
+  | 'cheques'
   | 'expenseCategory'
   | 'expenseList';
 
@@ -30,7 +32,7 @@ export type ReportGroup = 'Transactions' | 'Party' | 'Item / Stock' | 'Business 
 export const REPORT_GROUPS: ReportGroup[] = ['Transactions', 'Party', 'Item / Stock', 'Business status', 'Expenses'];
 
 /** What a report asks for above its table. */
-export type ReportInput = 'range' | 'asOf' | 'date' | 'party' | 'item' | 'balanceFilter';
+export type ReportInput = 'range' | 'asOf' | 'date' | 'party' | 'item' | 'balanceFilter' | 'account' | 'chequeFilter';
 
 export interface ReportDef {
   id: ReportId;
@@ -64,6 +66,8 @@ export const REPORTS: ReportDef[] = [
   { id: 'profitLoss', group: 'Business status', title: 'Profit and loss', keywords: 'p&l pnl gross net profit', inputs: ['range'] },
   { id: 'cashFlow', group: 'Business status', title: 'Cash flow', keywords: 'cash in hand money in out', inputs: ['range'] },
   { id: 'balanceSheet', group: 'Business status', title: 'Balance sheet', keywords: 'assets liabilities capital', inputs: ['asOf'] },
+  { id: 'bankStatement', group: 'Business status', title: 'Bank statement', keywords: 'bank account cash cheque statement', inputs: ['account', 'range'] },
+  { id: 'cheques', group: 'Business status', title: 'Cheques', keywords: 'cheque open deposited cleared', inputs: ['chequeFilter', 'range'] },
   { id: 'expenseCategory', group: 'Expenses', title: 'Expenses by category', keywords: 'expense category', inputs: ['range'] },
   { id: 'expenseList', group: 'Expenses', title: 'Expense list', keywords: 'expense items every expense', inputs: ['range'] },
 ];
@@ -90,4 +94,8 @@ export interface ReportParams {
   partyId?: string | null;
   itemId?: string | null;
   balanceFilter?: BalanceFilter;
+  /** Bank statement: the account (payment type) */
+  accountId?: string | null;
+  /** Cheques: which ones */
+  chequeFilter?: 'all' | 'open' | 'deposited' | 'cleared';
 }

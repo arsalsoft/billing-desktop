@@ -200,7 +200,7 @@ describe('every report downloads and prints', () => {
   it('Excel and the A4 page for each one, shop branding only', async () => {
     const shop = { name: 'Made Up Store', phone: null, address: null, logoDataUrl: null } as never;
     for (const r of REPORTS) {
-      const t = report(r.id, { partyId: s.ids.customer, itemId: s.ids.apple, date: '2026-06-12' });
+      const t = report(r.id, { partyId: s.ids.customer, itemId: s.ids.apple, accountId: s.ids.cash, date: '2026-06-12' });
       expect(t.columns.length, r.id).toBeGreaterThan(0);
       const xlsx = await tableToXlsx(t, 'Made Up Store');
       expect(xlsx.subarray(0, 2).toString(), r.id).toBe('PK');

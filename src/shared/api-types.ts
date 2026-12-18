@@ -1,3 +1,4 @@
+import type { BillKind } from './bill-kinds';
 // Shapes passed between the main process and the screen. Money in paise,
 // quantities in thousandths, percentages in thousandths of a percent,
 // dates 'YYYY-MM-DD'.
@@ -26,6 +27,10 @@ export const TXN_LABELS: Record<string, string> = {
   sale_return: 'Sale return',
   purchase_return: 'Purchase return',
   expense: 'Expense',
+  estimate: 'Estimate',
+  sale_order: 'Sale order',
+  purchase_order: 'Purchase order',
+  delivery_challan: 'Delivery challan',
 };
 
 export interface AppInfo {
@@ -240,8 +245,13 @@ export interface SaleLineInput {
 }
 
 export interface SaleInput {
-  /** 'sale' (default) or 'purchase' (a supplier's bill: stock up, we owe them). */
-  kind?: 'sale' | 'purchase';
+  /** 'sale' (default), 'purchase' (a supplier's bill), a document or a return (see shared/bill-kinds). */
+  kind?: BillKind;
+  /**
+   * A return: the original bill (optional). A new sale or purchase made from a document
+   * (estimate, order, challan): that document, which is then marked Converted.
+   */
+  sourceId?: string | null;
   /** Purchase only: the supplier's own bill number (sales get the next number of this device). */
   refNumber?: string | null;
   /** Purchase only: set each item's purchase price to the price on this bill. */
@@ -264,6 +274,8 @@ export interface SaleInput {
   roundOff: boolean;
   receivedPaise: number;
   paymentTypeId: string | null;
+  /** Cheque number (or other reference of the payment) */
+  reference?: string | null;
 }
 
 export interface SaveResult {
@@ -299,6 +311,15 @@ export interface BillDetail {
   id: string;
   version: number;
   txnType: string;
+  /** A return's original bill, or the document a bill was made from */
+  sourceId: string | null;
+  sourceRef: string | null;
+  /** Cheque number (or other reference of the payment) */
+  reference: string | null;
+  /** Documents: 'open' or 'converted' (and into which bill) */
+  docStatus: 'open' | 'converted' | null;
+  convertedToId: string | null;
+  convertedToRef: string | null;
   refNumber: string | null;
   partyId: string | null;
   partyName: string;
@@ -324,7 +345,7 @@ export interface BillDetail {
 }
 
 export interface BillFilter {
-  txnType: 'sale' | 'purchase' | 'payment_in' | 'payment_out';
+  txnType: BillKind | 'payment_in' | 'payment_out';
   from?: string;
   to?: string;
   partyId?: string;
@@ -344,6 +365,8 @@ export interface BillRow {
   duePaise: number;
   status: PayStatus;
   deletedAt: string | null;
+  /** Documents: 'open' or 'converted' */
+  docStatus: 'open' | 'converted' | null;
 }
 
 export interface BillList {
@@ -371,6 +394,8 @@ export interface PaymentInput {
   partyId: string;
   amountPaise: number;
   paymentTypeId: string | null;
+  /** Cheque number (or other reference of the payment) */
+  reference?: string | null;
   txnDate: string;
   txnTimeSeconds: number;
   description: string | null;
@@ -380,6 +405,7 @@ export interface PaymentInput {
 export interface PaymentDetail {
   id: string;
   version: number;
+  reference: string | null;
   kind: 'in' | 'out';
   refNumber: string | null;
   partyId: string | null;

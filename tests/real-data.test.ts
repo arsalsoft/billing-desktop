@@ -300,7 +300,7 @@ run('real imported data (copy): reports', () => {
     const times: string[] = [];
     for (const r of REPORTS) {
       const t0 = performance.now();
-      const t = api.report(r.id, { from: null, to: null, partyId: anyParty, itemId: anyItem, date: '2026-12-10' });
+      const t = api.report(r.id, { from: null, to: null, partyId: anyParty, itemId: anyItem, accountId: api.accounts()[0].id, date: '2026-12-10' });
       const ms = performance.now() - t0;
       times.push(`${r.id} ${t.rows.length} rows ${ms.toFixed(0)} ms`);
       expect(ms, r.id).toBeLessThan(2000);
@@ -312,5 +312,36 @@ run('real imported data (copy): reports', () => {
     const home = api.home(null, null, null, null);
     expect([line(bs, 'receivable'), line(bs, 'payable')]).toEqual([home.receive.totalPaise, home.pay.totalPaise]);
     expect(api.report('lowStock', { from: null, to: null }).rows).toHaveLength(57);
+  });
+});
+
+run('real imported data (copy): documents, cash and bank (task 010)', () => {
+  let db: Db;
+  let cleanup: () => void;
+  let api: ReturnType<typeof createApi>;
+  beforeAll(() => {
+    const t = tempDir();
+    cleanup = t.cleanup;
+    const copy = join(t.dir, 'copy-010.db');
+    copyFileSync(source!, copy);
+    db = openDatabase(copy); // runs migration 005 on the copy
+    api = createApi(db, new DataService(db), () => '2026-12-19');
+  });
+  afterAll(() => {
+    db?.close();
+    cleanup?.();
+  });
+
+  it('after the update the money is the same: Cash statement closes at 1,91,63,751.13; nothing new is listed', () => {
+    const cash = api.accounts().find((a) => a.kind === 'cash')!;
+    expect(cash.amountPaise).toBe(1916375113);
+    expect(api.report('bankStatement', { from: null, to: null, accountId: cash.id }).totals!.balance).toBe(1916375113);
+    expect(api.accounts().map((a) => a.name)).toEqual(['Cash', 'Cheque']);
+    expect(api.cheques('all')).toEqual([]);
+    for (const k of ['estimate', 'sale_order', 'delivery_challan', 'purchase_order', 'sale_return', 'purchase_return'] as const) {
+      expect(api.listBills({ txnType: k, limit: 1 }).count, k).toBe(0);
+    }
+    expect(api.records({ kinds: ['money', 'document'] }).rows).toEqual([]);
+    expect(api.records({}).totals.netPaise).toBe(1916375113);
   });
 });

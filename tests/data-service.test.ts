@@ -77,6 +77,7 @@ describe('data service writes', () => {
       stock_adjustments: { item_id: item.id, adjustment_type: 'add', quantity_milli: 1000, adjustment_date: '2026-01-01' },
       party_item_rates: { party_id: party.id, item_id: item.id, sale_price_paise: 100 },
       payment_links: { payment_id: txn.id, bill_id: txn.id, amount_paise: 100 },
+      money_moves: { move_type: 'add', move_date: '2026-01-01', amount_paise: 100 },
       number_series: { owner_device_id: ds.deviceId, txn_type: 'sale', next_number: 1 },
       settings: { key: 'some.key', value: '1' },
     };

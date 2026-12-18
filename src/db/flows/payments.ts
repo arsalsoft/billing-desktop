@@ -56,6 +56,7 @@ export function savePayment(db: Db, ds: DataService, input: PaymentInput): SaveR
       txn_time_seconds: input.txnTimeSeconds,
       description: clean(input.description),
       payment_type_id: input.paymentTypeId,
+      payment_reference: clean(input.reference),
       total_paise: input.amountPaise,
       paid_paise: input.amountPaise,
       balance_paise: 0,

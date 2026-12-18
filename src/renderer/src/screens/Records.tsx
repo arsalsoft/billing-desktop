@@ -11,6 +11,8 @@ import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi, type Route } from '../ui';
 import { Kbd } from '../shortcut-labels';
+import { billRoute } from '../bill-routes';
+import type { BillKind } from '../../../shared/bill-kinds';
 
 const KINDS: { kind: RecordKind; label: string }[] = [
   { kind: 'sale', label: 'Sales' },
@@ -20,17 +22,23 @@ const KINDS: { kind: RecordKind; label: string }[] = [
   { kind: 'expense', label: 'Expenses' },
   { kind: 'stock', label: 'Stock adjustments' },
   { kind: 'opening', label: 'Opening balances' },
-  // Sale and purchase returns get chips when returns can be made.
+  { kind: 'sale_return', label: 'Sale returns' },
+  { kind: 'purchase_return', label: 'Purchase returns' },
+  { kind: 'document', label: 'Estimates / orders / challans' },
+  { kind: 'money', label: 'Cash / bank' },
 ];
 const KIND_LABEL: Record<string, string> = {
   sale: 'Sale', purchase: 'Purchase', payment_in: 'Payment in', payment_out: 'Payment out', expense: 'Expense',
   stock: 'Stock adjustment', opening: 'Opening balance', sale_return: 'Sale return', purchase_return: 'Purchase return',
+  money: 'Cash / bank', document: 'Estimates / orders / challans', estimate: 'Estimate', sale_order: 'Sale order', purchase_order: 'Purchase order', delivery_challan: 'Delivery challan',
 };
 const PAGE = 500;
 
 /** Where Enter on a record goes. */
 export function routeForRecord(r: RecordRow): Route | null {
   if (r.source === 'adjustment') return r.itemId ? { name: 'item', id: r.itemId } : null;
+  if (r.source === 'move') return { name: 'cashbank' };
+  if (r.kind === 'document' || r.kind === 'sale_return' || r.kind === 'purchase_return') return billRoute(r.type as BillKind, r.id);
   if (r.kind === 'sale') return { name: 'sale', id: r.id };
   if (r.kind === 'purchase') return { name: 'purchase', id: r.id };
   if (r.kind === 'payment_in') return { name: 'payment', kind: 'in', id: r.id };
@@ -204,7 +212,7 @@ export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } 
                   <td>{formatDate(r.date)}</td>
                   <td>{formatTime(r.timeSeconds)}</td>
                   <td>
-                    {r.type === 'opening_stock' ? 'Opening stock' : KIND_LABEL[r.kind]} {r.status && r.status !== 'paid' && <StatusTag status={r.status} />}
+                    {r.type === 'opening_stock' ? 'Opening stock' : r.kind === 'document' ? KIND_LABEL[r.type] : KIND_LABEL[r.kind]} {r.status && r.status !== 'paid' && <StatusTag status={r.status} />}
                   </td>
                   <td>{r.number ?? ''}</td>
                   <td><span dir="auto">{r.party ?? ''}</span></td>

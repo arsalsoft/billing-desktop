@@ -5,6 +5,7 @@ import type { DataService, Row } from '../data-service';
 import type { Db } from '../open';
 import { FlowError, checkVersion, clean, linkedTotal, refreshAll, refreshBillStatus, requireDate } from './common';
 import { takeNumber } from './numbering';
+import { BILL_KINDS, isBillKind, type BillKind } from '../../shared/bill-kinds';
 
 /**
  * Creates or edits a sale bill. Everything happens in one SQL transaction:
@@ -14,8 +15,10 @@ import { takeNumber } from './numbering';
  * changes nothing and returns the saved bill.
  */
 export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult {
-  const kind = input.kind ?? 'sale';
-  const word = kind === 'sale' ? 'sale bill' : 'purchase bill';
+  const kind: BillKind = input.kind ?? 'sale';
+  if (!isBillKind(kind)) throw new FlowError('Unknown kind of bill.');
+  const info = BILL_KINDS[kind];
+  const word = info.label.toLowerCase();
   return ds.transaction(() => {
     const existing = ds.get('transactions', input.id);
     if (existing && input.version === undefined) {
@@ -42,7 +45,25 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
       if (party.deleted_at && partyId !== existing?.party_id) throw new FlowError('This party was deleted.');
     } else {
       partyId = null;
-      if (kind === 'purchase') throw new FlowError('Pick the supplier.');
+      if (info.side === 'supplier') throw new FlowError('Pick the supplier.');
+    }
+
+    // Documents take no money; returns and bills may.
+    const received = info.money ? input.receivedPaise : 0;
+
+    // Where it comes from: a return's original bill, or the document a new bill is made from.
+    let source: Row | null = null;
+    if (input.sourceId) {
+      source = ds.get('transactions', input.sourceId) ?? null;
+      if (!source || source.deleted_at) throw new FlowError('The original entry was not found.');
+      if (info.returnOf) {
+        if (source.txn_type !== info.returnOf) throw new FlowError(`Pick a ${BILL_KINDS[info.returnOf].label.toLowerCase()} as the original bill.`);
+        if (source.party_id !== partyId) throw new FlowError('The original bill belongs to another party.');
+      } else if (!existing) {
+        const from = isBillKind(source.txn_type) ? BILL_KINDS[source.txn_type] : null;
+        if (!from?.document || from.convertsTo !== kind) throw new FlowError(`This cannot become a ${word}.`);
+        if (source.doc_status === 'converted') throw new FlowError(`${from.label} ${source.ref_number ?? ''} was already converted.`);
+      }
     }
 
     // Lines: new lines need a live item; old lines may keep a deleted item.
@@ -69,11 +90,16 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
       roundOff: input.roundOff,
     });
     if (math.discountPaise > math.subtotalPaise) throw new FlowError('Discount is more than the bill.');
-    if (input.receivedPaise < 0) throw new FlowError('Received cannot be negative.');
-    if (kind === 'sale' && !partyId && input.receivedPaise !== math.totalPaise) {
-      throw new FlowError('A walk-in sale must be paid in full. Pick a saved party to sell on credit.');
+    if (received < 0) throw new FlowError('Received cannot be negative.');
+    if (info.money && info.side === 'customer' && !partyId && received !== math.totalPaise) {
+      throw new FlowError(
+        kind === 'sale_return'
+          ? 'A walk-in return must be paid back in full. Pick a saved party to put it on their account.'
+          : 'A walk-in sale must be paid in full. Pick a saved party to sell on credit.',
+      );
     }
-    const balance = math.totalPaise - input.receivedPaise;
+    // A document has no balance: nothing is owed until it becomes a bill.
+    const balance = info.money ? math.totalPaise - received : 0;
     if (balance < 0) {
       warnings.push(`Received is Rs ${formatAmount(-balance)} more than the bill; it is kept as advance for the party.`);
     }
@@ -81,27 +107,38 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
     const fields = {
       party_id: partyId,
       // Walk-in name, or the customer's name on a counter-party sale (the bill stays with the party).
-      party_display_name: kind === 'sale' ? clean(input.walkInName) : null,
+      party_display_name: info.side === 'customer' ? clean(input.walkInName) : null,
       txn_date: input.txnDate,
       txn_time_seconds: input.txnTimeSeconds,
       due_date: input.dueDate,
       description: clean(input.description),
       payment_type_id: input.paymentTypeId,
+      payment_reference: clean(input.reference),
       discount_pct_milli: math.discountPctMilli,
       discount_paise: math.discountPaise,
       round_off_paise: math.roundOffPaise,
       total_paise: math.totalPaise,
-      paid_paise: input.receivedPaise,
+      paid_paise: received,
       balance_paise: balance,
-      payment_status: paymentStatus(math.totalPaise, balance),
+      payment_status: info.money ? paymentStatus(math.totalPaise, balance) : 'unpaid',
+      ...(info.returnOf ? { source_txn_id: source?.id ?? null } : {}),
     };
 
     let saved: Row;
     if (!existing) {
-      const ref = kind === 'sale' ? takeNumber(db, ds, 'sale') : clean(input.refNumber);
-      saved = ds.insert('transactions', { id: input.id, txn_type: kind, ref_number: ref, ...fields });
+      const ref = info.number === 'auto' ? takeNumber(db, ds, kind) : clean(input.refNumber);
+      saved = ds.insert('transactions', {
+        id: input.id,
+        txn_type: kind,
+        ref_number: ref,
+        ...fields,
+        ...(info.document ? { doc_status: 'open' } : {}),
+        ...(source && !info.returnOf ? { source_txn_id: source.id } : {}),
+      });
+      // Made from a document: the document is now Converted.
+      if (source && !info.returnOf) ds.update('transactions', source.id, { doc_status: 'converted', converted_to_id: saved.id });
     } else {
-      saved = ds.update('transactions', existing.id, kind === 'purchase' ? { ...fields, ref_number: clean(input.refNumber) } : fields);
+      saved = ds.update('transactions', existing.id, info.number === 'typed' ? { ...fields, ref_number: clean(input.refNumber) } : fields);
       // Links of another party's payments cannot stay on this bill.
       const links = db
         .prepare(`SELECT * FROM payment_links WHERE bill_id = ? AND deleted_at IS NULL ORDER BY created_at DESC`)
@@ -196,7 +233,7 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
 export function deleteSale(db: Db, ds: DataService, id: string): { warnings: string[] } {
   return ds.transaction(() => {
     const bill = ds.get('transactions', id);
-    if (!bill || (bill.txn_type !== 'sale' && bill.txn_type !== 'purchase')) throw new FlowError('Bill not found.');
+    if (!bill || !isBillKind(bill.txn_type)) throw new FlowError('Bill not found.');
     if (bill.deleted_at) return { warnings: [] };
     const warnings: string[] = [];
     const links = db
@@ -210,6 +247,8 @@ export function deleteSale(db: Db, ds: DataService, id: string): { warnings: str
     if (unlinked > 0) {
       warnings.push(`Rs ${formatAmount(unlinked)} of payments was linked to this bill. It stays with the party as advance.`);
     }
+    // A bill made from a document: the document is Open again (it can be converted again).
+    reopenSource(ds, bill);
     // Bill first, then its lines: lines deleted with the bill have deleted_at >= the bill's.
     ds.softDelete('transactions', id);
     const lines = db
@@ -225,7 +264,7 @@ export function deleteSale(db: Db, ds: DataService, id: string): { warnings: str
 export function restoreSale(db: Db, ds: DataService, id: string): void {
   ds.transaction(() => {
     const bill = ds.get('transactions', id);
-    if (!bill || (bill.txn_type !== 'sale' && bill.txn_type !== 'purchase')) throw new FlowError('Bill not found.');
+    if (!bill || !isBillKind(bill.txn_type)) throw new FlowError('Bill not found.');
     if (!bill.deleted_at) return;
     if (bill.party_id) {
       const party = ds.get('parties', bill.party_id as string);
@@ -236,7 +275,19 @@ export function restoreSale(db: Db, ds: DataService, id: string): void {
       .all(id, bill.deleted_at) as Row[];
     ds.restore('transactions', id);
     for (const l of lines) ds.restore('transaction_lines', l.id);
+    // Made from a document that is still open: it is Converted again.
+    const src = bill.source_txn_id ? ds.get('transactions', bill.source_txn_id as string) : undefined;
+    if (src && !src.deleted_at && isBillKind(src.txn_type) && BILL_KINDS[src.txn_type].document && src.doc_status !== 'converted') {
+      ds.update('transactions', src.id, { doc_status: 'converted', converted_to_id: bill.id });
+    }
     refreshBillStatus(db, ds, id);
     refreshAll(db, ds, [bill.party_id as string], lines.map((l) => l.item_id as string));
   });
+}
+
+/** The document a deleted bill was made from goes back to Open. */
+function reopenSource(ds: DataService, bill: Row): void {
+  if (!bill.source_txn_id) return;
+  const src = ds.get('transactions', bill.source_txn_id as string);
+  if (src && !src.deleted_at && src.converted_to_id === bill.id) ds.update('transactions', src.id, { doc_status: 'open', converted_to_id: null });
 }

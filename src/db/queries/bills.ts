@@ -30,8 +30,11 @@ export function linksOfPayment(db: Db, paymentId: string): LinkDetail[] {
 export function getBill(db: Db, id: string): BillDetail | undefined {
   const t = db
     .prepare(
-      `SELECT t.*, ${linkedSql('t')} AS linked, p.name AS party_name, p.deleted_at AS party_deleted
-       FROM transactions t LEFT JOIN parties p ON p.id = t.party_id WHERE t.id = ?`,
+      `SELECT t.*, ${linkedSql('t')} AS linked, p.name AS party_name, p.deleted_at AS party_deleted,
+              src.ref_number AS source_ref, conv.ref_number AS converted_ref
+       FROM transactions t LEFT JOIN parties p ON p.id = t.party_id
+       LEFT JOIN transactions src ON src.id = t.source_txn_id LEFT JOIN transactions conv ON conv.id = t.converted_to_id
+       WHERE t.id = ?`,
     )
     .get(id) as Record<string, any> | undefined;
   if (!t) return undefined;
@@ -53,6 +56,11 @@ export function getBill(db: Db, id: string): BillDetail | undefined {
     id: t.id,
     version: t.version,
     txnType: t.txn_type,
+    sourceId: t.source_txn_id ?? null,
+    sourceRef: t.source_ref ?? null,
+    docStatus: t.doc_status ?? null,
+    convertedToId: t.converted_to_id ?? null,
+    convertedToRef: t.converted_ref ?? null,
     refNumber: t.ref_number,
     partyId: t.party_id,
     partyName: t.party_display_name ?? t.party_name ?? 'Walk-in',
@@ -63,6 +71,7 @@ export function getBill(db: Db, id: string): BillDetail | undefined {
     dueDate: t.due_date,
     description: t.description,
     paymentTypeId: t.payment_type_id,
+    reference: t.payment_reference ?? null,
     lines: lines.map((l) => ({ ...l, itemDeleted: l.itemDeleted === 1 })),
     subtotalPaise: lines.reduce((a, l) => a + l.totalPaise, 0),
     discountPctMilli: t.discount_pct_milli,
@@ -92,6 +101,7 @@ export function getPayment(db: Db, id: string): PaymentDetail | undefined {
     partyName: t.party_name ?? '',
     amountPaise: t.paid_paise,
     paymentTypeId: t.payment_type_id,
+    reference: t.payment_reference ?? null,
     txnDate: t.txn_date,
     txnTimeSeconds: t.txn_time_seconds,
     description: t.description,
@@ -143,7 +153,7 @@ export function listBills(db: Db, f: BillFilter): BillList {
     .prepare(
       `SELECT t.id, t.txn_type AS txnType, t.ref_number AS refNumber, t.txn_date AS txnDate,
               ${partyNameSql('t', 'p')} AS partyName, ${total} AS totalPaise, ${received} AS receivedPaise,
-              ${due} AS duePaise, ${statusExpr} AS status, t.deleted_at AS deletedAt
+              ${due} AS duePaise, ${statusExpr} AS status, t.deleted_at AS deletedAt, t.doc_status AS docStatus
        FROM transactions t LEFT JOIN parties p ON p.id = t.party_id
        WHERE ${where}
        ORDER BY ${f.deleted ? 't.deleted_at DESC' : 't.txn_date DESC, t.txn_time_seconds DESC, t.created_at DESC'}

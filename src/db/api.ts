@@ -35,6 +35,8 @@ import { expenseCategories, expensesByCategory, getExpense } from './queries/exp
 import { listRecords, type RecordFilter } from './queries/records';
 import { homeSummary } from './queries/home';
 import { buildReport } from './exports';
+import { chequeRows, moneyByType } from './reports/business';
+import { deleteMoneyMove, saveBankAccount, saveMoneyMove, setChequeStatus, type BankAccountInput, type ChequeStatusInput, type MoneyMoveInput } from './flows/money';
 import type { ReportId, ReportParams } from '../shared/report-catalog';
 import { listCategories, listUnits, saveCategory, saveUnit } from './flows/catalog';
 
@@ -47,6 +49,20 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     businessProfile: () => getBusinessProfile(db),
     saveBusinessProfile: (p: BusinessProfileInput) => saveBusinessProfile(db, ds, p),
     addBankAccount: (name: string) => addBankAccount(db, ds, name),
+    // cash and bank
+    accounts: () => moneyByType(db),
+    saveBankAccount: (a: BankAccountInput) => saveBankAccount(db, ds, a),
+    bankAccount: (id: string) =>
+      (db
+        .prepare(
+          `SELECT id, version, name, bank_name AS bankName, account_number AS last4, opening_balance_paise AS openingPaise, opening_date AS openingDate
+           FROM payment_types WHERE id = ? AND kind = 'bank'`,
+        )
+        .get(id) as { id: string; version: number; name: string; bankName: string | null; last4: string | null; openingPaise: number; openingDate: string | null } | undefined) ?? null,
+    saveMoneyMove: (m: MoneyMoveInput) => saveMoneyMove(db, ds, m),
+    deleteMoneyMove: (id: string) => deleteMoneyMove(db, ds, id),
+    cheques: (status?: 'all' | 'open' | 'deposited' | 'cleared') => chequeRows(db, { status }),
+    setChequeStatus: (c: ChequeStatusInput) => setChequeStatus(db, ds, c),
     linkOldPayments: () => linkOldPayments(db, ds),
     restoreOldBillValues: () => restoreOldBillValues(db, ds),
     oldBillsRestoredAt: () => getSetting(db, SETTING_KEYS.oldBillsRestoredAt),

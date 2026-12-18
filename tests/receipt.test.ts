@@ -185,7 +185,7 @@ describe('receipt HTML', () => {
   });
 
   it('purchase bills: own title, "Supplier", "Paid", balances as what we owe, no "you save", no maker name', () => {
-    const doc = saleDoc({ billType: 'purchase', previousBalancePaise: -500_000, billBalancePaise: 227_000, totalBalancePaise: -273_000 });
+    const doc = saleDoc({ billType: 'purchase', previousBalancePaise: -500_000, billBalancePaise: 227_000, totalBalancePaise: -727_000 });
     for (const paper of ['thermal80', 'a4'] as const) {
       const t = text(html(doc, S, paper));
       expect(t).toContain('Purchase');

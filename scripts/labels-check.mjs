@@ -33,6 +33,8 @@ const SCREENS = [
   ['Items', 'Alt+i', '.panes'],
   ['Reports', 'Alt+r', '.report-list'],
   ['Settings', 'Alt+t', '.tabs'],
+  ['Documents', 'Alt+q', '.tabs'],
+  ['Cash & bank', 'Alt+k', '.panes'],
 ];
 const count = async () => {
   const out = {};

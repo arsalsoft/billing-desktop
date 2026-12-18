@@ -207,8 +207,8 @@ export function stockValueAt(db: Db, date: string | null): number {
 
 // ------------------------------------------------------------------- money
 
-const MONEY_IN = new Set(['sale', 'payment_in', 'purchase_return']);
-const MONEY_OUT = new Set(['purchase', 'payment_out', 'sale_return', 'expense']);
+const MONEY_IN = new Set(['sale', 'payment_in', 'purchase_return', 'move_in']);
+const MONEY_OUT = new Set(['purchase', 'payment_out', 'sale_return', 'expense', 'move_out']);
 
 interface MoneyRow {
   date: string;
@@ -217,7 +217,27 @@ interface MoneyRow {
   paymentTypeId: string | null;
 }
 
-function moneyRows(db: Db): MoneyRow[] {
+/**
+ * Every movement of money, oldest first: entries with a party or an expense, plus money moves
+ * (cash added = move_in, removed = move_out, a transfer = move_out of one account and
+ * move_in to the other).
+ */
+export function moneyRows(db: Db): MoneyRow[] {
+  const moves = db
+    .prepare(
+      `SELECT move_date AS date, move_type AS type, amount_paise AS amount, from_type_id AS fromId, to_type_id AS toId
+       FROM money_moves WHERE deleted_at IS NULL`,
+    )
+    .all() as { date: string; type: string; amount: number; fromId: string | null; toId: string | null }[];
+  const moved: MoneyRow[] = [];
+  for (const m of moves) {
+    if (m.type !== 'add') moved.push({ date: m.date, type: 'move_out', amount: m.amount, paymentTypeId: m.fromId });
+    if (m.type !== 'reduce') moved.push({ date: m.date, type: 'move_in', amount: m.amount, paymentTypeId: m.toId });
+  }
+  return [...entryMoney(db), ...moved].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+function entryMoney(db: Db): MoneyRow[] {
   return db
     .prepare(
       `SELECT t.txn_date AS date, t.txn_type AS type, CASE WHEN t.txn_type = 'expense' THEN t.total_paise ELSE t.paid_paise END AS amount,
@@ -231,8 +251,11 @@ function moneyRows(db: Db): MoneyRow[] {
 
 function paymentTypes(db: Db) {
   const types = db
-    .prepare(`SELECT id, name, kind, opening_balance_paise AS opening FROM payment_types WHERE deleted_at IS NULL ORDER BY (kind <> 'cash'), legacy_id IS NULL, legacy_id, name`)
-    .all() as { id: string; name: string; kind: string; opening: number }[];
+    .prepare(
+      `SELECT id, name, kind, opening_balance_paise AS opening, account_number AS last4 FROM payment_types
+       WHERE deleted_at IS NULL ORDER BY (kind <> 'cash'), legacy_id IS NULL, legacy_id, name`,
+    )
+    .all() as { id: string; name: string; kind: string; opening: number; last4: string | null }[];
   const cashId = types.find((t) => t.kind === 'cash')?.id ?? null;
   /** The payment type an entry counts under (none or unknown = cash). */
   const typeOf = (id: string | null) => (id && types.some((t) => t.id === id) ? id : cashId);
@@ -241,6 +264,18 @@ function paymentTypes(db: Db) {
     return !t || t.kind === 'cash';
   };
   return { types, typeOf, isCash };
+}
+
+/** Money in each payment type (cash, cheque, bank accounts) at the end of a date (null = all). */
+export function moneyByType(db: Db, asOf: string | null = null): { id: string; name: string; kind: string; last4: string | null; amountPaise: number }[] {
+  const { types, typeOf } = paymentTypes(db);
+  const money = new Map(types.map((t) => [t.id, t.opening]));
+  for (const r of moneyRows(db)) {
+    if (asOf && r.date > asOf) continue;
+    const id = typeOf(r.paymentTypeId);
+    if (id) money.set(id, (money.get(id) ?? 0) + signed(r));
+  }
+  return types.map((t) => ({ id: t.id, name: t.name, kind: t.kind, last4: t.last4, amountPaise: money.get(t.id) ?? 0 }));
 }
 
 const signed = (r: MoneyRow) => (MONEY_IN.has(r.type) ? r.amount : MONEY_OUT.has(r.type) ? -r.amount : 0);
@@ -358,11 +393,11 @@ function cashFlow(db: Db, p: ReportParams): ExportTable {
       opening: running,
       sales: of(list, 'sale'),
       paymentsIn: of(list, 'payment_in'),
-      otherIn: of(list, 'purchase_return'),
+      otherIn: of(list, 'purchase_return') + of(list, 'move_in'),
       purchases: of(list, 'purchase'),
       paymentsOut: of(list, 'payment_out'),
       expenses: of(list, 'expense'),
-      otherOut: of(list, 'sale_return'),
+      otherOut: of(list, 'sale_return') + of(list, 'move_out'),
       moneyIn: inn,
       moneyOut: out,
       closing: (running += inn - out),
@@ -377,11 +412,11 @@ function cashFlow(db: Db, p: ReportParams): ExportTable {
       { key: 'opening', header: 'Opening cash', type: 'money', width: 15 },
       { key: 'sales', header: 'Sales', type: 'money', width: 13 },
       { key: 'paymentsIn', header: 'Payments in', type: 'money', width: 13 },
-      { key: 'otherIn', header: 'Other in', type: 'money', width: 11 },
+      { key: 'otherIn', header: 'Other in (returns, cash added, transfers)', type: 'money', width: 14 },
       { key: 'purchases', header: 'Purchases', type: 'money', width: 13 },
       { key: 'paymentsOut', header: 'Payments out', type: 'money', width: 13 },
       { key: 'expenses', header: 'Expenses', type: 'money', width: 12 },
-      { key: 'otherOut', header: 'Other out', type: 'money', width: 11 },
+      { key: 'otherOut', header: 'Other out (returns, cash removed, transfers)', type: 'money', width: 14 },
       { key: 'moneyIn', header: 'Money in', type: 'money', width: 14 },
       { key: 'moneyOut', header: 'Money out', type: 'money', width: 14 },
       { key: 'closing', header: 'Closing cash', type: 'money', width: 15 },
@@ -410,14 +445,9 @@ function cashFlow(db: Db, p: ReportParams): ExportTable {
 
 function balanceSheet(db: Db, p: ReportParams): ExportTable {
   const asOf = p.date ?? null;
-  const { types, typeOf } = paymentTypes(db);
-  const money = new Map(types.map((t) => [t.id, t.opening]));
-  for (const r of moneyRows(db)) {
-    if (asOf && r.date > asOf) continue;
-    const id = typeOf(r.paymentTypeId);
-    if (id) money.set(id, (money.get(id) ?? 0) + signed(r));
-  }
-  const cash = sum(types.filter((t) => t.kind === 'cash'), (t) => money.get(t.id) ?? 0);
+  const types = moneyByType(db, asOf);
+  const money = new Map(types.map((t) => [t.id, t.amountPaise]));
+  const cash = sum(types.filter((t) => t.kind === 'cash'), (t) => t.amountPaise);
   const others = types.filter((t) => t.kind !== 'cash');
   const stock = stockValueAt(db, asOf);
   const balances = partyBalancesAt(db, asOf);
@@ -878,7 +908,175 @@ export function buildBusinessReport(db: Db, id: ReportId, p: ReportParams): Expo
       return discountReport(db, p);
     case 'expenseList':
       return expenseList(db, p);
+    case 'bankStatement':
+      return accountStatement(db, p);
+    case 'cheques':
+      return chequesTable(db, p);
     default:
       throw new Error(`Report ${id} is built elsewhere.`);
   }
+}
+
+// ------------------------------------------------------------- cash and bank
+
+const ENTRY_WORD: Record<string, string> = {
+  sale: 'Sale',
+  purchase: 'Purchase',
+  payment_in: 'Payment in',
+  payment_out: 'Payment out',
+  sale_return: 'Sale return',
+  purchase_return: 'Purchase return',
+  expense: 'Expense',
+};
+
+/** One account (cash, cheque or a bank account): every movement with a running balance. */
+function accountStatement(db: Db, p: ReportParams): ExportTable {
+  const { types, typeOf } = paymentTypes(db);
+  const account = types.find((t) => t.id === p.accountId);
+  if (!account) throw new Error('Pick an account.');
+  interface Line {
+    date: string;
+    entry: string;
+    number: string | null;
+    details: string | null;
+    inn: number;
+    out: number;
+    open: string | null;
+  }
+  const lines: Line[] = [];
+  const entries = db
+    .prepare(
+      `SELECT t.id, t.txn_type AS type, t.txn_date AS date, t.ref_number AS number, t.payment_type_id AS pt,
+              COALESCE(t.party_display_name, p.name, c.name) AS details, t.description AS note,
+              CASE WHEN t.txn_type = 'expense' THEN t.total_paise ELSE t.paid_paise END AS amount
+       FROM transactions t LEFT JOIN parties p ON p.id = t.party_id LEFT JOIN expense_categories c ON c.id = t.expense_category_id
+       WHERE t.deleted_at IS NULL AND t.txn_type IN ('sale', 'payment_in', 'purchase_return', 'purchase', 'payment_out', 'sale_return', 'expense')
+       ORDER BY t.txn_date, COALESCE(t.txn_time_seconds, 0), t.created_at`,
+    )
+    .all() as { id: string; type: string; date: string; number: string | null; pt: string | null; details: string | null; note: string | null; amount: number }[];
+  for (const e of entries) {
+    if (e.amount === 0 || typeOf(e.pt) !== account.id) continue;
+    const isIn = MONEY_IN.has(e.type);
+    const open = e.type === 'expense' ? `expense:${e.id}` : e.type === 'payment_in' || e.type === 'payment_out' ? null : `${e.type}:${e.id}`;
+    lines.push({ date: e.date, entry: ENTRY_WORD[e.type] ?? e.type, number: e.number, details: e.details ?? e.note, inn: isIn ? e.amount : 0, out: isIn ? 0 : e.amount, open });
+  }
+  const moves = db
+    .prepare(
+      `SELECT m.move_type AS type, m.move_date AS date, m.amount_paise AS amount, m.from_type_id AS fromId, m.to_type_id AS toId, m.reason,
+              ft.name AS fromName, tt.name AS toName
+       FROM money_moves m LEFT JOIN payment_types ft ON ft.id = m.from_type_id LEFT JOIN payment_types tt ON tt.id = m.to_type_id
+       WHERE m.deleted_at IS NULL AND (m.from_type_id = @a OR m.to_type_id = @a)`,
+    )
+    .all({ a: account.id }) as { type: string; date: string; amount: number; fromId: string | null; toId: string | null; reason: string | null; fromName: string | null; toName: string | null }[];
+  for (const m of moves) {
+    const isIn = m.toId === account.id;
+    const entry = m.type === 'add' ? 'Added' : m.type === 'reduce' ? 'Taken out' : isIn ? `Transfer from ${m.fromName}` : `Transfer to ${m.toName}`;
+    lines.push({ date: m.date, entry, number: null, details: m.reason, inn: isIn ? m.amount : 0, out: isIn ? 0 : m.amount, open: null });
+  }
+  lines.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  let running = account.opening;
+  const rows: Row[] = [];
+  let opening = account.opening;
+  for (const l of lines) {
+    running += l.inn - l.out;
+    if (p.from && l.date < p.from) {
+      opening = running;
+      continue;
+    }
+    if (p.to && l.date > p.to) break;
+    rows.push({ date: l.date, entry: l.entry, number: l.number, details: l.details, inn: l.inn || null, out: l.out || null, balance: running, _open: l.open });
+  }
+  const closing = rows.length ? (rows[rows.length - 1].balance as number) : opening;
+  return table(
+    'bankStatement',
+    p,
+    [
+      { key: 'date', header: 'Date', type: 'date', width: 12 },
+      { key: 'entry', header: 'Entry', type: 'text', width: 22 },
+      { key: 'number', header: 'No.', type: 'text', width: 9 },
+      { key: 'details', header: 'Party / details', type: 'text', width: 28 },
+      { key: 'inn', header: 'Money in', type: 'money', width: 14 },
+      { key: 'out', header: 'Money out', type: 'money', width: 14 },
+      { key: 'balance', header: 'Balance', type: 'money', width: 15 },
+    ],
+    [{ date: p.from, entry: 'Opening balance', balance: opening, _style: 'section' }, ...rows],
+    {
+      title: `Statement: ${account.name}${account.last4 ? ` (…${account.last4})` : ''}`,
+      filters: [`Account: ${account.name}${account.last4 ? ` ending ${account.last4}` : ''}`],
+      totals: { entry: 'Closing balance', inn: sum(rows, (r) => Number(r.inn ?? 0)), out: sum(rows, (r) => Number(r.out ?? 0)), balance: closing },
+    },
+  );
+}
+
+export interface ChequeRow {
+  id: string;
+  date: string;
+  type: string;
+  number: string | null;
+  chequeNo: string | null;
+  party: string;
+  amount: number;
+  direction: 'in' | 'out';
+  status: 'open' | 'deposited' | 'cleared';
+  statusDate: string | null;
+  depositedTo: string | null;
+}
+
+/** Entries paid by cheque (any payment type of kind cheque), with their state. */
+export function chequeRows(db: Db, p: { from?: string | null; to?: string | null; status?: string | null } = {}): ChequeRow[] {
+  return (
+    db
+      .prepare(
+        `SELECT t.id, t.txn_date AS date, t.txn_type AS type, t.ref_number AS number, t.payment_reference AS chequeNo,
+                COALESCE(t.party_display_name, p.name, 'Walk-in') AS party, t.paid_paise AS amount,
+                CASE WHEN t.txn_type IN ('sale', 'payment_in', 'purchase_return') THEN 'in' ELSE 'out' END AS direction,
+                COALESCE(t.cheque_status, 'open') AS status, t.cheque_status_date AS statusDate,
+                (SELECT tt.name FROM money_moves m JOIN payment_types tt ON tt.id = m.to_type_id
+                 WHERE m.source_txn_id = t.id AND m.deleted_at IS NULL LIMIT 1) AS depositedTo
+         FROM transactions t JOIN payment_types pt ON pt.id = t.payment_type_id LEFT JOIN parties p ON p.id = t.party_id
+         WHERE t.deleted_at IS NULL AND pt.kind = 'cheque' AND t.paid_paise > 0
+           AND t.txn_type IN ('sale', 'payment_in', 'purchase_return', 'purchase', 'payment_out', 'sale_return')
+           AND (@from IS NULL OR t.txn_date >= @from) AND (@to IS NULL OR t.txn_date <= @to)
+           AND (@status IS NULL OR COALESCE(t.cheque_status, 'open') = @status)
+         ORDER BY (COALESCE(t.cheque_status, 'open') <> 'open'), t.txn_date DESC`,
+      )
+      .all({ from: p.from ?? null, to: p.to ?? null, status: p.status && p.status !== 'all' ? p.status : null }) as ChequeRow[]
+  );
+}
+
+const CHEQUE_WORD = { open: 'Open', deposited: 'Deposited', cleared: 'Cleared' } as const;
+
+function chequesTable(db: Db, p: ReportParams): ExportTable {
+  const rows = chequeRows(db, { from: p.from, to: p.to, status: p.chequeFilter ?? 'all' });
+  return table(
+    'cheques',
+    p,
+    [
+      { key: 'date', header: 'Date', type: 'date', width: 12 },
+      { key: 'entry', header: 'Entry', type: 'text', width: 14 },
+      { key: 'chequeNo', header: 'Cheque no.', type: 'text', width: 12 },
+      { key: 'party', header: 'Party', type: 'text', width: 26 },
+      { key: 'inn', header: 'Received', type: 'money', width: 14 },
+      { key: 'out', header: 'Given', type: 'money', width: 14 },
+      { key: 'status', header: 'Status', type: 'text', width: 12 },
+      { key: 'statusDate', header: 'On', type: 'date', width: 12 },
+      { key: 'depositedTo', header: 'Into', type: 'text', width: 14 },
+    ],
+    rows.map((r) => ({
+      date: r.date,
+      entry: ENTRY_WORD[r.type] ?? r.type,
+      chequeNo: r.chequeNo ?? r.number,
+      party: r.party,
+      inn: r.direction === 'in' ? r.amount : null,
+      out: r.direction === 'out' ? r.amount : null,
+      status: CHEQUE_WORD[r.status],
+      statusDate: r.statusDate,
+      depositedTo: r.depositedTo,
+    })),
+    {
+      landscape: true,
+      totals: { party: `${rows.length} cheques`, inn: sum(rows.filter((r) => r.direction === 'in'), (r) => r.amount), out: sum(rows.filter((r) => r.direction === 'out'), (r) => r.amount) },
+      notes: [`Open: ${rows.filter((r) => r.status === 'open').length}`],
+    },
+  );
 }

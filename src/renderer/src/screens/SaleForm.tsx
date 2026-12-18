@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { BillDetail, ItemOption, PartyOption, SaleInput } from '../../../shared/api-types';
+import type { BillDetail, BillRow, ItemOption, PartyOption, SaleInput } from '../../../shared/api-types';
 import { unitChoices, unitRate } from '../../../shared/units';
 import { calcBill, lineTotal, type DiscountMode } from '../../../shared/bill-math';
 import { addDays, formatAmount, formatDate, formatQty, isoDate, secondsNow } from '../../../shared/format';
@@ -12,6 +12,8 @@ import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
 import { useReceipts, type ReceiptAction } from '../printing';
 import { saleTabs } from '../sale-tabs';
+import { BILL_KINDS, type BillKind } from '../../../shared/bill-kinds';
+import { billRoute } from '../bill-routes';
 import { Kbd } from '../shortcut-labels';
 
 interface Line {
@@ -62,6 +64,15 @@ export interface Form {
   paymentTypeId: string | null;
   /** Quantity of each item already on this bill when it was opened (for the stock warning). */
   originalQty: Record<string, number>;
+  /** A return's original bill, or the document this bill is made from */
+  sourceId: string | null;
+  sourceRef: string | null;
+  /** Documents: open / converted (and into which bill) */
+  docStatus: 'open' | 'converted' | null;
+  convertedToId: string | null;
+  convertedToRef: string | null;
+  /** Cheque number when paid by cheque */
+  reference: string;
 }
 
 const emptyLine = (): Line => ({
@@ -94,9 +105,16 @@ function rememberSaleMode(mode: SaleMode) {
   }
 }
 
-/** Sale bills, and purchase bills (kind = 'purchase': supplier, supplier bill no., purchase prices). */
-export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sale' | 'purchase'; tabId?: string }) {
-  const isPurchase = kind === 'purchase';
+/**
+ * Every kind of bill: sale, purchase, estimate, sale / purchase order, delivery challan, sale /
+ * purchase return. What differs comes from shared/bill-kinds (side, money, numbering).
+ * fromDoc: a new sale / purchase made from that document (same lines; the document is converted).
+ */
+export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; kind?: BillKind; tabId?: string; fromDoc?: string }) {
+  const info = BILL_KINDS[kind];
+  const isSale = kind === 'sale';
+  /** Supplier side: purchase prices, a supplier must be picked. */
+  const isPurchase = info.side === 'supplier';
   /** A new sale in a tab of the sale screen: its form is remembered while away. */
   const tab = tabId ? saleTabs.tabs.find((t) => t.id === tabId) : undefined;
   /** Whether this tab came back with a form (read before any effect remembers the new one). */
@@ -107,7 +125,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
   const blank = (): Form => {
     const today = isoDate();
     return {
-      mode: isPurchase ? 'credit' : lastSaleMode(),
+      mode: isSale ? lastSaleMode() : 'credit',
       id: newId(),
       refNumber: null,
       deleted: false,
@@ -131,6 +149,12 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
       receivedTouched: false,
       paymentTypeId: settings.defaultPaymentTypeId,
       originalQty: {},
+      sourceId: null,
+      sourceRef: null,
+      docStatus: null,
+      convertedToId: null,
+      convertedToRef: null,
+      reference: '',
     };
   };
   const [f, setF] = useState<Form>(() => (tab?.form as Form | null) ?? blank());
@@ -173,7 +197,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
   /** New bills start with the counter party (if the shop has one), ready for items. */
   const startNew = async () => {
     // Credit (the default, like the old program): the party is picked first.
-    if (isPurchase || lastSaleMode() === 'credit') {
+    if (!isSale || lastSaleMode() === 'credit') {
       requestAnimationFrame(() => partyRef.current?.focus());
       return;
     }
@@ -203,12 +227,12 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
       });
       return;
     }
-    if (!id) {
+    if (!id && !fromDoc) {
       startNew();
       return;
     }
     (async () => {
-      const bill = (await ui.run(api.bill(id))) as BillDetail | null | undefined;
+      const bill = (await ui.run(api.bill((id ?? fromDoc)!))) as BillDetail | null | undefined;
       if (!bill) {
         setLoading(false);
         return;
@@ -267,7 +291,42 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
         receivedTouched: true,
         paymentTypeId: bill.paymentTypeId,
         originalQty,
+        sourceId: bill.sourceId,
+        sourceRef: bill.sourceRef,
+        docStatus: bill.docStatus,
+        convertedToId: bill.convertedToId,
+        convertedToRef: bill.convertedToRef,
+        reference: bill.reference ?? '',
       });
+      if (fromDoc) {
+        // A new bill from the document: same party and lines, today's date, nothing paid yet.
+        const today = isoDate();
+        setF((cur) => ({
+          ...cur,
+          id: newId(),
+          version: undefined,
+          refNumber: null,
+          deleted: false,
+          linkedPaise: 0,
+          linkCount: 0,
+          txnDate: today,
+          txnTime: secondsNow(),
+          dueDate: addDays(today, cur.party?.paymentTermDays ?? 0),
+          receivedPaise: 0,
+          receivedTouched: false,
+          paymentTypeId: settings.defaultPaymentTypeId,
+          originalQty: {},
+          sourceId: fromDoc,
+          sourceRef: bill.refNumber,
+          docStatus: null,
+          convertedToId: null,
+          convertedToRef: null,
+          reference: '',
+          mode: !cur.party || cur.party.id === settings.counterPartyId ? 'cash' : 'credit',
+          lines: cur.lines.map((l) => ({ ...l, key: newId(), id: undefined })),
+        }));
+        setDirty(true);
+      }
       setLoading(false);
       if (!bill.deleted) requestAnimationFrame(() => partyRef.current?.focus());
     })();
@@ -286,10 +345,24 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
   const walkIn = !f.party;
   const isCounter = !isPurchase && !!f.party && f.party.id === settings.counterPartyId;
   // Received follows the total on a cash sale and stays 0 on a credit sale, until typed.
-  const received = f.receivedTouched ? f.receivedPaise : !isPurchase && f.mode === 'cash' ? math.totalPaise : 0;
+  // Documents take no money. A sale: follows the total when Cash, 0 when Credit. Others: a walk-in
+  // or counter customer settles at once; a party's entry goes on its account. Until typed.
+  const received = !info.money
+    ? 0
+    : f.receivedTouched
+      ? f.receivedPaise
+      : isSale
+        ? f.mode === 'cash'
+          ? math.totalPaise
+          : 0
+        : !isPurchase && (walkIn || isCounter)
+          ? math.totalPaise
+          : 0;
   const due = math.totalPaise - received - f.linkedPaise;
   // A purchase lowers the party's balance (we owe them); a sale raises it.
-  const balanceAfter = f.party ? f.party.balancePaise + (f.version ? 0 : (isPurchase ? -1 : 1) * (math.totalPaise - received)) : 0;
+  // + = the party owes more: sale and purchase return; - = purchase and sale return; documents 0
+  const effectSign = !info.money ? 0 : kind === 'sale' || kind === 'purchase_return' ? 1 : -1;
+  const balanceAfter = f.party ? f.party.balancePaise + (f.version ? 0 : effectSign * (math.totalPaise - received)) : 0;
 
   const shortStock = useMemo(() => {
     const want: Record<string, number> = {};
@@ -306,14 +379,14 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
 
   // ---------------------------------------------------------------- party
   const pickParty = async (p: PartyOption) => {
-    if (!isPurchase && f.mode === 'credit' && p.id === settings.counterPartyId) {
+    if (isSale && f.mode === 'credit' && p.id === settings.counterPartyId) {
       ui.toast('A credit sale needs the customer\'s own party. Switch to Cash for a counter sale.', 'warn');
       return;
     }
     const rates = isPurchase ? {} : await api.partyRates(p.id);
     update((cur) => ({
       // A party's own name means the bill goes on its account (Credit); the counter party means Cash.
-      mode: isPurchase ? cur.mode : p.id === settings.counterPartyId ? 'cash' : 'credit',
+      mode: !isSale ? cur.mode : p.id === settings.counterPartyId ? 'cash' : 'credit',
       party: p,
       partyText: p.name,
       rates,
@@ -360,7 +433,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
 
   /** Cash: the counter party (or walk-in), paid in full. Credit: pick the party, nothing received. */
   const setMode = async (mode: SaleMode) => {
-    if (isPurchase || f.mode === mode || f.deleted) return;
+    if (!isSale || f.mode === mode || f.deleted) return;
     rememberSaleMode(mode);
     if (mode === 'credit') {
       const keepParty = f.party && f.party.id !== settings.counterPartyId;
@@ -477,7 +550,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
       focusCell(f.lines[0].key, 'item');
       return;
     }
-    if (!isPurchase && f.mode === 'credit' && (!f.party || isCounter)) {
+    if (isSale && f.mode === 'credit' && (!f.party || isCounter)) {
       ui.toast('A credit sale needs the customer: pick the party (or switch to Cash).', 'error');
       partyRef.current?.focus();
       return;
@@ -488,7 +561,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
     }
     // Purchase: the price paid can become the item's purchase price.
     let updateItemPrices = false;
-    if (isPurchase) {
+    if (kind === 'purchase') {
       const changed = validLines.filter((l) => l.itemPurchasePaise !== undefined && l.pricePaise !== l.itemPurchasePaise);
       if (changed.length > 0) {
         updateItemPrices = await ui.confirm('Update item purchase price?', {
@@ -509,7 +582,9 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
     setSaving(true);
     const input: SaleInput = {
       kind,
-      refNumber: isPurchase ? f.refNumber : undefined,
+      refNumber: info.number === 'typed' ? f.refNumber : undefined,
+      sourceId: f.version === undefined || info.returnOf ? f.sourceId : undefined,
+      reference: f.reference,
       updateItemPrices,
       id: f.id,
       version: f.version,
@@ -535,12 +610,12 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
     }
     // A repeat save of the same bill (double press) changes nothing and says nothing.
     if (!r.duplicate) {
-      ui.toast(`${isPurchase ? 'Purchase' : 'Bill'} ${r.refNumber ?? ''} saved — ${formatAmount(math.totalPaise)}`);
+      ui.toast(`${info.label} ${r.refNumber ?? ''} saved — ${formatAmount(math.totalPaise)}`);
       for (const w of r.warnings) ui.toast(w, 'warn');
       // New sale bills print straight away when the shop wants that; any failure leaves the bill saved.
       // (the receipt request 'sale' covers sale and purchase bills; only sales print by themselves)
       if (then) receipts.run(then, { kind: 'sale', id: r.id });
-      else if (!isPurchase && isNew && ui.receipt!.printAfterSave) receipts.autoPrint({ kind: 'sale', id: r.id });
+      else if (isSale && isNew && ui.receipt!.printAfterSave) receipts.autoPrint({ kind: 'sale', id: r.id });
     }
     setDirty(false);
     dirtyRef.current = false;
@@ -561,7 +636,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
       savingRef.current = false;
       startNew();
     } else if (andNew) {
-      ui.replace({ name: kind }); // savingRef stays set: this form is done
+      ui.replace(billRoute(kind)); // savingRef stays set: this form is done
     } else {
       ui.back(); // savingRef stays set: this form is done
     }
@@ -599,11 +674,63 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
     const r = await ui.run(api.restoreSale(f.id).then(() => true));
     if (r) {
       ui.toast(`Bill ${f.refNumber ?? ''} restored`);
-      ui.replace({ name: kind, id: f.id });
+      ui.replace(billRoute(kind, f.id));
     }
   };
 
+  /** A document becomes a sale / purchase: a new bill with the same lines (saved when the user saves it). */
+  const convert = () => {
+    if (!info.document || !info.convertsTo || isNew || f.docStatus === 'converted') return;
+    if (dirty) {
+      ui.toast('Save the changes first.', 'warn');
+      return;
+    }
+    ui.go({ name: info.convertsTo, fromDoc: f.id });
+  };
+
+  // Returns: the party's bills of the kind returned (newest first), to pick the original one.
+  const [originals, setOriginals] = useState<BillRow[]>([]);
+  useEffect(() => {
+    if (!info.returnOf || !f.party) {
+      setOriginals([]);
+      return;
+    }
+    let live = true;
+    api.listBills({ txnType: info.returnOf, partyId: f.party.id, limit: 100 }).then((l) => live && setOriginals(l.rows));
+    return () => {
+      live = false;
+    };
+  }, [f.party?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Picking the original bill copies its lines when the return has none yet. */
+  const pickOriginal = async (billId: string | null) => {
+    const o = originals.find((x) => x.id === billId);
+    update({ sourceId: billId, sourceRef: o?.refNumber ?? null });
+    if (!billId || f.lines.some((l) => l.itemId)) return;
+    const b = await api.bill(billId);
+    if (!b) return;
+    const items = await Promise.all([...new Set(b.lines.map((l) => l.itemId).filter(Boolean) as string[])].map((i) => api.item(i)));
+    const byId = new Map(items.filter(Boolean).map((i) => [i!.id, i!]));
+    update({
+      lines: b.lines
+        .filter((l) => l.itemId && !l.itemDeleted)
+        .map((l) => ({
+          ...emptyLine(),
+          itemId: l.itemId,
+          itemText: l.itemName,
+          quantityMilli: l.quantityMilli,
+          unitId: l.unitId,
+          unitShort: l.unitShort,
+          pricePaise: l.pricePaise,
+          priceTouched: true,
+          stockMilli: byId.get(l.itemId!)?.stockMilli ?? 0,
+          baseUnitId: byId.get(l.itemId!)?.unitId ?? null,
+        })),
+    });
+  };
+  const isCheque = lookups.paymentTypes.find((p) => p.id === f.paymentTypeId)?.kind === 'cheque';
+
   useKeys({
+    'ctrl+shift+c': () => convert(),
     [FORM_KEYS.save]: () => save(false),
     [FORM_KEYS.saveAndNew]: () => save(true),
     [FORM_KEYS.print]: () => receiptAction('print'),
@@ -621,10 +748,10 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
   return (
     <div className="screen sale-screen">
       <PageHeader
-        title={isPurchase ? (f.version === undefined ? 'New purchase' : `Purchase bill ${f.refNumber ?? ''}`) : f.version === undefined ? 'New sale' : `Sale bill ${f.refNumber ?? ''}`}
+        title={f.version === undefined ? `New ${info.label.toLowerCase()}` : `${info.label} ${f.refNumber ?? ''}`}
         sub={
           <>
-            {!isPurchase && (
+            {isSale && (
               <span className="mode-switch" role="radiogroup" aria-label="Cash or credit sale">
                 <button type="button" role="radio" aria-checked={f.mode === 'cash'} className={f.mode === 'cash' ? 'on' : ''} disabled={f.deleted} onClick={() => setMode('cash')}>
                   Cash
@@ -635,7 +762,19 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
                 <Kbd>Alt+C</Kbd>
               </span>
             )}
-            {f.deleted ? <span className="tag tag-deleted">Deleted</span> : f.version !== undefined && <StatusTag status={due <= 0 ? 'paid' : due >= math.totalPaise ? 'unpaid' : 'partial'} />}
+            {f.deleted ? (
+              <span className="tag tag-deleted">Deleted</span>
+            ) : info.document ? (
+              f.version !== undefined && <span className={`tag ${f.docStatus === 'converted' ? 'tag-paid' : 'tag-partial'}`}>{f.docStatus === 'converted' ? 'Converted' : 'Open'}</span>
+            ) : (
+              f.version !== undefined && <StatusTag status={due <= 0 ? 'paid' : due >= math.totalPaise ? 'unpaid' : 'partial'} />
+            )}
+            {info.document && f.convertedToId && (
+              <button type="button" className="btn btn-link" onClick={() => ui.go(billRoute(info.convertsTo!, f.convertedToId!))}>
+                {BILL_KINDS[info.convertsTo!].label} {f.convertedToRef ?? ''}
+              </button>
+            )}
+            {!info.document && !info.returnOf && f.sourceId && <span className="muted">from no. {f.sourceRef ?? ''}</span>}
           </>
         }
       >
@@ -660,6 +799,11 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
           </>
         ) : (
           <>
+            {info.document && !isNew && f.docStatus !== 'converted' && (
+              <button type="button" className="btn btn-primary" onClick={convert} title={`Opens a new ${BILL_KINDS[info.convertsTo!].label.toLowerCase()} with these lines`}>
+                Convert to {info.convertsTo} <Kbd>Ctrl+Shift+C</Kbd>
+              </button>
+            )}
             {!isNew && (
               <button type="button" className="btn btn-danger-outline" onClick={remove}>
                 Delete <Kbd>Alt+Del</Kbd>
@@ -689,7 +833,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
               search={(t) => api.searchParties(t)}
               onPick={pickParty}
               optionKey={(p) => p.id}
-              placeholder={isPurchase ? 'Type the supplier name or phone' : f.mode === 'credit' ? 'Credit sale: type the party name or phone' : 'Type a party name or phone, or a walk-in name'}
+              placeholder={isPurchase ? 'Type the supplier name or phone' : isSale && f.mode === 'credit' ? 'Credit sale: type the party name or phone' : 'Type a party name or phone, or a walk-in name'}
               renderOption={(p) => (
                 <div className="opt">
                   <span>
@@ -698,7 +842,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
                   <Balance paise={p.balancePaise} />
                 </div>
               )}
-              extra={(t) => !isPurchase && f.mode === 'credit' ? null : isPurchase ? ({
+              extra={(t) => isSale && f.mode === 'credit' ? null : isPurchase ? ({
                 label: <span>Add new supplier: <b>{t}</b></span>,
                 pick: () => addSupplier(t),
               }) : ({
@@ -713,7 +857,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
                 ),
                 pick: () => pickWalkIn(t),
               })}
-              onEmptyEnter={isPurchase || f.mode === 'credit' ? undefined : () => pickWalkIn('')}
+              onEmptyEnter={isPurchase || (isSale && f.mode === 'credit') ? undefined : () => pickWalkIn('')}
             />
             <div className="party-info">
               {isCounter ? (
@@ -740,7 +884,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
                 <span className="muted">
                   {isPurchase
                     ? 'Pick the supplier, or type a new name to add one'
-                    : f.mode === 'credit'
+                    : isSale && f.mode === 'credit'
                       ? 'Pick the party who will pay later'
                       : f.partyText.trim()
                         ? 'Walk-in (not a saved party): must be paid in full'
@@ -750,8 +894,8 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
             </div>
           </label>
           <label className="field">
-            <span>{isPurchase ? 'Supplier bill no.' : 'Bill no.'}</span>
-            {isPurchase ? (
+            <span>{info.number === 'typed' ? 'Supplier bill no.' : `${info.document || info.returnOf ? info.label : 'Bill'} no.`}</span>
+            {info.number === 'typed' ? (
               <input value={f.refNumber ?? ''} onChange={(e) => update({ refNumber: e.target.value })} aria-label="Supplier bill number" />
             ) : (
               <input value={f.refNumber ?? 'Next number'} readOnly tabIndex={-1} className="readonly" />
@@ -770,10 +914,26 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
             <span>Time</span>
             <TimeField value={f.txnTime} onValue={(s) => update({ txnTime: s })} />
           </label>
-          <label className="field">
-            <span>Due date</span>
-            <DateField value={f.dueDate} onValue={(d) => update({ dueDate: d, dueTouched: true })} />
-          </label>
+          {info.money && !info.returnOf && (
+            <label className="field">
+              <span>Due date</span>
+              <DateField value={f.dueDate} onValue={(d) => update({ dueDate: d, dueTouched: true })} />
+            </label>
+          )}
+          {info.returnOf && (
+            <label className="field">
+              <span>Original bill (optional)</span>
+              <select value={f.sourceId ?? ''} onChange={(e) => pickOriginal(e.target.value || null)} disabled={!f.party} aria-label="Original bill">
+                <option value="">{f.party ? 'None' : 'Pick the party first'}</option>
+                {f.sourceId && !originals.some((o) => o.id === f.sourceId) && <option value={f.sourceId}>No. {f.sourceRef}</option>}
+                {originals.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    No. {o.refNumber ?? '—'} · {formatDate(o.txnDate)} · {formatAmount(o.totalPaise)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </section>
 
         <section className="card lines-card">
@@ -820,7 +980,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
                       onEmptyEnter={() => discountRef.current?.focus()}
                       onKeyDown={lineKeys(l.key, 'item')}
                     />
-                    {!isPurchase && shortStock.has(l.key) && (
+                    {isSale && shortStock.has(l.key) && (
                       <div className="line-warn">Only {formatQty(l.stockMilli + (f.originalQty[l.itemId!] ?? 0))} in stock</div>
                     )}
                     {l.itemId && f.rates[l.itemId] !== undefined && l.pricePaise === f.rates[l.itemId] && (
@@ -939,8 +1099,9 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
               <span>Total</span>
               <Money paise={math.totalPaise} />
             </div>
+            {info.money && (<>
             <div className="t-row">
-              <span>{isPurchase ? 'Paid now' : 'Received now'}</span>
+              <span>{kind === 'purchase' ? 'Paid now' : kind === 'sale_return' ? 'Paid back now' : kind === 'purchase_return' ? 'Received back now' : 'Received now'}</span>
               <span className="received-inputs">
                 <MoneyField
                   ref={receivedRef}
@@ -961,30 +1122,45 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
                 </select>
               </span>
             </div>
+            {isCheque && received > 0 && (
+              <div className="t-row">
+                <span>Cheque no.</span>
+                <input className="cheque-no" value={f.reference} onChange={(e) => update({ reference: e.target.value })} aria-label="Cheque number" />
+              </div>
+            )}
             {f.linkedPaise > 0 && (
               <div className="t-row muted">
                 <span>Paid later (linked)</span>
                 <Money paise={f.linkedPaise} />
               </div>
             )}
-            <div className={`t-row due-row ${due < 0 ? 'advance' : ''}`}>
-              <span>{due < 0 ? 'Advance (in party\'s favour)' : 'Balance due'}</span>
-              <Money paise={Math.abs(due)} />
-            </div>
-            {walkIn && due > 0 && <div className="warn-text">A walk-in sale must be paid in full.</div>}
+            {info.returnOf ? (
+              <div className="t-row due-row advance">
+                <span>{kind === 'sale_return' ? 'Off the customer\'s balance' : 'Off what the shop owes'}</span>
+                <Money paise={Math.max(0, due)} />
+              </div>
+            ) : (
+              <div className={`t-row due-row ${due < 0 ? 'advance' : ''}`}>
+                <span>{due < 0 ? 'Advance (in party\'s favour)' : 'Balance due'}</span>
+                <Money paise={Math.abs(due)} />
+              </div>
+            )}
+            {walkIn && due > 0 && <div className="warn-text">{kind === 'sale_return' ? 'A walk-in return must be paid back in full.' : 'A walk-in sale must be paid in full.'}</div>}
             {isCounter && due > 0 && (
               <div className="warn-text">
                 Rs {formatAmount(due)} left unpaid is added to the balance of {f.party!.name}.
               </div>
             )}
-            {f.dueDate && due > 0 && <div className="muted small">Due on {formatDate(f.dueDate)}</div>}
+            {f.dueDate && due > 0 && !info.returnOf && <div className="muted small">Due on {formatDate(f.dueDate)}</div>}
+            </>)}
+            {info.document && <div className="muted small">{info.label}: no stock and no balance change until it is converted.</div>}
           </div>
         </section>
       </fieldset>
 
       <ShortcutBar
         items={[
-          ...(isPurchase ? [] : [{ keys: 'Alt+C', label: 'cash / credit' }]),
+          ...(isSale ? [{ keys: 'Alt+C', label: 'cash / credit' }] : []),
           ...(tabId ? [{ keys: 'Ctrl+T', label: 'another bill' }, { keys: 'Ctrl+Tab', label: 'next bill' }, { keys: 'Ctrl+W', label: 'close bill' }] : []),
           { keys: 'Alt+A', label: 'party' },
           { keys: 'Enter', label: 'next field / pick' },

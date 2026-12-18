@@ -20,6 +20,8 @@ interface Form {
   partyText: string;
   amountPaise: number;
   paymentTypeId: string | null;
+  /** Cheque number when paid by cheque */
+  reference: string;
   txnDate: string;
   txnTime: number;
   description: string;
@@ -57,6 +59,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
     partyText: '',
     amountPaise: 0,
     paymentTypeId: ui.settings!.defaultPaymentTypeId,
+    reference: '',
     txnDate: isoDate(),
     txnTime: secondsNow(),
     description: '',
@@ -111,6 +114,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
           partyText: party?.name ?? p.partyName,
           amountPaise: p.amountPaise,
           paymentTypeId: p.paymentTypeId,
+          reference: p.reference ?? '',
           txnDate: p.txnDate,
           txnTime: p.txnTimeSeconds ?? 0,
           description: p.description ?? '',
@@ -188,6 +192,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
         partyId: f.party.id,
         amountPaise: f.amountPaise,
         paymentTypeId: f.paymentTypeId,
+        reference: f.reference,
         txnDate: f.txnDate,
         txnTimeSeconds: f.txnTime,
         description: f.description,
@@ -340,6 +345,12 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
                 ))}
               </select>
             </label>
+            {ui.lookups!.paymentTypes.find((p) => p.id === f.paymentTypeId)?.kind === 'cheque' && (
+              <label className="field">
+                <span>Cheque no.</span>
+                <input value={f.reference} onChange={(e) => update({ reference: e.target.value })} />
+              </label>
+            )}
             <label className="field">
               <span>Date</span>
               <DateField value={f.txnDate} onValue={(d) => update({ txnDate: d })} />
