@@ -63,12 +63,6 @@ export function saveAppSettings(db: Db, ds: DataService, input: AppSettings): vo
 }
 
 /** Adds a bank account as a payment type. */
-export function addBankAccount(db: Db, ds: DataService, name: string): { id: string } {
-  const n = clean(name);
-  if (!n) throw new FlowError('Enter the bank account name.');
-  return { id: ds.insert('payment_types', { kind: 'bank', name: n }).id };
-}
-
 /** Saves receipt settings (unknown or bad values fall back to defaults; texts are capped). */
 export function saveReceiptSettings(db: Db, ds: DataService, input: ReceiptSettings): ReceiptSettings {
   const cap = (t: unknown, n: number) => (typeof t === 'string' ? t.slice(0, n) : '');

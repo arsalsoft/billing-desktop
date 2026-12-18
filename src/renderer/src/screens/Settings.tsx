@@ -182,7 +182,6 @@ function BillsTab() {
   const [payType, setPayType] = useState(s.defaultPaymentTypeId ?? '');
   const [counter, setCounter] = useState<PartyOption | null>(null);
   const [counterText, setCounterText] = useState('');
-  const [bankName, setBankName] = useState('');
 
   useEffect(() => {
     if (s.counterPartyId)
@@ -201,15 +200,6 @@ function BillsTab() {
     ui.toast('Bill settings saved');
   };
   useKeys({ 'ctrl+s': () => save() });
-
-  const addBank = async () => {
-    const r = await ui.run(api.addBankAccount(bankName));
-    if (r) {
-      setBankName('');
-      await ui.reloadLookups();
-      ui.toast('Bank account added');
-    }
-  };
 
   return (
     <div className="form-grid">
@@ -270,12 +260,13 @@ function BillsTab() {
             </li>
           ))}
         </ul>
-        <div className="row">
-          <input value={bankName} placeholder="New bank account name" onChange={(e) => setBankName(e.target.value)} />
-          <button type="button" className="btn btn-small" onClick={addBank}>
-            Add bank account
+        <p className="muted small">
+          Bank accounts are added and changed in{' '}
+          <button type="button" className="btn btn-link" onClick={() => ui.go({ name: 'cashbank' })}>
+            Cash and bank
           </button>
-        </div>
+          .
+        </p>
       </section>
     </div>
   );

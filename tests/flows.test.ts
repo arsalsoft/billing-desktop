@@ -380,8 +380,8 @@ describe('settings', () => {
     expect(s.api.appSettings()).toEqual({ roundOffDefault: true, defaultPaymentTypeId: s.ids.cash, counterPartyId: null });
     s.api.saveAppSettings({ roundOffDefault: false, defaultPaymentTypeId: s.ids.bank, counterPartyId: s.ids.other });
     expect(s.api.appSettings()).toEqual({ roundOffDefault: false, defaultPaymentTypeId: s.ids.bank, counterPartyId: s.ids.other });
-    const bank = s.api.addBankAccount('Shop Bank 2');
-    expect(s.api.lookups().paymentTypes.map((p) => p.id)).toContain(bank.id);
+    // bank accounts are added in Cash and bank only (tests/documents-money.test.ts)
+    expect('addBankAccount' in s.api).toBe(false);
   });
 });
 

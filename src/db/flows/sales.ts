@@ -205,6 +205,8 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
 
     const itemIds = [...input.lines.map((l) => l.itemId), ...oldLines.map((l) => l.item_id as string)];
     refreshAll(db, ds, [partyId, existing?.party_id as string | null], itemIds);
+    // A return against its original bill also lowers that bill's due amount.
+    if (info.returnOf) linkReturn(db, ds, ds.get('transactions', saved.id)!);
 
     // Purchase: the price paid becomes the item's purchase price (when asked).
     if (kind === 'purchase' && input.updateItemPrices) {
@@ -249,6 +251,12 @@ export function deleteSale(db: Db, ds: DataService, id: string): { warnings: str
     }
     // A bill made from a document: the document is Open again (it can be converted again).
     reopenSource(ds, bill);
+    // A return: its credit no longer lowers the original bill.
+    const made = db.prepare(`SELECT * FROM payment_links WHERE payment_id = ? AND deleted_at IS NULL`).all(id) as Row[];
+    for (const l of made) {
+      ds.softDelete('payment_links', l.id);
+      refreshBillStatus(db, ds, l.bill_id as string);
+    }
     // Bill first, then its lines: lines deleted with the bill have deleted_at >= the bill's.
     ds.softDelete('transactions', id);
     const lines = db
@@ -275,6 +283,7 @@ export function restoreSale(db: Db, ds: DataService, id: string): void {
       .all(id, bill.deleted_at) as Row[];
     ds.restore('transactions', id);
     for (const l of lines) ds.restore('transaction_lines', l.id);
+    if (isBillKind(bill.txn_type) && BILL_KINDS[bill.txn_type].returnOf) linkReturn(db, ds, ds.get('transactions', id)!);
     // Made from a document that is still open: it is Converted again.
     const src = bill.source_txn_id ? ds.get('transactions', bill.source_txn_id as string) : undefined;
     if (src && !src.deleted_at && isBillKind(src.txn_type) && BILL_KINDS[src.txn_type].document && src.doc_status !== 'converted') {
@@ -290,4 +299,31 @@ function reopenSource(ds: DataService, bill: Row): void {
   if (!bill.source_txn_id) return;
   const src = ds.get('transactions', bill.source_txn_id as string);
   if (src && !src.deleted_at && src.converted_to_id === bill.id) ds.update('transactions', src.id, { doc_status: 'open', converted_to_id: null });
+}
+
+/**
+ * A return (credit / debit note) linked to its original bill lowers that bill's due amount by
+ * the return's credit (the part not paid back), at most what the bill still has due. It is
+ * kept as a link from the return to the bill, so the bill's due, status and "unpaid bills" lists
+ * follow; party balances never depend on links. An unlinked return changes no bill.
+ */
+export function linkReturn(db: Db, ds: DataService, ret: Row): void {
+  const old = db.prepare(`SELECT * FROM payment_links WHERE payment_id = ? AND deleted_at IS NULL`).all(ret.id) as Row[];
+  let want: { billId: string; amount: number } | null = null;
+  const src = ret.source_txn_id && !ret.deleted_at ? ds.get('transactions', ret.source_txn_id as string) : undefined;
+  if (src && !src.deleted_at && (ret.balance_paise as number) > 0) {
+    const due = (src.total_paise as number) - (src.paid_paise as number) - linkedTotal(db, src.id as string, ret.id as string);
+    const amount = Math.min(ret.balance_paise as number, due);
+    if (amount > 0) want = { billId: src.id as string, amount };
+  }
+  // nothing to change: no outbox rows
+  if (want && old.length === 1 && old[0].bill_id === want.billId && old[0].amount_paise === want.amount) return;
+  if (!want && old.length === 0) return;
+  const touched = new Set(old.map((l) => l.bill_id as string));
+  for (const l of old) ds.softDelete('payment_links', l.id);
+  if (want) {
+    ds.insert('payment_links', { payment_id: ret.id, bill_id: want.billId, amount_paise: want.amount });
+    touched.add(want.billId);
+  }
+  for (const b of touched) refreshBillStatus(db, ds, b);
 }

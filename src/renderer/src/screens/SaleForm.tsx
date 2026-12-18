@@ -1130,7 +1130,7 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
             )}
             {f.linkedPaise > 0 && (
               <div className="t-row muted">
-                <span>Paid later (linked)</span>
+                <span>Paid later or returned (linked)</span>
                 <Money paise={f.linkedPaise} />
               </div>
             )}

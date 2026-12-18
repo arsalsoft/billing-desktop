@@ -229,3 +229,34 @@ describe('printing documents and returns', async () => {
     expect(dn.t).toContain('Total balance now Rs 320.00 (we owe)');
   });
 });
+
+describe('a return linked to its original bill lowers that bill (review of 010)', () => {
+  it('credit note: the bill due and status go down by its credit; the party balance as before; delete / restore / edit follow', () => {
+    const sale = bill('sale', { lines: apples(3000) }); // 300 due
+    const ret = bill('sale_return', { lines: apples(1000), sourceId: sale.id }); // 100 credit
+    expect(s.api.bill(sale.id)).toMatchObject({ duePaise: 20000, status: 'partial' });
+    expect(balance(s, s.ids.customer)).toBe(20000);
+    // paying back part of it in cash: only the rest is credit on the bill
+    s.api.saveSale(s.sale({ kind: 'sale_return', id: ret.id, version: s.api.bill(ret.id)!.version, sourceId: sale.id, receivedPaise: 4000, lines: apples(1000) }));
+    expect(s.api.bill(sale.id)!.duePaise).toBe(24000);
+    expect(balance(s, s.ids.customer)).toBe(24000);
+    // more credit than the bill has due: the bill goes to 0, the rest stays with the party
+    const big = bill('sale_return', { lines: apples(5000), sourceId: sale.id });
+    expect(s.api.bill(sale.id)).toMatchObject({ duePaise: 0, status: 'paid' });
+    expect(balance(s, s.ids.customer)).toBe(24000 - 50000);
+    s.api.deleteSale(big.id);
+    expect(s.api.bill(sale.id)!.duePaise).toBe(24000);
+    s.api.restoreSale(big.id);
+    expect(s.api.bill(sale.id)!.duePaise).toBe(0);
+    // a payment can no longer be set against the part the returns took
+    expect(s.api.unpaidBills(s.ids.customer, 'in').find((b) => b.id === sale.id)).toBeUndefined();
+  });
+  it('debit note against a purchase lowers what the shop still owes on that bill; an unlinked return changes no bill', () => {
+    const pur = bill('purchase', { partyId: s.ids.other, refNumber: 'S-1', lines: apples(5000, 8000) });
+    bill('purchase_return', { partyId: s.ids.other, lines: apples(1000, 8000), sourceId: pur.id });
+    expect(s.api.bill(pur.id)).toMatchObject({ duePaise: 32000, status: 'partial' });
+    bill('purchase_return', { partyId: s.ids.other, lines: apples(1000, 8000) });
+    expect(s.api.bill(pur.id)!.duePaise).toBe(32000);
+    expect(balance(s, s.ids.other)).toBe(-24000);
+  });
+});
