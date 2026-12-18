@@ -454,3 +454,11 @@ tr.deleted-row td { color: var(--muted); text-decoration: line-through; }
 .report-table tr.r-open { cursor: pointer; }
 .report-table td.neg { color: var(--red); }
 .report-notes { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
+/* Key labels are off by default: buttons, sidebar items and tabs keep the height they have
+   with a label, so nothing moves when the labels are switched on or off. */
+.btn { min-height: 36px; }
+.btn-small { min-height: 30px; }
+.btn-big { min-height: 46px; }
+.sidebar li button { min-height: 38px; }
+.tabs button { min-height: 39px; }

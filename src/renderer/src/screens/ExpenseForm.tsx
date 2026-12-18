@@ -6,6 +6,7 @@ import { PageHeader, ShortcutBar } from '../components/common';
 import { DateField, MoneyField, TimeField } from '../components/fields';
 import { useKeys } from '../keys';
 import { useUi } from '../ui';
+import { Kbd } from '../shortcut-labels';
 
 interface Form {
   id: string;
@@ -133,20 +134,20 @@ export function ExpenseForm({ id }: { id?: string }) {
       <PageHeader title={f.version === undefined ? 'New expense' : 'Expense'} sub={f.deleted && <span className="tag tag-deleted">Deleted</span>}>
         {f.deleted ? (
           <button type="button" className="btn btn-primary" onClick={restore}>
-            Restore <kbd>Ctrl+R</kbd>
+            Restore <Kbd>Ctrl+R</Kbd>
           </button>
         ) : (
           <>
             {f.version !== undefined && (
               <button type="button" className="btn btn-danger-outline" onClick={remove}>
-                Delete <kbd>Alt+Del</kbd>
+                Delete <Kbd>Alt+Del</Kbd>
               </button>
             )}
             <button type="button" className="btn" onClick={() => save(true)}>
-              Save and new <kbd>{keyLabel(FORM_KEYS.saveAndNew)}</kbd>
+              Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
             </button>
             <button type="button" className="btn btn-primary" onClick={() => save(false)}>
-              Save <kbd>Ctrl+S</kbd>
+              Save <Kbd>Ctrl+S</Kbd>
             </button>
           </>
         )}

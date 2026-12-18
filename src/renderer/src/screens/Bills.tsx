@@ -10,6 +10,7 @@ import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { Modal, useUi, type BillsTab } from '../ui';
 import { useReceipts, type ReceiptAction } from '../printing';
+import { Kbd } from '../shortcut-labels';
 
 const TABS: { tab: BillsTab; label: string; key: string }[] = [
   { tab: 'sale', label: 'Sales', key: '1' },
@@ -104,21 +105,21 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
       <PageHeader title="Bills" sub={list && `${list.count} entries`}>
         {isBill && (
           <button type="button" className="btn" onClick={() => setChart(true)}>
-            Chart <kbd>Ctrl+G</kbd>
+            Chart <Kbd>Ctrl+G</Kbd>
           </button>
         )}
         <DownloadButton request={listRequest} />
         <button type="button" className="btn" onClick={printList} title="Prints this list on A4 (pick the printer)">
-          Print list <kbd>Ctrl+Shift+P</kbd>
+          Print list <Kbd>Ctrl+Shift+P</Kbd>
         </button>
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'sale' })}>
-          New sale <kbd>Alt+S</kbd>
+          New sale <Kbd>Alt+S</Kbd>
         </button>
       </PageHeader>
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
-            {t.label} <kbd>Alt+{t.key}</kbd>
+            {t.label} <Kbd>Alt+{t.key}</Kbd>
           </button>
         ))}
       </div>
@@ -328,7 +329,7 @@ function SalesChart({ type, from, to, onClose }: { type: 'sale' | 'purchase'; fr
       </div>
       <div className="modal-actions">
         <button type="button" className="btn" autoFocus onClick={onClose}>
-          Close <kbd>Esc</kbd>
+          Close <Kbd>Esc</Kbd>
         </button>
       </div>
     </Modal>

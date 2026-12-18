@@ -9,6 +9,7 @@ import { useKeys } from '../keys';
 import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
 import { useReceipts, type ReceiptAction } from '../printing';
+import { Kbd } from '../shortcut-labels';
 
 interface Form {
   id: string;
@@ -260,37 +261,37 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
         {!isNew && (
           <>
             <button type="button" className="btn" onClick={() => receiptAction('share')} title="Saves a PDF and opens its folder">
-              Share <kbd>Alt+W</kbd>
+              Share <Kbd>Alt+W</Kbd>
             </button>
             <button type="button" className="btn" onClick={() => receiptAction('pdf')}>
-              PDF <kbd>Alt+F</kbd>
+              PDF <Kbd>Alt+F</Kbd>
             </button>
           </>
         )}
         {f.deleted ? (
           <>
             <button type="button" className="btn" onClick={() => receiptAction('print')}>
-              Print <kbd>Ctrl+P</kbd>
+              Print <Kbd>Ctrl+P</Kbd>
             </button>
             <button type="button" className="btn btn-primary" onClick={restore}>
-              Restore <kbd>Ctrl+R</kbd>
+              Restore <Kbd>Ctrl+R</Kbd>
             </button>
           </>
         ) : (
           <>
             {f.version !== undefined && (
               <button type="button" className="btn btn-danger-outline" onClick={remove}>
-                Delete <kbd>Alt+Del</kbd>
+                Delete <Kbd>Alt+Del</Kbd>
               </button>
             )}
             <button type="button" className="btn" onClick={() => receiptAction('print')}>
-              {isNew || dirty ? 'Save and print' : 'Print'} <kbd>Ctrl+P</kbd>
+              {isNew || dirty ? 'Save and print' : 'Print'} <Kbd>Ctrl+P</Kbd>
             </button>
             <button type="button" className="btn" onClick={() => save(true)}>
-              Save and new <kbd>{keyLabel(FORM_KEYS.saveAndNew)}</kbd>
+              Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
             </button>
             <button type="button" className="btn btn-primary" onClick={() => save(false)}>
-              Save <kbd>Ctrl+S</kbd>
+              Save <Kbd>Ctrl+S</Kbd>
             </button>
           </>
         )}
@@ -373,7 +374,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
           <div className="links-head">
             <label className="check">
               <input type="checkbox" checked={f.linkOn} onChange={(e) => update({ linkOn: e.target.checked })} /> Set against unpaid{' '}
-              {billWord} <kbd>Alt+L</kbd>
+              {billWord} <Kbd>Alt+L</Kbd>
             </label>
             {f.linkOn && (
               <span className="muted">

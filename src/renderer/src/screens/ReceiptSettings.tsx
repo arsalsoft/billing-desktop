@@ -8,6 +8,7 @@ import fontRegular from '../../../../resources/fonts/NotoNaskhArabic-Regular.wof
 import { api } from '../api';
 import { useKeys } from '../keys';
 import { useUi } from '../ui';
+import { Kbd } from '../shortcut-labels';
 
 const SHOW_LABELS: { key: keyof ReceiptShow; label: string }[] = [
   { key: 'logo', label: 'Logo' },
@@ -196,7 +197,7 @@ export function ReceiptTab() {
           </label>
           <div>
             <button type="button" className="btn btn-primary" onClick={save}>
-              Save{dirty ? ' changes' : ''} <kbd>Ctrl+S</kbd>
+              Save{dirty ? ' changes' : ''} <Kbd>Ctrl+S</Kbd>
             </button>
           </div>
         </section>

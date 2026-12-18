@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DownloadFormat, DownloadProgress } from '../../../shared/ipc';
 import { useKeys } from '../keys';
 import { Modal, useUi } from '../ui';
+import { Kbd } from '../shortcut-labels';
 
 const LABELS: Record<DownloadFormat, string> = { xlsx: 'Excel (.xlsx)', pdf: 'PDF (A4)', csv: 'CSV' };
 
@@ -40,7 +41,7 @@ export function DownloadButton({ request, formats = ['xlsx', 'pdf'] }: { request
   return (
     <>
       <button type="button" className="btn" onClick={() => setOpen(true)}>
-        Download <kbd>Ctrl+Shift+D</kbd>
+        Download <Kbd>Ctrl+Shift+D</Kbd>
       </button>
       {open && (
         <Modal title="Download" onClose={() => !busy && setOpen(false)}>

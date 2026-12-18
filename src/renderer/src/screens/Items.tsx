@@ -9,6 +9,7 @@ import { Modal, useUi } from '../ui';
 import { FORM_KEYS } from '../../../shared/shortcuts';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
+import { Kbd } from '../shortcut-labels';
 
 // ---------------------------------------------------------------- list
 
@@ -27,7 +28,7 @@ export function ItemsScreen({ low, id }: { low?: boolean; id?: string } = {}) {
       <div className="tabs" role="tablist">
         {ITEM_TABS.map((t) => (
           <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
-            {t.label} <kbd>Alt+{t.key}</kbd>
+            {t.label} <Kbd>Alt+{t.key}</Kbd>
           </button>
         ))}
       </div>
@@ -81,7 +82,7 @@ function ItemsPanes({ low, id: initialId }: { low?: boolean; id?: string }) {
       <PageHeader title="Items" sub={`${rows.length} items${lowOnly ? ' at or below their minimum stock' : ''}`}>
         <DownloadButton request={() => ({ kind: 'items', search, lowOnly })} />
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'itemForm' })}>
-          New item <kbd>Ctrl+N</kbd>
+          New item <Kbd>Ctrl+N</Kbd>
         </button>
       </PageHeader>
       <div className="panes">
@@ -105,7 +106,7 @@ function ItemsPanes({ low, id: initialId }: { low?: boolean; id?: string }) {
           />
           <div className="pane-sub">
             <label className="check">
-              <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock only <kbd>Ctrl+L</kbd>
+              <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock only <Kbd>Ctrl+L</Kbd>
             </label>
           </div>
           <div className="table-wrap">
@@ -228,13 +229,13 @@ function ItemPane({ itemId, onChanged }: { itemId: string; onChanged: () => void
         </dl>
         <div className="pc-actions">
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'item', id: itemId })}>
-            Stock history <kbd>Enter</kbd>
+            Stock history <Kbd>Enter</Kbd>
           </button>
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'itemForm', id: itemId })}>
-            Edit <kbd>F2</kbd>
+            Edit <Kbd>F2</Kbd>
           </button>
           <button type="button" className="btn btn-small btn-primary" onClick={() => setAdjusting(true)}>
-            Adjust stock <kbd>Ctrl+J</kbd>
+            Adjust stock <Kbd>Ctrl+J</Kbd>
           </button>
         </div>
       </div>
@@ -329,7 +330,7 @@ function CatalogEditor({ kind }: { kind: 'category' | 'unit' }) {
     <>
       <PageHeader title={title} sub={`${rows.length} ${title.toLowerCase()}`}>
         <button type="button" className="btn btn-primary" onClick={() => setEditing({ id: null, name: '', shortName: '' })}>
-          Add {kind} <kbd>Ctrl+N</kbd>
+          Add {kind} <Kbd>Ctrl+N</Kbd>
         </button>
       </PageHeader>
       {editing && (
@@ -357,10 +358,10 @@ function CatalogEditor({ kind }: { kind: 'category' | 'unit' }) {
             </label>
           )}
           <button type="button" className="btn btn-primary" onClick={save}>
-            Save <kbd>Enter</kbd>
+            Save <Kbd>Enter</Kbd>
           </button>
           <button type="button" className="btn" onClick={() => setEditing(null)}>
-            Cancel <kbd>Esc</kbd>
+            Cancel <Kbd>Esc</Kbd>
           </button>
         </div>
       )}
@@ -468,13 +469,13 @@ export function ItemScreen({ id }: { id: string }) {
         ) : (
           <>
             <button type="button" className="btn btn-danger-outline" onClick={remove}>
-              Delete <kbd>Alt+Del</kbd>
+              Delete <Kbd>Alt+Del</Kbd>
             </button>
             <button type="button" className="btn" onClick={() => ui.go({ name: 'itemForm', id })}>
-              Edit <kbd>F2</kbd>
+              Edit <Kbd>F2</Kbd>
             </button>
             <button type="button" className="btn btn-primary" onClick={() => setAdjusting(true)}>
-              Adjust stock <kbd>Ctrl+J</kbd>
+              Adjust stock <Kbd>Ctrl+J</Kbd>
             </button>
           </>
         )}
@@ -598,10 +599,10 @@ function AdjustDialog({ item, unit, onClose }: { item: ItemDetail; unit: string;
       </div>
       <div className="modal-actions">
         <button type="button" className="btn" onClick={() => onClose(false)}>
-          Cancel <kbd>Esc</kbd>
+          Cancel <Kbd>Esc</Kbd>
         </button>
         <button type="button" className="btn btn-primary" onClick={save}>
-          Save <kbd>Ctrl+S</kbd>
+          Save <Kbd>Ctrl+S</Kbd>
         </button>
       </div>
     </Modal>
@@ -700,7 +701,7 @@ export function ItemForm({ id }: { id?: string }) {
     <div className="screen form-screen">
       <PageHeader title={id ? 'Edit item' : 'New item'} sub={stock !== null && `Stock now ${formatQty(stock)} (worked out from entries, not typed)`}>
         <button type="button" className="btn btn-primary" onClick={save}>
-          Save <kbd>Ctrl+S</kbd>
+          Save <Kbd>Ctrl+S</Kbd>
         </button>
       </PageHeader>
       <section className="card narrow">

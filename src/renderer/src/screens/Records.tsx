@@ -10,6 +10,7 @@ import { DownloadButton } from '../components/Download';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi, type Route } from '../ui';
+import { Kbd } from '../shortcut-labels';
 
 const KINDS: { kind: RecordKind; label: string }[] = [
   { kind: 'sale', label: 'Sales' },
@@ -160,7 +161,7 @@ export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } 
           <input type="checkbox" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} /> Deleted
         </label>
         <button type="button" className="btn btn-small" onClick={() => setOldest((o) => !o)}>
-          {oldest ? 'Oldest first' : 'Newest first'} <kbd>Ctrl+O</kbd>
+          {oldest ? 'Oldest first' : 'Newest first'} <Kbd>Ctrl+O</Kbd>
         </button>
       </div>
       <div className="chips" role="group" aria-label="Types">

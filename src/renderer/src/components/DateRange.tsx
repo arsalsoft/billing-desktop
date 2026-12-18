@@ -4,6 +4,7 @@ import { isoDate } from '../../../shared/format';
 import { useKeys } from '../keys';
 import { FORM_KEYS } from '../../../shared/shortcuts';
 import { DateField } from './fields';
+import { Kbd } from '../shortcut-labels';
 
 const storeKey = (screen: string) => `range:${screen}`;
 
@@ -69,7 +70,7 @@ export function DateRange({ value, onChange, hotkey = true }: { value: DateRange
   return (
     <span className="date-range">
       <button ref={buttonRef} type="button" className="btn date-range-btn" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}>
-        {rangeText(value)} <kbd>Alt+D</kbd>
+        {rangeText(value)} <Kbd>Alt+D</Kbd>
       </button>
       {open && (
         <div
@@ -139,7 +140,7 @@ export function DateRange({ value, onChange, hotkey = true }: { value: DateRange
               </label>
               {problem && <div className="warn-text small">{problem}</div>}
               <button type="button" className="btn btn-primary btn-small" onClick={() => apply('custom')}>
-                Apply <kbd>Enter</kbd>
+                Apply <Kbd>Enter</Kbd>
               </button>
             </div>
           )}

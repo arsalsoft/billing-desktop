@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatAmount } from '../../../shared/format';
+import { Kbd, useShowShortcuts } from '../shortcut-labels';
 
 /** Money for display: "Rs 1,234.50". */
 export function Money({ paise, className, sign }: { paise: number; className?: string; sign?: boolean }) {
@@ -32,11 +33,13 @@ export interface Shortcut {
 
 /** Shortcut hints along the bottom of a screen. */
 export function ShortcutBar({ items }: { items: Shortcut[] }) {
+  // shown only when Settings > General > "Show keyboard shortcuts on screen" is on
+  if (!useShowShortcuts()) return null;
   return (
     <div className="shortcut-bar">
       {items.map((s) => (
         <span key={s.keys + s.label}>
-          <kbd>{s.keys}</kbd> {s.label}
+          <Kbd>{s.keys}</Kbd> {s.label}
         </span>
       ))}
     </div>

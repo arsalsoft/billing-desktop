@@ -11,14 +11,16 @@ import type { LicenseView } from '../../../shared/ipc';
 import { ReceiptTab } from './ReceiptSettings';
 import { UpdatesAbout } from '../updates';
 import { BackupTab } from './BackupSettings';
+import { Kbd, setShowShortcutLabels, useShowShortcuts } from '../shortcut-labels';
 
-type Tab = 'business' | 'bills' | 'receipt' | 'data' | 'backup';
+type Tab = 'business' | 'bills' | 'receipt' | 'data' | 'backup' | 'general';
 const TABS: { tab: Tab; label: string; key: string }[] = [
   { tab: 'business', label: 'Business', key: '1' },
   { tab: 'bills', label: 'Bills', key: '2' },
   { tab: 'receipt', label: 'Receipt', key: '3' },
   { tab: 'data', label: 'Data', key: '4' },
   { tab: 'backup', label: 'Backup', key: '5' },
+  { tab: 'general', label: 'General', key: '6' },
 ];
 
 export function SettingsScreen() {
@@ -29,6 +31,7 @@ export function SettingsScreen() {
     'alt+3': () => setTab('receipt'),
     'alt+4': () => setTab('data'),
     'alt+5': () => setTab('backup'),
+    'alt+6': () => setTab('general'),
   });
   return (
     <div className="screen form-screen">
@@ -36,7 +39,7 @@ export function SettingsScreen() {
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
-            {t.label} <kbd>Alt+{t.key}</kbd>
+            {t.label} <Kbd>Alt+{t.key}</Kbd>
           </button>
         ))}
       </div>
@@ -45,7 +48,8 @@ export function SettingsScreen() {
       {tab === 'receipt' && <ReceiptTab />}
       {tab === 'data' && <DataTab />}
       {tab === 'backup' && <BackupTab />}
-      <ShortcutBar items={[{ keys: 'Alt+1..5', label: 'tabs' }, { keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
+      {tab === 'general' && <GeneralTab />}
+      <ShortcutBar items={[{ keys: 'Alt+1..6', label: 'tabs' }, { keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
     </div>
   );
 }
@@ -127,7 +131,7 @@ function BusinessTab() {
         </div>
         <div>
           <button type="button" className="btn btn-primary" onClick={save}>
-            Save <kbd>Ctrl+S</kbd>
+            Save <Kbd>Ctrl+S</Kbd>
           </button>
         </div>
       </section>
@@ -253,7 +257,7 @@ function BillsTab() {
         </div>
         <div>
           <button type="button" className="btn btn-primary" onClick={save}>
-            Save <kbd>Ctrl+S</kbd>
+            Save <Kbd>Ctrl+S</Kbd>
           </button>
         </div>
       </section>
@@ -408,6 +412,25 @@ function DataTab() {
           </button>
         </div>
         {last && <p>{last}</p>}
+      </section>
+    </div>
+  );
+}
+
+/** How the screens look on this computer. */
+function GeneralTab() {
+  const show = useShowShortcuts();
+  return (
+    <div className="form-grid">
+      <section className="card">
+        <h2>Screen</h2>
+        <label className="check">
+          <input type="checkbox" checked={show} onChange={(e) => setShowShortcutLabels(e.target.checked)} /> Show keyboard shortcuts on screen
+        </label>
+        <p className="muted small">
+          Off: buttons show no key labels and there is no key bar at the bottom. The keys still work; hold the mouse over a button to see its key.
+          This is set for this computer only.
+        </p>
       </section>
     </div>
   );

@@ -15,6 +15,7 @@ import { presetRange } from '../../../shared/date-presets';
 import { useReceipts } from '../printing';
 import type { RecordKind, RecordList, RecordRow } from '../../../db/queries/records';
 import { routeForRecord } from './Records';
+import { Kbd } from '../shortcut-labels';
 
 const TYPE_LABEL: Record<PartyType, string> = { customer: 'Customer', supplier: 'Supplier', both: 'Both' };
 
@@ -80,7 +81,7 @@ export function PartiesScreen({ id: initialId }: { id?: string } = {}) {
       <PageHeader title="Parties" sub={`${rows.length} parties`}>
         <DownloadButton request={() => ({ kind: 'parties', search, sort })} />
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'partyForm' })}>
-          New party <kbd>Ctrl+N</kbd>
+          New party <Kbd>Ctrl+N</Kbd>
         </button>
       </PageHeader>
       <div className="panes">
@@ -219,19 +220,19 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
         </div>
         <div className="pc-actions">
           <button type="button" className="btn btn-small" onClick={() => receipts.share(statement())} title="Saves the statement as a PDF and opens its folder, to send on WhatsApp">
-            Share statement <kbd>Alt+W</kbd>
+            Share statement <Kbd>Alt+W</Kbd>
           </button>
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'party', id: partyId })}>
-            Statement <kbd>Enter</kbd>
+            Statement <Kbd>Enter</Kbd>
           </button>
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'partyForm', id: partyId })}>
-            Edit <kbd>F2</kbd>
+            Edit <Kbd>F2</Kbd>
           </button>
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'payment', kind: 'out', partyId })}>
-            Payment out <kbd>Alt+O</kbd>
+            Payment out <Kbd>Alt+O</Kbd>
           </button>
           <button type="button" className="btn btn-small btn-primary" onClick={() => ui.go({ name: 'payment', kind: 'in', partyId })}>
-            Payment in <kbd>Alt+P</kbd>
+            Payment in <Kbd>Alt+P</Kbd>
           </button>
         </div>
       </div>
@@ -376,16 +377,16 @@ export function PartyScreen({ id }: { id: string }) {
         ) : (
           <>
             <button type="button" className="btn btn-danger-outline" onClick={remove}>
-              Delete <kbd>Alt+Del</kbd>
+              Delete <Kbd>Alt+Del</Kbd>
             </button>
             <button type="button" className="btn" onClick={() => ui.go({ name: 'partyForm', id })}>
-              Edit <kbd>F2</kbd>
+              Edit <Kbd>F2</Kbd>
             </button>
             <button type="button" className="btn" onClick={() => ui.go({ name: 'payment', kind: 'out', partyId: id })}>
-              Payment out <kbd>Alt+O</kbd>
+              Payment out <Kbd>Alt+O</Kbd>
             </button>
             <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'payment', kind: 'in', partyId: id })}>
-              Payment in <kbd>Alt+P</kbd>
+              Payment in <Kbd>Alt+P</Kbd>
             </button>
           </>
         )}
@@ -393,7 +394,7 @@ export function PartyScreen({ id }: { id: string }) {
       <div className="filters">
         <DateRange value={range} onChange={setRange} />
         <button type="button" className="btn btn-small" onClick={allDates}>
-          All dates <kbd>Ctrl+A</kbd>
+          All dates <Kbd>Ctrl+A</Kbd>
         </button>
         <span className="filter-sum">
           Opening <Balance paise={st.openingPaise} /> · Closing <Balance paise={st.closingPaise} />
@@ -401,13 +402,13 @@ export function PartyScreen({ id }: { id: string }) {
         <span className="statement-actions">
           <DownloadButton request={() => ({ kind: 'statement', partyId: id, from: range.from, to: range.to })} />
           <button type="button" className="btn btn-small" onClick={() => receipts.print(statementReq())}>
-            Print statement <kbd>Ctrl+P</kbd>
+            Print statement <Kbd>Ctrl+P</Kbd>
           </button>
           <button type="button" className="btn btn-small" onClick={() => receipts.pdf(statementReq())}>
-            PDF <kbd>Alt+F</kbd>
+            PDF <Kbd>Alt+F</Kbd>
           </button>
           <button type="button" className="btn btn-small" onClick={() => receipts.share(statementReq())}>
-            Share <kbd>Alt+W</kbd>
+            Share <Kbd>Alt+W</Kbd>
           </button>
         </span>
       </div>
@@ -564,7 +565,7 @@ export function PartyForm({ id }: { id?: string }) {
     <div className="screen form-screen">
       <PageHeader title={id ? `Edit party` : 'New party'}>
         <button type="button" className="btn btn-primary" onClick={save}>
-          Save <kbd>Ctrl+S</kbd>
+          Save <Kbd>Ctrl+S</Kbd>
         </button>
       </PageHeader>
       <div className="form-grid">

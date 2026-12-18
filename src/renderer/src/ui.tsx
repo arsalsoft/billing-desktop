@@ -5,6 +5,7 @@ import { api } from './api';
 import { saleTabs } from './sale-tabs';
 import type { ReportId } from '../../shared/report-catalog';
 import type { RecordKind } from '../../db/queries/records';
+import { Kbd } from './shortcut-labels';
 
 // ------------------------------------------------------------------- routes
 
@@ -217,10 +218,10 @@ function ConfirmDialog({ req, onDone }: { req: ConfirmRequest; onDone: (ok: bool
       {req.body && <div className="modal-body">{req.body}</div>}
       <div className="modal-actions">
         <button type="button" className="btn" onClick={() => onDone(false)}>
-          No <kbd>Esc</kbd>
+          No <Kbd>Esc</Kbd>
         </button>
         <button type="button" ref={yesRef} className={req.danger ? 'btn btn-danger' : 'btn btn-primary'} onClick={() => onDone(true)}>
-          {req.yes} <kbd>Enter</kbd>
+          {req.yes} <Kbd>Enter</Kbd>
         </button>
       </div>
     </Modal>

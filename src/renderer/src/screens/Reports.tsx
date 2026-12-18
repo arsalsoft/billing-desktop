@@ -12,6 +12,7 @@ import { DateField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi, type Route } from '../ui';
+import { Kbd } from '../shortcut-labels';
 
 const LAST_KEY = 'reports.last';
 const SHOW = 1500;
@@ -255,7 +256,7 @@ function ReportView({ id }: { id: ReportId }) {
           <span className="report-actions">
             {!waitingFor && <DownloadButton request={request} />}
             <button type="button" className="btn" disabled={!!waitingFor} onClick={print} title="Print on A4 (pick the printer)">
-              Print <kbd>Ctrl+P</kbd>
+              Print <Kbd>Ctrl+P</Kbd>
             </button>
           </span>
         </div>

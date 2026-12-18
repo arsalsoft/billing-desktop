@@ -12,6 +12,7 @@ import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
 import { useReceipts, type ReceiptAction } from '../printing';
 import { saleTabs } from '../sale-tabs';
+import { Kbd } from '../shortcut-labels';
 
 interface Line {
   key: string;
@@ -631,7 +632,7 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
                 <button type="button" role="radio" aria-checked={f.mode === 'credit'} className={f.mode === 'credit' ? 'on' : ''} disabled={f.deleted} onClick={() => setMode('credit')}>
                   Credit
                 </button>
-                <kbd>Alt+C</kbd>
+                <Kbd>Alt+C</Kbd>
               </span>
             )}
             {f.deleted ? <span className="tag tag-deleted">Deleted</span> : f.version !== undefined && <StatusTag status={due <= 0 ? 'paid' : due >= math.totalPaise ? 'unpaid' : 'partial'} />}
@@ -641,37 +642,37 @@ export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sa
         {!isNew && (
           <>
             <button type="button" className="btn" onClick={() => receiptAction('share')} title="Saves a PDF and opens its folder">
-              Share <kbd>Alt+W</kbd>
+              Share <Kbd>Alt+W</Kbd>
             </button>
             <button type="button" className="btn" onClick={() => receiptAction('pdf')}>
-              PDF <kbd>Alt+F</kbd>
+              PDF <Kbd>Alt+F</Kbd>
             </button>
           </>
         )}
         {f.deleted ? (
           <>
             <button type="button" className="btn" onClick={() => receiptAction('print')}>
-              Print <kbd>Ctrl+P</kbd>
+              Print <Kbd>Ctrl+P</Kbd>
             </button>
             <button type="button" className="btn btn-primary" onClick={restore}>
-              Restore <kbd>Ctrl+R</kbd>
+              Restore <Kbd>Ctrl+R</Kbd>
             </button>
           </>
         ) : (
           <>
             {!isNew && (
               <button type="button" className="btn btn-danger-outline" onClick={remove}>
-                Delete <kbd>Alt+Del</kbd>
+                Delete <Kbd>Alt+Del</Kbd>
               </button>
             )}
             <button type="button" className="btn" disabled={saving} onClick={() => receiptAction('print')}>
-              {isNew || dirty ? 'Save and print' : 'Print'} <kbd>Ctrl+P</kbd>
+              {isNew || dirty ? 'Save and print' : 'Print'} <Kbd>Ctrl+P</Kbd>
             </button>
             <button type="button" className="btn" disabled={saving} onClick={() => save(true)}>
-              Save and new <kbd>{keyLabel(FORM_KEYS.saveAndNew)}</kbd>
+              Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
             </button>
             <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>
-              Save <kbd>Ctrl+S</kbd>
+              Save <Kbd>Ctrl+S</Kbd>
             </button>
           </>
         )}
@@ -1053,7 +1054,7 @@ export function SaleTabs() {
           </div>
         ))}
         <button type="button" className="btn btn-small bill-tab-add" onClick={() => saleTabs.add()} title="Another bill (Ctrl+T)">
-          + <kbd>Ctrl+T</kbd>
+          + <Kbd>Ctrl+T</Kbd>
         </button>
       </div>
       <SaleForm key={active.id} tabId={active.id} />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { COMPANY } from '../../shared/brand';
 import type { LicenseView } from '../../shared/ipc';
 import logo from './assets/logo-light.png';
+import { Kbd } from './shortcut-labels';
 
 /** Shows the lock screen until this computer is activated; then the app. */
 export function LicenseGate({ children }: { children: ReactNode }) {
@@ -112,7 +113,7 @@ export function LockScreen({ status, onActivated }: { status: LicenseView; onAct
         </label>
         {error && <p className="lock-error">{error}</p>}
         <button type="button" className="btn btn-primary btn-big" disabled={busy || !key.trim()} onClick={activate}>
-          Activate <kbd>Enter</kbd>
+          Activate <Kbd>Enter</Kbd>
         </button>
         <p className="muted small">Your shop's data is safe. Nothing is changed or deleted while the app is locked.</p>
         {status.publicKeyIsTest && (

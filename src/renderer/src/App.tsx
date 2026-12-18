@@ -16,6 +16,7 @@ import { UiProvider, useUi, type Route } from './ui';
 import { LicenseGate } from './LicenseGate';
 import { UpdateBanner } from './updates';
 import { backupDot, useBackupStatus } from './backup';
+import { Kbd } from './shortcut-labels';
 
 export function App() {
   // Nothing of the shop opens (or is even read) until this computer is activated.
@@ -91,7 +92,7 @@ function Shell() {
             <li key={n.combo}>
               <button type="button" className={isActive(n, route) ? 'active' : ''} onClick={() => ui.go(n.route)}>
                 <span>{n.label}</span>
-                <kbd>{n.keys}</kbd>
+                <Kbd>{n.keys}</Kbd>
               </button>
             </li>
           ))}

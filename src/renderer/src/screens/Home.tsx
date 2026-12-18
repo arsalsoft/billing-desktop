@@ -8,6 +8,7 @@ import { DateRange, useDateRange } from '../components/DateRange';
 import { fillSeries, Spark } from '../components/Spark';
 import { useKeys } from '../keys';
 import { useUi, type Route } from '../ui';
+import { Kbd } from '../shortcut-labels';
 
 const PRIVACY_KEY = 'home.privacy';
 
@@ -69,10 +70,10 @@ export function HomeScreen() {
         <div className="home-actions">
           <DateRange value={range} onChange={setRange} />
           <button type="button" className={`btn privacy-btn ${privacy ? 'on' : ''}`} onClick={togglePrivacy} aria-pressed={privacy} title="Hide amounts (customers at the counter)">
-            <EyeIcon off={privacy} /> {privacy ? 'Hidden' : 'Privacy'} <kbd>Ctrl+H</kbd>
+            <EyeIcon off={privacy} /> {privacy ? 'Hidden' : 'Privacy'} <Kbd>Ctrl+H</Kbd>
           </button>
           <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'sale' })}>
-            New sale <kbd>Alt+S</kbd>
+            New sale <Kbd>Alt+S</Kbd>
           </button>
         </div>
       </header>
