@@ -4,7 +4,11 @@ import { createApi, type ApiImpl, type ApiMethod } from '../db/api';
 import { DataService } from '../db/data-service';
 import { FlowError } from '../db/flows/common';
 import { linkOldPaymentsOnce } from '../db/flows/old-payments';
-import { openDatabase, type Db } from '../db/open';
+import { MigrationError, openDatabase, type Db } from '../db/open';
+import { appMadeSales, prepareImport, switchToImported } from '../db/import-switch';
+import { dialog } from 'electron';
+import { UpdateService } from './update/service';
+import { safetyCopyBeforeMigrate } from './update/safety';
 import type { AppInfo } from '../shared/api-types';
 import { PRODUCT_NAME, WINDOW_TITLE } from '../shared/brand';
 import { isoDate } from '../shared/format';
@@ -24,6 +28,11 @@ let api: ApiImpl | null = null;
 let win: BrowserWindow | null = null;
 let license: LicenseManager;
 let backup: BackupService | null = null;
+let updates: UpdateService | null = null;
+/** Set when the shop data could not be opened after an update: nothing else starts. */
+let shopProblem: string | null = null;
+
+const safetyDir = () => join(app.getPath('userData'), 'safety');
 
 const LOCKED_MESSAGE = 'This computer is not activated.';
 const unlocked = () => !!license && license.status.unlocked;
@@ -33,8 +42,20 @@ const unlocked = () => !!license && license.status.unlocked;
  * does not open, migrate or change the data in any way.
  */
 function openShop(): void {
-  if (db) return;
-  db = openDatabase(databasePath());
+  if (db || shopProblem) return;
+  const path = databasePath();
+  try {
+    db = openDatabase(path, {
+      // Before a newer app changes the data: a safety copy of it as it was.
+      beforeMigrate: (d) => safetyCopyBeforeMigrate(d, path, safetyDir(), `before-${app.getVersion()}`),
+    });
+  } catch (err) {
+    // The data stays exactly as it was (migrations run in one transaction). No sync starts.
+    console.error(err);
+    shopProblem = err instanceof MigrationError ? 'Update problem, call ArsalSoft.' : `The shop data could not be opened, call ArsalSoft. (${(err as Error).message})`;
+    db = null;
+    return;
+  }
   ds = new DataService(db);
   // Databases imported before this step existed: set old payments against old bills once.
   const linked = linkOldPaymentsOnce(db, ds);
@@ -120,9 +141,59 @@ if (!app.requestSingleInstanceLock()) {
     if (unlocked()) openShop();
 
     ipcMain.handle('license:status', () => licenseView());
+    ipcMain.handle('app:problem', () => shopProblem);
+
+    // Setup day: import the old program's data file into a new database, check it, switch only if clean.
+    ipcMain.handle('data:importOld', async () => {
+      if (!unlocked() || !db) return { ok: false, error: LOCKED_MESSAGE };
+      const made = appMadeSales(db);
+      if (made > 0) return { ok: false, error: `This computer already has ${made} sales made in this app. Old data cannot replace live data.` };
+      const pick = await dialog.showOpenDialog(win!, { title: 'Old data file', properties: ['openFile'], filters: [{ name: 'Old data', extensions: ['vyp'] }, { name: 'All files', extensions: ['*'] }] });
+      if (pick.canceled || !pick.filePaths[0]) return { ok: false, error: '' };
+      try {
+        const prepared = prepareImport(pick.filePaths[0], join(app.getPath('userData'), 'imports'));
+        const result = {
+          tables: prepared.summary.tables,
+          unmapped: prepared.summary.unmapped.length,
+          checks: prepared.check.checks,
+          differences: prepared.check.differences.slice(0, 50),
+          clean: prepared.clean,
+        };
+        if (!prepared.clean) return { ok: true, switched: false, ...result };
+        // Switch: stop everything that uses the database, swap the files, open again.
+        if (appMadeSales(db) > 0) return { ok: false, error: 'Sales were made meanwhile; nothing was changed.' };
+        backup?.stop();
+        backup = null;
+        db.close();
+        db = null;
+        ds = null;
+        api = null;
+        const kept = switchToImported(databasePath(), prepared.path, safetyDir());
+        openShop();
+        return { ok: true, switched: true, keptOldAt: kept, ...result };
+      } catch (err) {
+        console.error(err);
+        if (!db) openShop(); // keep the app working on the database it had
+        return { ok: false, error: `Import failed: ${(err as Error).message}` };
+      }
+    });
+
+    // Updates: checked after the lock check, in the installed app only.
+    updates = new UpdateService({
+      getDb: () => db,
+      safetyDir: safetyDir(),
+      onChange: () => win?.webContents.send('update:changed'),
+      log: (m) => console.log(`[update] ${m}`),
+    });
+    ipcMain.handle('update:status', () => updates!.status());
+    ipcMain.handle('update:check', () => updates!.check());
+    ipcMain.handle('update:restart', () => updates!.restartNow());
     ipcMain.handle('license:activate', (_e, key: string) => {
       const r = license.activate(String(key ?? ''));
-      if (r.ok) openShop();
+      if (r.ok) {
+        openShop();
+        if (!shopProblem) updates?.start();
+      }
       return { ok: r.ok, error: r.ok ? null : r.error, status: licenseView() };
     });
     ipcMain.handle('license:copyCode', () => {
@@ -184,6 +255,7 @@ if (!app.requestSingleInstanceLock()) {
     powerMonitor.on('resume', () => backup?.kick());
 
     createWindow();
+    if (unlocked() && !shopProblem) updates.start();
 
     // Revocation list (online only; offline keeps working), then a check every hour
     // (expiry, latest time seen).

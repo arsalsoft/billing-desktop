@@ -3,6 +3,18 @@ import { contextBridge, ipcRenderer } from 'electron';
 // Doors into the main process: app info, api calls by name, and receipts (print / PDF).
 contextBridge.exposeInMainWorld('shop', {
   appInfo: () => ipcRenderer.invoke('app:info'),
+  problem: () => ipcRenderer.invoke('app:problem'),
+  importOld: () => ipcRenderer.invoke('data:importOld'),
+  update: {
+    status: () => ipcRenderer.invoke('update:status'),
+    check: () => ipcRenderer.invoke('update:check'),
+    restart: () => ipcRenderer.invoke('update:restart'),
+    onChanged: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on('update:changed', listener);
+      return () => ipcRenderer.removeListener('update:changed', listener);
+    },
+  },
   license: {
     status: () => ipcRenderer.invoke('license:status'),
     activate: (key: string) => ipcRenderer.invoke('license:activate', key),

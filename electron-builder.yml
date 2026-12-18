@@ -1,6 +1,8 @@
-# Windows installer settings. The product name comes from package.json "productName".
-# Auto-update from GitHub Releases is planned; add a `publish:` block when that task comes.
+# Windows installer for ArsalSoft Billing (NSIS, x64, per user, no admin needed).
+# Built and published by .github/workflows/release.yml on a version tag.
 appId: com.arsalsoft.billing
+productName: ArsalSoft Billing
+copyright: ArsalSoft
 directories:
   output: release
   buildResources: resources
@@ -8,16 +10,37 @@ files:
   - out/**
   - resources/**
   - package.json
+  - CHANGELOG.md
+  # never packed (the build check below also fails if any slip in)
+  - '!**/*.pem'
+  - '!**/.env'
+  - '!**/.env.*'
+  - '!**/google-client*.json'
+  - '!**/*.db'
+  - '!**/*.vyp'
+  - '!**/*.vyb'
 asarUnpack:
   - node_modules/better-sqlite3/**
+afterPack: scripts/pack-guard.cjs
 win:
   icon: resources/icon.ico
   target:
     - target: nsis
       arch: [x64]
 nsis:
-  oneClick: false
+  oneClick: true
   perMachine: false
-  allowToChangeInstallationDirectory: true
+  # Shop data lives in %APPDATA%\ArsalSoft Billing\ and stays when the app is removed.
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: ArsalSoft Billing
   installerIcon: resources/icon.ico
   uninstallerIcon: resources/icon.ico
+  artifactName: ArsalSoft-Billing-Setup-${version}.${ext}
+# Auto-update reads the public GitHub releases (no token in the app).
+publish:
+  provider: github
+  owner: arsalsoft
+  repo: billing-desktop
+  releaseType: release

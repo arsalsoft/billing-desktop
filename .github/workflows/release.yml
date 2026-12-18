@@ -1,0 +1,82 @@
+name: Release
+
+# A version tag (v1.2.3) builds the Windows installer and publishes it, with latest.yml and
+# the blockmap, to the GitHub Release of that tag. The installed apps update from there.
+# Run by hand with dry_run (default) to build the installer as a workflow artifact only.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build only: upload the installer as a workflow artifact, no release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Windows on this runner
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          "Runner: $($os.Caption) $($os.Version) (build $($os.BuildNumber))" | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+
+      - name: Tag matches package.json version
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} does not match package.json version $v"; exit 1; }
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+
+      - name: Build the app
+        run: npx electron-vite build
+
+      - name: Release notes for this version (from CHANGELOG.md)
+        shell: bash
+        run: node scripts/release-notes.mjs > release-notes.md
+
+      # electron-builder rebuilds better-sqlite3 for Electron on Windows and runs the pack guard.
+      - name: Build installer (dry run, no release)
+        if: env.DRY_RUN == 'true'
+        run: npx electron-builder --win --x64 --publish never -c.releaseInfo.releaseNotesFile=release-notes.md
+
+      - name: Build installer and publish the release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win --x64 --publish always -c.releaseInfo.releaseNotesFile=release-notes.md
+
+      - name: Installer size
+        shell: pwsh
+        run: |
+          Get-ChildItem release -File | Where-Object { $_.Name -match '\.(exe|yml|blockmap)$' } | ForEach-Object {
+            "$($_.Name): $([math]::Round($_.Length / 1MB, 1)) MB"
+          } | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+
+      - name: Keep the installer as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error

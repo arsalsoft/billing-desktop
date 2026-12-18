@@ -31,9 +31,30 @@ export interface PrinterEntry {
 }
 
 /** What the preload script exposes as window.shop. */
+export interface UpdateView {
+  phase: 'disabled' | 'idle' | 'checking' | 'downloading' | 'ready';
+  currentVersion: string;
+  availableVersion: string | null;
+  progressPercent: number | null;
+  lastCheckAt: string | null;
+  lastError: string | null;
+  newNotes: string | null;
+  currentNotes: string | null;
+}
+
 export interface ShopBridge {
   /** null while locked. */
   appInfo(): Promise<AppInfo>;
+  /** A message when the shop data could not be opened (e.g. a failed update); null when fine. */
+  problem(): Promise<string | null>;
+  /** Settings > Data > Import old data (setup day). error '' = cancelled. */
+  importOld(): Promise<ImportOldResult>;
+  update: {
+    status(): Promise<UpdateView>;
+    check(): Promise<UpdateView>;
+    restart(): Promise<void>;
+    onChanged(cb: () => void): () => void;
+  };
   license: {
     status(): Promise<LicenseView>;
     activate(key: string): Promise<{ ok: boolean; error: string | null; status: LicenseView }>;
@@ -120,3 +141,16 @@ export interface DownloadProgress {
   done: number;
   total: number;
 }
+
+export type ImportOldResult =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      switched: boolean;
+      keptOldAt?: string | null;
+      clean: boolean;
+      unmapped: number;
+      tables: Record<string, { read: number; written: number }>;
+      checks: { name: string; compared: number; differences: number }[];
+      differences: string[];
+    };

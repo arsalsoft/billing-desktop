@@ -6,8 +6,12 @@ import logo from './assets/logo-light.png';
 /** Shows the lock screen until this computer is activated; then the app. */
 export function LicenseGate({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<LicenseView | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(() => {
-    window.shop.license.status().then(setStatus);
+    window.shop.license.status().then((s) => {
+      setStatus(s);
+      if (s.unlocked) window.shop.problem().then(setProblem);
+    });
   }, []);
   useEffect(() => {
     load();
@@ -15,7 +19,8 @@ export function LicenseGate({ children }: { children: ReactNode }) {
   }, [load]);
 
   if (!status) return <div className="loading">Starting…</div>;
-  if (!status.unlocked) return <LockScreen status={status} onActivated={setStatus} />;
+  if (!status.unlocked) return <LockScreen status={status} onActivated={(s) => { setStatus(s); window.shop.problem().then(setProblem); }} />;
+  if (problem) return <ProblemScreen text={problem} />;
   return (
     <div className="app-frame">
       <LicenseBanner status={status} />
@@ -113,6 +118,20 @@ export function LockScreen({ status, onActivated }: { status: LicenseView; onAct
         {status.publicKeyIsTest && (
           <p className="lock-test">Test activation key in this build: not for giving to a shop.</p>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** The shop data could not be opened (e.g. an update could not change it): nothing else opens. */
+function ProblemScreen({ text }: { text: string }) {
+  return (
+    <div className="lock-screen">
+      <div className="lock-card">
+        <img className="lock-logo" src={logo} alt={COMPANY} />
+        <h1>{text}</h1>
+        <p>The shop's data has not been changed. It is kept exactly as it was before the update.</p>
+        <p className="muted small">Saving and backup are stopped until ArsalSoft has looked at it.</p>
       </div>
     </div>
   );

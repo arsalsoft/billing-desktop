@@ -66,6 +66,8 @@ interface Ui {
   run: <T>(p: Promise<T>) => Promise<T | undefined>;
   /** A form with unsaved changes sets this; leaving the screen asks first. */
   setLeaveGuard: (fn: (() => boolean) | null) => void;
+  /** True while a bill or form has unsaved changes. */
+  hasUnsavedWork: () => boolean;
 }
 
 const UiContext = createContext<Ui | null>(null);
@@ -150,6 +152,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     go: (r) => leave(() => setStack((s) => [...s, r].slice(-30))),
     replace: (r) => leave(() => setStack((s) => [...s.slice(0, -1), r])),
     back: () => leave(() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s))),
+    hasUnsavedWork: () => !!guard.current?.(),
     setLeaveGuard: (fn) => {
       guard.current = fn;
     },

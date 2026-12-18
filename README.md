@@ -65,6 +65,12 @@ Records (Alt+E), Purchase (Alt+U), Expense (Alt+X). Every list and report has Do
     npm run import:legacy -- <old data file> <new database file>
     npm run import:verify -- <old data file> <new database file>
 
+## Install and release
+
+See `docs/install.md`: the one-command install for a shop laptop, where data lives,
+setup day over SSH, updates, and how to make a release (`npm run release -- patch`,
+then push main and the tag; GitHub Actions builds and publishes).
+
 ## Windows installer
 
 Settings are in `electron-builder.yml`. The product name is `productName`

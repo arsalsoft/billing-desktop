@@ -18,13 +18,15 @@
     "import:verify": "npm run native:node --silent && tsx src/import/cli-verify.ts",
     "native:node": "node scripts/ensure-native-node.mjs",
     "native:electron": "electron-builder install-app-deps",
-    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:win": "npx electron-vite build && electron-builder --win --x64 --publish never",
     "license:keygen": "node tools/license/keygen.mjs",
     "license:make": "node tools/license/make.mjs",
-    "license:check": "node tools/license/check.mjs"
+    "license:check": "node tools/license/check.mjs",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
+    "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

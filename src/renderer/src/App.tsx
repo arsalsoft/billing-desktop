@@ -14,6 +14,7 @@ import { RecordsScreen } from './screens/Records';
 import { SettingsScreen } from './screens/Settings';
 import { UiProvider, useUi, type Route } from './ui';
 import { LicenseGate } from './LicenseGate';
+import { UpdateBanner } from './updates';
 import { backupDot, useBackupStatus } from './backup';
 
 export function App() {
@@ -102,6 +103,7 @@ function Shell() {
         </div>
       </nav>
       <main className="content" key={ui.routeKey}>
+        <UpdateBanner />
         {ui.lookups && ui.settings && ui.receipt ? <Screen route={route} /> : <div className="loading">Loading…</div>}
       </main>
     </div>

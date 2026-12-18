@@ -327,3 +327,7 @@ ul.plain { margin: 0; padding-left: 18px; }
 tr.deleted-row td { color: var(--muted); text-decoration: line-through; }
 
 .toast-actions { display: flex; gap: 6px; }
+
+/* updates */
+.update-banner { display: flex; gap: 10px; align-items: center; padding: 6px 18px; background: #dcfce7; color: #14532d; font-weight: 600; }
+.release-notes { white-space: pre-wrap; font-family: inherit; font-size: 13px; margin: 0; background: #f8fafc; padding: 8px 10px; border-radius: 6px; }

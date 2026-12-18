@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BusinessProfile, OldPaymentLinkResult, PartyOption } from '../../../shared/api-types';
+import type { ImportOldResult } from '../../../shared/ipc';
 import { formatAmount } from '../../../shared/format';
 import { api } from '../api';
 import { Balance, PageHeader, ShortcutBar } from '../components/common';
@@ -8,6 +9,7 @@ import { useKeys } from '../keys';
 import { useUi } from '../ui';
 import type { LicenseView } from '../../../shared/ipc';
 import { ReceiptTab } from './ReceiptSettings';
+import { UpdatesAbout } from '../updates';
 import { BackupTab } from './BackupSettings';
 
 type Tab = 'business' | 'bills' | 'receipt' | 'data' | 'backup';
@@ -163,6 +165,7 @@ function BusinessTab() {
             </>
           )}
         </dl>
+        <UpdatesAbout />
       </section>
     </div>
   );
@@ -274,6 +277,67 @@ function BillsTab() {
   );
 }
 
+function ImportOld() {
+  const ui = useUi();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ImportOldResult | null>(null);
+  const run = async () => {
+    const ok = await ui.confirm('Import old data?', {
+      yes: 'Pick the file',
+      body: (
+        <>
+          <p>Pick the old program's data file (.vyp). It is only read.</p>
+          <p>The data goes into a new database and is checked. The app switches to it only if the check finds no differences; the current data is kept in the safety folder.</p>
+          <p className="muted small">Not possible once sales have been made in this app.</p>
+        </>
+      ),
+    });
+    if (!ok) return;
+    setBusy(true);
+    const r = await window.shop.importOld();
+    setBusy(false);
+    if (!r.ok) {
+      if (r.error) ui.toast(r.error, 'error');
+      return;
+    }
+    setResult(r);
+    if (r.switched) {
+      ui.toast('Old data imported and checked. The app now uses it.');
+      setTimeout(() => window.location.reload(), 1500);
+    } else ui.toast('The check found differences: the app keeps its current data.', 'warn');
+  };
+  return (
+    <section className="card">
+      <h2>Import old data (setup day)</h2>
+      <p className="muted small">Brings in the data file of the shop's old program. Only for a new installation.</p>
+      <div>
+        <button type="button" className="btn" disabled={busy} onClick={run}>
+          {busy ? 'Importing and checking…' : 'Import old data'}
+        </button>
+      </div>
+      {result && result.ok && (
+        <div>
+          <p>
+            <b>{result.switched ? 'Imported and switched.' : 'Not switched: the check found differences.'}</b> Rows not mapped: {result.unmapped}.
+          </p>
+          <table className="list">
+            <tbody>
+              {result.checks.map((c) => (
+                <tr key={c.name}>
+                  <td>{c.name}</td>
+                  <td className="c-num">{c.compared} compared</td>
+                  <td className={`c-num ${c.differences ? 'low' : ''}`}>{c.differences} differences</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {result.differences.length > 0 && <pre className="release-notes">{result.differences.join('\n')}</pre>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function DataTab() {
   const ui = useUi();
   const [ranAt, setRanAt] = useState<string | null>(null);
@@ -307,6 +371,7 @@ function DataTab() {
 
   return (
     <div className="form-grid">
+      <ImportOld />
       <section className="card">
         <h2>Old bills: set old payments against old bills</h2>
         <p className="muted">
