@@ -1,0 +1,24 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# dependencies and outputs
+node_modules/
+dist/
+build/
+out/
+release/
+coverage/
+*.log
+.DS_Store
+__pycache__/
+.venv/
+
+# shop data and databases (never commit)
+*.vyp
+*.vyb
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

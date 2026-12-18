@@ -1,0 +1,18 @@
+# Windows installer settings. The product name comes from package.json "productName".
+# Auto-update from GitHub Releases is planned; add a `publish:` block when that task comes.
+appId: com.shopbilling.desktop
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - node_modules/better-sqlite3/**
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

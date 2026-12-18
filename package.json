@@ -1,0 +1,42 @@
+{
+  "name": "shop-billing",
+  "productName": "Shop Billing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Billing and stock app for the shop.",
+  "author": "Arslan",
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "npm run native:electron && electron-vite dev",
+    "build": "npm run typecheck && electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run native:node && vitest run",
+    "test:watch": "vitest",
+    "import:legacy": "npm run native:node --silent && tsx src/import/cli-import.ts",
+    "import:verify": "npm run native:node --silent && tsx src/import/cli-verify.ts",
+    "native:node": "node scripts/ensure-native-node.mjs",
+    "native:electron": "electron-builder install-app-deps",
+    "dist:win": "npm run build && electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
