@@ -1,0 +1,209 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { AppInfo, AppSettings, Lookups } from '../../shared/api-types';
+import { api } from './api';
+
+// ------------------------------------------------------------------- routes
+
+export type Route =
+  | { name: 'home' }
+  | { name: 'sale'; id?: string }
+  | { name: 'payment'; kind: 'in' | 'out'; id?: string; partyId?: string }
+  | { name: 'parties' }
+  | { name: 'party'; id: string }
+  | { name: 'partyForm'; id?: string }
+  | { name: 'items' }
+  | { name: 'item'; id: string }
+  | { name: 'itemForm'; id?: string }
+  | { name: 'bills'; tab?: BillsTab }
+  | { name: 'reports' }
+  | { name: 'settings' };
+
+export type BillsTab = 'sale' | 'payment_in' | 'payment_out' | 'deleted';
+
+// -------------------------------------------------------------- app context
+
+interface Toast {
+  id: number;
+  text: string;
+  kind: 'ok' | 'warn' | 'error';
+}
+
+interface ConfirmRequest {
+  title: string;
+  body?: ReactNode;
+  yes: string;
+  danger?: boolean;
+  resolve: (ok: boolean) => void;
+}
+
+interface Ui {
+  info: AppInfo | null;
+  lookups: Lookups | null;
+  settings: AppSettings | null;
+  reloadLookups: () => Promise<void>;
+  route: Route;
+  /** Changes whenever a different screen is shown (used as a React key). */
+  routeKey: string;
+  /** Opens a screen on top of the current one. */
+  go: (r: Route) => void;
+  /** Replaces the current screen. */
+  replace: (r: Route) => void;
+  back: () => void;
+  toast: (text: string, kind?: Toast['kind']) => void;
+  confirm: (title: string, opts?: { body?: ReactNode; yes?: string; danger?: boolean }) => Promise<boolean>;
+  /** Runs a request; shows its error as a toast and returns undefined on failure. */
+  run: <T>(p: Promise<T>) => Promise<T | undefined>;
+  /** A form with unsaved changes sets this; leaving the screen asks first. */
+  setLeaveGuard: (fn: (() => boolean) | null) => void;
+}
+
+const UiContext = createContext<Ui | null>(null);
+
+export function useUi(): Ui {
+  const ui = useContext(UiContext);
+  if (!ui) throw new Error('UiProvider missing');
+  return ui;
+}
+
+export function UiProvider({ children }: { children: ReactNode }) {
+  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [lookups, setLookups] = useState<Lookups | null>(null);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [ask, setAsk] = useState<ConfirmRequest | null>(null);
+  const toastId = useRef(0);
+  const guard = useRef<(() => boolean) | null>(null);
+  const leaving = useRef(false);
+
+  const reloadLookups = useCallback(async () => {
+    const [l, s] = await Promise.all([api.lookups(), api.appSettings()]);
+    setLookups(l);
+    setSettings(s);
+  }, []);
+
+  useEffect(() => {
+    window.shop.appInfo().then(setInfo);
+    reloadLookups();
+  }, [reloadLookups]);
+
+  const toast = useCallback((text: string, kind: Toast['kind'] = 'ok') => {
+    const id = ++toastId.current;
+    setToasts((t) => [...t, { id, text, kind }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'ok' ? 3500 : 8000);
+  }, []);
+
+  const confirm = useCallback(
+    (title: string, opts: { body?: ReactNode; yes?: string; danger?: boolean } = {}) =>
+      new Promise<boolean>((resolve) => setAsk({ title, body: opts.body, yes: opts.yes ?? 'Yes', danger: opts.danger, resolve })),
+    [],
+  );
+
+  const run = useCallback(
+    async <T,>(p: Promise<T>): Promise<T | undefined> => {
+      try {
+        return await p;
+      } catch (err) {
+        toast((err as Error).message, 'error');
+        return undefined;
+      }
+    },
+    [toast],
+  );
+
+  /** Asks before leaving a form with unsaved changes. */
+  const leave = async (then: () => void) => {
+    if (leaving.current) return;
+    if (guard.current?.()) {
+      leaving.current = true;
+      const ok = await confirm('Leave without saving?', { body: 'What you typed on this screen will be lost.', yes: 'Leave', danger: true });
+      leaving.current = false;
+      if (!ok) return;
+    }
+    guard.current = null;
+    then();
+  };
+
+  const ui: Ui = {
+    info,
+    lookups,
+    settings,
+    reloadLookups,
+    route: stack[stack.length - 1],
+    routeKey: `${stack.length}:${JSON.stringify(stack[stack.length - 1])}`,
+    go: (r) => leave(() => setStack((s) => [...s, r].slice(-30))),
+    replace: (r) => leave(() => setStack((s) => [...s.slice(0, -1), r])),
+    back: () => leave(() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s))),
+    setLeaveGuard: (fn) => {
+      guard.current = fn;
+    },
+    toast,
+    confirm,
+    run,
+  };
+
+  return (
+    <UiContext.Provider value={ui}>
+      {children}
+      <div className="toasts" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast toast-${t.kind}`}>
+            {t.text}
+          </div>
+        ))}
+      </div>
+      {ask && (
+        <ConfirmDialog
+          req={ask}
+          onDone={(ok) => {
+            ask.resolve(ok);
+            setAsk(null);
+          }}
+        />
+      )}
+    </UiContext.Provider>
+  );
+}
+
+function ConfirmDialog({ req, onDone }: { req: ConfirmRequest; onDone: (ok: boolean) => void }) {
+  const yesRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    yesRef.current?.focus();
+    return () => prev?.focus?.();
+  }, []);
+  return (
+    <Modal title={req.title} onClose={() => onDone(false)}>
+      {req.body && <div className="modal-body">{req.body}</div>}
+      <div className="modal-actions">
+        <button type="button" className="btn" onClick={() => onDone(false)}>
+          No <kbd>Esc</kbd>
+        </button>
+        <button type="button" ref={yesRef} className={req.danger ? 'btn btn-danger' : 'btn btn-primary'} onClick={() => onDone(true)}>
+          {req.yes} <kbd>Enter</kbd>
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** A dialog. Esc closes it; keys inside it do not reach the screen behind. */
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  return (
+    <div
+      className="modal-backdrop"
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onClose();
+        }
+      }}
+    >
+      <div className={wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title}>
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}

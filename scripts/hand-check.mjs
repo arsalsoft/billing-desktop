@@ -1,0 +1,259 @@
+// Drives the built app with the keyboard against a COPY of a database and takes screenshots.
+// Usage: node scripts/hand-check.mjs <database copy> <screenshot folder>
+// Run `npx electron-vite build` first. Never point it at the only copy of real data.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { _electron as electron } from 'playwright-core';
+
+const [dbArg, outArg] = process.argv.slice(2);
+if (!dbArg || !outArg) {
+  console.error('Usage: node scripts/hand-check.mjs <database copy> <screenshot folder>');
+  process.exit(2);
+}
+const dbPath = resolve(dbArg);
+const outDir = resolve(outArg);
+mkdirSync(outDir, { recursive: true });
+
+const app = await electron.launch({ args: ['.'], env: { ...process.env, SHOP_BILLING_DB: dbPath } });
+const page = await app.firstWindow();
+await page.setViewportSize({ width: 1366, height: 768 }).catch(() => undefined);
+await page.waitForSelector('.sidebar');
+await page.waitForSelector('.tiles');
+
+const call = (method, ...args) =>
+  page.evaluate(
+    async ([m, a]) => {
+      const r = await window.shop.call(m, a);
+      if (!r.ok) throw new Error(r.error);
+      return r.value;
+    },
+    [method, args],
+  );
+const shot = async (name) => {
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: join(outDir, `${name}.png`) });
+};
+const key = (k) => page.keyboard.press(k);
+const type = async (text) => {
+  await page.keyboard.type(text, { delay: 15 });
+  await page.waitForTimeout(250); // search results
+};
+const log = [];
+const note = (line) => {
+  log.push(line);
+  console.log(line);
+};
+const rs = (p) => (p / 100).toFixed(2);
+
+// ---------------------------------------------------------------- pick data
+const parties = await call('listParties', '', 'balance');
+let rateParty = null;
+let rateItem = null;
+const allItems = await call('listItems', '', false);
+for (const p of parties) {
+  const d = await call('party', p.id);
+  // A special rate that differs from the item's own price, so the check means something.
+  const r = d.rates.find((x) => allItems.find((i) => i.id === x.itemId)?.salePricePaise !== x.salePricePaise);
+  if (r) {
+    rateParty = d;
+    rateItem = r;
+    break;
+  }
+}
+const creditParty = parties.find((p) => p.balancePaise > 0 && p.id !== rateParty?.id && parties.filter((x) => x.name.startsWith(p.name)).length === 1);
+const items = allItems;
+const plainItem = items.find((i) => i.stockMilli >= 10000 && i.salePricePaise > 0 && items.filter((x) => x.name.startsWith(i.name)).length === 1);
+if (!creditParty || !rateParty || !plainItem) throw new Error('could not pick test data');
+const rateItemFull = items.find((i) => i.id === rateItem.itemId);
+
+const before = {
+  credit: (await call('party', creditParty.id)).balancePaise,
+  rate: (await call('party', rateParty.id)).balancePaise,
+  plainStock: (await call('item', plainItem.id)).stockMilli,
+  rateStock: (await call('item', rateItem.itemId)).stockMilli,
+  sales: (await call('listBills', { txnType: 'sale', limit: 1 })).count,
+};
+note(`Before: credit party balance ${rs(before.credit)}, special-rate party balance ${rs(before.rate)}, item A stock ${before.plainStock / 1000}, item B stock ${before.rateStock / 1000}, sales ${before.sales}`);
+note(`Item A price ${rs(plainItem.salePricePaise)}; item B default ${rs(rateItemFull.salePricePaise)}, special rate for the party ${rs(rateItem.salePricePaise)}`);
+
+await shot('01-home');
+
+const pickParty = async (name) => {
+  await type(name);
+  await key('Enter');
+  await page.waitForTimeout(300);
+};
+const addItem = async (name, qty) => {
+  await type(name);
+  await key('Enter'); // pick item -> quantity
+  await page.waitForTimeout(150);
+  await type(qty);
+  await key('Enter'); // -> price
+  await key('Enter'); // -> next line
+  await page.waitForTimeout(150);
+};
+const rowWithNumber = (n) => page.locator('tbody tr', { has: page.locator('td:nth-child(2)', { hasText: new RegExp(`^${n}$`) }) }).first();
+const lastBill = async () => (await call('listBills', { txnType: 'sale', limit: 1 })).rows[0];
+
+// -------------------------------------------- sale 1: credit party, 6.666 %
+let t0 = Date.now();
+await key('Alt+s');
+await page.waitForSelector('.sale-screen');
+const openMs = Date.now() - t0;
+await pickParty(creditParty.name);
+await addItem(plainItem.name, '4');
+await key('Enter'); // empty item line -> discount %
+await type('6.666');
+await shot('02-sale-credit-party');
+t0 = Date.now();
+await key('Control+s');
+await page.waitForSelector('.home-screen');
+const saveMs = Date.now() - t0;
+const sale1 = await call('bill', (await lastBill()).id);
+note(`Sale 1 (credit party): bill ${sale1.refNumber}, subtotal ${rs(sale1.subtotalPaise)}, discount ${rs(sale1.discountPaise)} (${sale1.discountPctMilli / 1000}%), round off ${rs(sale1.roundOffPaise)}, total ${rs(sale1.totalPaise)}, received ${rs(sale1.paidPaise)}, party ok ${sale1.partyId === creditParty.id}`);
+note(`Timing: sale screen opened in ${openMs} ms, save to back on Home in ${saveMs} ms`);
+
+// ---------------------------------------------- sale 2: walk-in, save and new
+await key('Alt+s');
+await page.waitForSelector('.sale-screen');
+await pickParty('Walk-in Test Buyer');
+await addItem(plainItem.name, '1');
+await shot('03-sale-walk-in');
+await key('Control+p');
+await page.waitForTimeout(600);
+const sale2 = await call('bill', (await lastBill()).id);
+note(`Sale 2 (walk-in): bill ${sale2.refNumber}, name "${sale2.partyName}", party id ${sale2.partyId}, total ${rs(sale2.totalPaise)}, received ${rs(sale2.paidPaise)}, status ${sale2.status}`);
+
+// ----------------------- sale 3 (same fresh form): special rate, double save
+await pickParty(rateParty.name);
+await addItem(rateItemFull.name, '2');
+await shot('04-sale-special-rate');
+await page.keyboard.down('Control');
+await page.keyboard.press('s');
+await page.keyboard.press('s'); // second press straight away
+await page.keyboard.up('Control');
+await page.waitForTimeout(800);
+const sale3 = await call('bill', (await lastBill()).id);
+note(`Sale 3 (special rate): bill ${sale3.refNumber}, line price ${rs(sale3.lines[0].pricePaise)} (special ${rs(rateItem.salePricePaise)}), total ${rs(sale3.totalPaise)}`);
+note(`Sales after 3 new bills with a double Ctrl+S: ${(await call('listBills', { txnType: 'sale', limit: 1 })).count} (was ${before.sales})`);
+await key('Escape'); // back from the now-empty sale form, if still there
+await page.waitForTimeout(300);
+
+// ------------------------------------- payment in: credit party, oldest first
+await key('Alt+h');
+await page.waitForTimeout(200);
+await key('Alt+p');
+await page.waitForSelector('.payment-screen');
+await pickParty(creditParty.name);
+const payAmount = 50000; // Rs 500.00
+await type(String(payAmount / 100));
+await page.waitForTimeout(300);
+await shot('05-payment-in');
+await key('Control+s');
+await page.waitForTimeout(600);
+const pays = await call('listBills', { txnType: 'payment_in', limit: 1 });
+const pay = await call('payment', pays.rows[0].id);
+note(`Payment in: no. ${pay.refNumber}, amount ${rs(pay.amountPaise)}, linked to ${pay.links.length} bill(s) oldest first: ${pay.links.map((l) => `${l.refNumber} ${rs(l.amountPaise)}`).join(', ')}`);
+
+// ----------------------------------------- edit sale 1: quantity 3 -> 5
+await key('Alt+b');
+await page.waitForSelector('.tabs');
+await page.waitForTimeout(300);
+await rowWithNumber(sale1.refNumber).dblclick();
+await page.waitForSelector('.sale-screen');
+await page.waitForTimeout(300);
+await page.getByLabel('Quantity line 1').focus();
+await type('5');
+await shot('06-sale-edit');
+await key('Control+s');
+await page.waitForTimeout(600);
+const sale1b = await call('bill', sale1.id);
+note(`Edit sale 1: quantity now ${sale1b.lines[0].quantityMilli / 1000}, total ${rs(sale1b.totalPaise)} (was ${rs(sale1.totalPaise)}), status ${sale1b.status}`);
+
+// ------------------------------------------------- delete sale 2 (walk-in)
+await rowWithNumber(sale2.refNumber).dblclick();
+await page.waitForSelector('.sale-screen');
+await page.waitForTimeout(300);
+await key('Alt+d');
+await page.waitForSelector('.modal');
+await shot('07-delete-confirm');
+await key('Enter');
+await page.waitForTimeout(600);
+await key('Alt+4');
+await page.waitForTimeout(400);
+await shot('08-bills-deleted');
+await key('Alt+1');
+await page.waitForTimeout(400);
+await shot('09-bills-sales');
+
+// --------------------------------------------------------- after numbers
+const after = {
+  credit: (await call('party', creditParty.id)).balancePaise,
+  rate: (await call('party', rateParty.id)).balancePaise,
+  plainStock: (await call('item', plainItem.id)).stockMilli,
+  rateStock: (await call('item', rateItem.itemId)).stockMilli,
+  sales: (await call('listBills', { txnType: 'sale', limit: 1 })).count,
+};
+const expect = {
+  credit: before.credit + sale1b.totalPaise - payAmount,
+  rate: before.rate + sale3.totalPaise,
+  plainStock: before.plainStock - 5000, // sale 1 now 5, sale 2 deleted
+  rateStock: before.rateStock - 2000,
+  sales: before.sales + 2,
+};
+for (const k of Object.keys(expect)) {
+  note(`${k}: before ${before[k]}, after ${after[k]}, expected ${expect[k]} -> ${after[k] === expect[k] ? 'OK' : 'WRONG'}`);
+}
+
+// ------------------------------------------------------- the other screens
+await key('Alt+n');
+await page.waitForSelector('.list-screen');
+await page.waitForTimeout(400);
+await shot('10-parties');
+await page.locator('tbody tr', { hasText: creditParty.name }).first().dblclick();
+await page.waitForTimeout(400);
+await key('Control+a');
+await page.waitForTimeout(400);
+await shot('11-party-statement');
+await key('F2');
+await page.waitForTimeout(400);
+await shot('12-party-edit');
+await key('Escape');
+await page.waitForTimeout(200);
+await key('Alt+i');
+await page.waitForTimeout(400);
+await shot('13-items');
+await page.locator('tbody tr', { hasText: plainItem.name }).first().dblclick();
+await page.waitForTimeout(400);
+await shot('14-item-history');
+await key('Control+j');
+await page.waitForTimeout(300);
+await shot('15-stock-adjust');
+await key('Escape');
+await key('Alt+r');
+await page.waitForTimeout(300);
+await key('Control+a');
+await page.waitForTimeout(500);
+await shot('16-report-sales-by-day');
+await key('Alt+2');
+await page.waitForTimeout(400);
+await shot('17-report-party-balances');
+await key('Alt+3');
+await page.waitForTimeout(400);
+await shot('18-report-stock');
+await key('Alt+4');
+await page.waitForTimeout(400);
+await shot('19-report-day-book');
+await key('Alt+t');
+await page.waitForTimeout(400);
+await shot('20-settings');
+await key('Alt+h');
+await page.waitForTimeout(400);
+await shot('21-home-after');
+
+const range = await call('dateRange');
+const totals = (await call('salesByDay', range.from, range.to)).totals;
+note(`Sales report all dates after the check: ${totals.count} bills, total ${rs(totals.totalPaise)}, received ${rs(totals.receivedPaise)}, unpaid ${rs(totals.unpaidPaise)}`);
+
+writeFileSync(join(outDir, 'hand-check-log.txt'), log.join('\n') + '\n');
+await app.close();

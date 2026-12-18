@@ -1,7 +1,7 @@
-import type { ShopApi } from '../../shared/ipc';
+import type { ShopBridge } from '../../shared/ipc';
 
 declare global {
   interface Window {
-    shop: ShopApi;
+    shop: ShopBridge;
   }
 }

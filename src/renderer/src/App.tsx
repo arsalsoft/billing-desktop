@@ -1,20 +1,127 @@
-import { useEffect, useState } from 'react';
-import type { AppInfo } from '../../shared/ipc';
+import { PRODUCT_NAME } from '../../shared/brand';
+import logo from './assets/logo-dark.png';
+import { dialogOpen, comboOf } from './keys';
+import { useEffect, useRef } from 'react';
+import { BillsScreen } from './screens/Bills';
+import { HomeScreen } from './screens/Home';
+import { ItemForm, ItemScreen, ItemsScreen } from './screens/Items';
+import { PartiesScreen, PartyForm, PartyScreen } from './screens/Parties';
+import { PaymentForm } from './screens/PaymentForm';
+import { ReportsScreen } from './screens/Reports';
+import { SaleForm } from './screens/SaleForm';
+import { SettingsScreen } from './screens/Settings';
+import { UiProvider, useUi, type Route } from './ui';
 
 export function App() {
-  const [info, setInfo] = useState<AppInfo | null>(null);
+  return (
+    <UiProvider>
+      <Shell />
+    </UiProvider>
+  );
+}
 
+interface NavItem {
+  keys: string;
+  combo: string;
+  label: string;
+  route: Route;
+  match: Route['name'][];
+}
+
+const NAV: NavItem[] = [
+  { keys: 'Alt+H', combo: 'alt+h', label: 'Home', route: { name: 'home' }, match: ['home'] },
+  { keys: 'Alt+S', combo: 'alt+s', label: 'New sale', route: { name: 'sale' }, match: ['sale'] },
+  { keys: 'Alt+P', combo: 'alt+p', label: 'Payment in', route: { name: 'payment', kind: 'in' }, match: [] },
+  { keys: 'Alt+O', combo: 'alt+o', label: 'Payment out', route: { name: 'payment', kind: 'out' }, match: [] },
+  { keys: 'Alt+B', combo: 'alt+b', label: 'Bills', route: { name: 'bills' }, match: ['bills'] },
+  { keys: 'Alt+N', combo: 'alt+n', label: 'Parties', route: { name: 'parties' }, match: ['parties', 'party', 'partyForm'] },
+  { keys: 'Alt+I', combo: 'alt+i', label: 'Items', route: { name: 'items' }, match: ['items', 'item', 'itemForm'] },
+  { keys: 'Alt+R', combo: 'alt+r', label: 'Reports', route: { name: 'reports' }, match: ['reports'] },
+  { keys: 'Alt+T', combo: 'alt+t', label: 'Settings', route: { name: 'settings' }, match: ['settings'] },
+];
+
+function isActive(n: NavItem, r: Route): boolean {
+  if (r.name === 'payment' && n.route.name === 'payment') return r.kind === n.route.kind;
+  return n.match.includes(r.name);
+}
+
+function Shell() {
+  const ui = useUi();
+  const { route } = ui;
+
+  // App-wide shortcuts on window. Screens listen on document, so they see keys first.
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
   useEffect(() => {
-    window.shop.appInfo().then((i) => {
-      setInfo(i);
-      document.title = i.productName;
-    });
+    const onKey = (e: KeyboardEvent) => {
+      if (dialogOpen() || e.defaultPrevented) return;
+      const combo = comboOf(e);
+      const nav = NAV.find((n) => n.combo === combo);
+      if (nav) {
+        e.preventDefault();
+        uiRef.current.go(nav.route);
+      } else if (combo === 'escape') {
+        e.preventDefault();
+        uiRef.current.back();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: 24 }}>
-      <h1>{info?.productName ?? ''}</h1>
-      <p>Version {info?.version}</p>
-    </main>
+    <div className="shell">
+      <nav className="sidebar" aria-label="Main">
+        <div className="brand">
+          <img src={logo} alt={PRODUCT_NAME} />
+        </div>
+        <ul>
+          {NAV.map((n) => (
+            <li key={n.combo}>
+              <button type="button" className={isActive(n, route) ? 'active' : ''} onClick={() => ui.go(n.route)}>
+                <span>{n.label}</span>
+                <kbd>{n.keys}</kbd>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="sidebar-foot">
+          <div>{PRODUCT_NAME}</div>
+          <div>v{ui.info?.version}</div>
+        </div>
+      </nav>
+      <main className="content" key={ui.routeKey}>
+        {ui.lookups && ui.settings ? <Screen route={route} /> : <div className="loading">Loading…</div>}
+      </main>
+    </div>
   );
+}
+
+function Screen({ route }: { route: Route }) {
+  switch (route.name) {
+    case 'home':
+      return <HomeScreen />;
+    case 'sale':
+      return <SaleForm id={route.id} />;
+    case 'payment':
+      return <PaymentForm kind={route.kind} id={route.id} partyId={route.partyId} />;
+    case 'parties':
+      return <PartiesScreen />;
+    case 'party':
+      return <PartyScreen id={route.id} />;
+    case 'partyForm':
+      return <PartyForm id={route.id} />;
+    case 'items':
+      return <ItemsScreen />;
+    case 'item':
+      return <ItemScreen id={route.id} />;
+    case 'itemForm':
+      return <ItemForm id={route.id} />;
+    case 'bills':
+      return <BillsScreen tab={route.tab} />;
+    case 'reports':
+      return <ReportsScreen />;
+    case 'settings':
+      return <SettingsScreen />;
+  }
 }

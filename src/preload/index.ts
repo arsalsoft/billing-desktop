@@ -1,8 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ShopApi } from '../shared/ipc';
 
-const api: ShopApi = {
+// Only two doors into the main process: app info, and api calls by name.
+contextBridge.exposeInMainWorld('shop', {
   appInfo: () => ipcRenderer.invoke('app:info'),
-};
-
-contextBridge.exposeInMainWorld('shop', api);
+  call: (method: string, args: unknown[]) => ipcRenderer.invoke('api', method, args),
+});

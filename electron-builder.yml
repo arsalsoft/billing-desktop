@@ -1,14 +1,17 @@
 # Windows installer settings. The product name comes from package.json "productName".
 # Auto-update from GitHub Releases is planned; add a `publish:` block when that task comes.
-appId: com.shopbilling.desktop
+appId: com.arsalsoft.billing
 directories:
   output: release
+  buildResources: resources
 files:
   - out/**
+  - resources/**
   - package.json
 asarUnpack:
   - node_modules/better-sqlite3/**
 win:
+  icon: resources/icon.ico
   target:
     - target: nsis
       arch: [x64]
@@ -16,3 +19,5 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico
