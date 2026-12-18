@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.4 (2026-12-18)
+
+- Estimates, sale orders, delivery challans and purchase orders, with one click to turn them into a bill
+- Sale returns (credit notes) and purchase returns (debit notes)
+- Cash and bank: bank accounts with statements, add or take out cash, transfers
+- Cheques: see which cheques are still open and mark them deposited or cleared
+
 ## 0.1.3 (2026-12-18)
 
 - Cleaner screens: the keyboard shortcut labels are hidden (hover a button to see its key; Settings > General can show them again)
