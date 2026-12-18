@@ -382,4 +382,28 @@ run('real imported data (copy): task 011', () => {
     console.log(`[real data] ageing ${t.rows.length} parties in ${ms.toFixed(0)} ms: 0-30 ${t.totals!.b30}, 31-60 ${t.totals!.b60}, 61-90 ${t.totals!.b90}, 90+ ${t.totals!.bOld}; overdue ${h.due.overdue.count} bills Rs ${h.due.overdue.amountPaise / 100} (${h.due.overdue.parties} parties); Home ${homeMs.toFixed(0)} ms`);
     expect(homeMs).toBeLessThan(300);
   });
+
+  it('smart lists: December best sellers add up to 5,12,290; reorder list = the 57 low stock items; all fast', () => {
+    const t0 = performance.now();
+    const best = api.report('bestSellers', { from: '2026-12-01', to: '2026-12-31' });
+    const slow = api.report('slowMovers', { from: null, to: null });
+    const reorder = api.report('reorder', { from: null, to: null });
+    const ms = performance.now() - t0;
+    expect(best.totals!.amount).toBe(51229000);
+    expect(reorder.rows).toHaveLength(57);
+    console.log(`[real data] best seller in December: ${best.rows[0].item} (${best.rows[0].share}%); ${slow.rows.length} slow movers (60 days); reorder ${reorder.rows.length}; ${ms.toFixed(0)} ms`);
+    expect(ms).toBeLessThan(1000);
+  });
+
+  it('day closing and the audit log on the real data', () => {
+    const d = api.daySummary('2026-12-10');
+    expect(d.sales.totalPaise).toBe(api.listBills({ txnType: 'sale', from: '2026-12-10', to: '2026-12-10', limit: 1 }).totalPaise);
+    expect(d.expectedPaise).toBe(d.cashInPaise - d.cashOutPaise);
+    ds.actor = { id: null, name: 'Test' };
+    api.closeDay({ date: '2026-12-10', countedPaise: d.expectedPaise });
+    expect(api.auditLog({}).rows.filter((r) => r.table === 'day_closings')).toHaveLength(0); // a first count is new, not a change
+    api.closeDay({ date: '2026-12-10', countedPaise: d.expectedPaise + 10000, note: 'counted again' });
+    expect(api.auditLog({}).rows.filter((r) => r.table === 'day_closings' && r.userName === 'Test')).toHaveLength(1);
+    console.log(`[real data] day 10/12/2026: ${d.sales.count} bills Rs ${d.sales.totalPaise / 100}, cash expected Rs ${d.expectedPaise / 100}`);
+  });
 });

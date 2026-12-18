@@ -914,6 +914,12 @@ export function buildBusinessReport(db: Db, id: ReportId, p: ReportParams): Expo
       return chequesTable(db, p);
     case 'ageing':
       return ageing(db, p);
+    case 'bestSellers':
+      return bestSellers(db, p);
+    case 'slowMovers':
+      return slowMovers(db, p);
+    case 'reorder':
+      return reorderList(db);
     case 'dueList':
       return dueList(db, p);
     default:
@@ -1245,5 +1251,139 @@ function dueList(db: Db, p: ReportParams): ExportTable {
     ],
     rows,
     { title, rangeText: `As of ${formatDate(today)}`, rangeName: `${title.toLowerCase()} ${today}`, totals: { party: `${rows.length} bills`, amount: sum(rows, (r) => Number(r.amount)) } },
+  );
+}
+
+// ------------------------------------------------------------- smart lists
+
+function bestSellers(db: Db, p: ReportParams): ExportTable {
+  const by = new Map<string, { item: string; unit: string | null; qty: number; amount: number; bills: Set<string>; _open: string | null }>();
+  for (const l of billLines(db, 'sale', p)) {
+    const k = l.itemId ?? l.itemName;
+    const g = by.get(k) ?? { item: l.itemName, unit: l.unitShort, qty: 0, amount: 0, bills: new Set<string>(), _open: l.itemId ? `item:${l.itemId}` : null };
+    g.qty += l.baseQty;
+    g.amount += l.net;
+    g.bills.add(l.billId);
+    by.set(k, g);
+  }
+  const sortBy = p.bestSort === 'quantity' ? 'qty' : 'amount';
+  const total = sum([...by.values()], (g) => g.amount);
+  const rows = [...by.values()]
+    .sort((a, b) => b[sortBy] - a[sortBy] || b.amount - a.amount)
+    .map((g, i) => ({ rank: i + 1, item: g.item, unit: g.unit, qty: g.qty, amount: g.amount, bills: g.bills.size, share: pct(g.amount, total), _open: g._open }));
+  return table(
+    'bestSellers',
+    p,
+    [
+      { key: 'rank', header: 'Rank', type: 'number', width: 6 },
+      { key: 'item', header: 'Item', type: 'text', width: 30 },
+      { key: 'unit', header: 'Unit', type: 'text', width: 7 },
+      { key: 'qty', header: 'Quantity sold', type: 'qty', width: 13 },
+      { key: 'amount', header: 'Sales', type: 'money', width: 15 },
+      { key: 'bills', header: 'Bills', type: 'number', width: 8 },
+      { key: 'share', header: 'Share of sales', type: 'percent', width: 12 },
+    ],
+    rows,
+    {
+      filters: [p.bestSort === 'quantity' ? 'By quantity' : 'By amount'],
+      totals: { item: `${rows.length} items`, amount: total, bills: new Set([...by.values()].flatMap((g) => [...g.bills])).size },
+      notes: ["Sales include each bill's discount, shared over its lines"],
+    },
+  );
+}
+
+function slowMovers(db: Db, p: ReportParams): ExportTable {
+  const today = p.today ?? isoDate();
+  const days = p.days && p.days > 0 ? Math.floor(p.days) : 60;
+  const since = addDays(today, -days);
+  const rows = (
+    db
+      .prepare(
+        `SELECT i.id, i.name, u.short_name AS unit, i.stock_qty_milli AS stock, i.purchase_price_paise AS price,
+                (SELECT MAX(t.txn_date) FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id
+                 WHERE l.item_id = i.id AND l.deleted_at IS NULL AND t.deleted_at IS NULL AND t.txn_type = 'sale') AS lastSold
+         FROM items i LEFT JOIN units u ON u.id = i.base_unit_id
+         WHERE i.deleted_at IS NULL AND i.stock_qty_milli > 0`,
+      )
+      .all() as { id: string; name: string; unit: string | null; stock: number; price: number; lastSold: string | null }[]
+  )
+    .filter((r) => !r.lastSold || r.lastSold <= since)
+    .map((r) => ({
+      item: r.name,
+      unit: r.unit,
+      lastSold: r.lastSold,
+      daysSince: r.lastSold ? daysBetween(r.lastSold, today) : null,
+      stock: r.stock,
+      value: Math.round((r.stock * r.price) / 1000),
+      _open: `item:${r.id}`,
+    }))
+    .sort((a, b) => (b.daysSince ?? 1e9) - (a.daysSince ?? 1e9) || b.value - a.value);
+  return table(
+    'slowMovers',
+    { from: null, to: null },
+    [
+      { key: 'item', header: 'Item', type: 'text', width: 30 },
+      { key: 'unit', header: 'Unit', type: 'text', width: 7 },
+      { key: 'lastSold', header: 'Last sold', type: 'date', width: 12 },
+      { key: 'daysSince', header: 'Days without sale', type: 'number', width: 12 },
+      { key: 'stock', header: 'Stock', type: 'qty', width: 11 },
+      { key: 'value', header: 'Stock value', type: 'money', width: 15 },
+    ],
+    rows.map((r) => ({ ...r, lastSold: r.lastSold ?? 'Never' })),
+    {
+      rangeText: `No sale in ${days} days (as of ${formatDate(today)})`,
+      rangeName: `no sale in ${days} days`,
+      totals: { item: `${rows.length} items`, value: sum(rows, (r) => r.value) },
+      notes: ['Only items in stock. Stock value at purchase price.'],
+    },
+  );
+}
+
+function reorderList(db: Db): ExportTable {
+  const last = db.prepare(
+    `SELECT l.price_paise AS price, uc.rate, t.txn_date AS date, p.name AS supplier, p.phone
+     FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id
+     LEFT JOIN parties p ON p.id = t.party_id LEFT JOIN unit_conversions uc ON uc.id = l.unit_conversion_id
+     WHERE l.item_id = ? AND l.deleted_at IS NULL AND t.deleted_at IS NULL AND t.txn_type = 'purchase'
+     ORDER BY t.txn_date DESC, COALESCE(t.txn_time_seconds, 0) DESC, t.created_at DESC LIMIT 1`,
+  );
+  const rows = listItems(db, { lowOnly: true }).map((i) => {
+    const lp = last.get(i.id) as { price: number; rate: number | null; date: string; supplier: string | null; phone: string | null } | undefined;
+    return {
+      item: i.name,
+      unit: i.unitShort,
+      stock: i.stockMilli,
+      min: i.minStockMilli,
+      short: i.minStockMilli - i.stockMilli,
+      lastPrice: lp ? Math.round(lp.rate ? lp.price * lp.rate : lp.price) : i.purchasePricePaise,
+      lastDate: lp?.date ?? null,
+      supplier: lp?.supplier ?? null,
+      phone: lp?.phone ?? null,
+      _open: `item:${i.id}`,
+    };
+  });
+  rows.sort((a, b) => (a.supplier ?? '~').localeCompare(b.supplier ?? '~') || b.short - a.short);
+  return table(
+    'reorder',
+    { from: null, to: null },
+    [
+      { key: 'item', header: 'Item', type: 'text', width: 28 },
+      { key: 'unit', header: 'Unit', type: 'text', width: 7 },
+      { key: 'stock', header: 'Stock', type: 'qty', width: 10 },
+      { key: 'min', header: 'Minimum', type: 'qty', width: 10 },
+      { key: 'short', header: 'Short by', type: 'qty', width: 10 },
+      { key: 'lastPrice', header: 'Last purchase price', type: 'money', width: 15 },
+      { key: 'lastDate', header: 'Last bought', type: 'date', width: 12 },
+      { key: 'supplier', header: 'Last supplier', type: 'text', width: 24 },
+      { key: 'phone', header: 'Phone', type: 'text', width: 14 },
+    ],
+    rows,
+    {
+      landscape: true,
+      rangeText: 'Today',
+      rangeName: 'today',
+      totals: { item: `${rows.length} items` },
+      notes: ['Stock at or below the minimum. Grouped by the last supplier, so each supplier can be called once. No purchase yet: the item purchase price.'],
+    },
   );
 }

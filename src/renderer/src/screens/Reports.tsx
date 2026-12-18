@@ -134,6 +134,8 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
   const [accountId, setAccountId] = useState('');
   const [chequeFilter, setChequeFilter] = useState<'all' | 'open' | 'deposited' | 'cleared'>('all');
   const [dueFilter, setDueFilter] = useState<'overdue' | 'today' | 'both'>(initialDue ?? 'overdue');
+  const [bestSort, setBestSort] = useState<'amount' | 'quantity'>('amount');
+  const [days, setDays] = useState(60);
   const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
     if (def.inputs.includes('account')) api.accounts().then((a) => {
@@ -156,6 +158,8 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
     accountId: accountId || null,
     chequeFilter,
     dueFilter,
+    bestSort,
+    days,
   };
   const waitingFor =
     needs('party') && !party ? 'Pick a party above.' : needs('item') && !item ? 'Pick an item above.' : needs('account') && !accountId ? 'Pick an account above.' : null;
@@ -174,7 +178,7 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
     return () => {
       live = false;
     };
-  }, [id, range.from, range.to, date, party?.id, item?.id, balanceFilter, accountId, chequeFilter, dueFilter, waitingFor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, range.from, range.to, date, party?.id, item?.id, balanceFilter, accountId, chequeFilter, dueFilter, bestSort, days, waitingFor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const request = () => ({ kind: 'report', id, params });
   const print = async () => {
@@ -270,6 +274,21 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
                   </option>
                 ))}
               </select>
+            </label>
+          )}
+          {needs('bestSort') && (
+            <label className="field inline">
+              <span>Rank</span>
+              <select value={bestSort} onChange={(e) => setBestSort(e.target.value as typeof bestSort)}>
+                <option value="amount">By amount</option>
+                <option value="quantity">By quantity</option>
+              </select>
+            </label>
+          )}
+          {needs('days') && (
+            <label className="field inline">
+              <span>No sale in (days)</span>
+              <input type="number" min={1} max={3650} value={days} onChange={(e) => setDays(Math.max(1, Number(e.target.value) || 60))} style={{ width: 90 }} />
             </label>
           )}
           {needs('dueFilter') && (

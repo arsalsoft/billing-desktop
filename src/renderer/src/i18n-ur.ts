@@ -505,6 +505,13 @@ export const UR_WORDS: Record<string, string> = {
   'Bank statement': 'بینک اسٹیٹمنٹ',
   'Expenses by category': 'اخراجات بلحاظ قسم',
   'Expense list': 'اخراجات کی فہرست',
+  'Quantity sold': 'فروخت شدہ تعداد',
+  'Share of sales': 'فروخت میں حصہ',
+  'Last bought': 'آخری خریداری',
+  'Only items in stock. Stock value at purchase price.': 'صرف اسٹاک میں موجود اشیاء۔ مالیت خرید قیمت پر۔',
+  'Stock at or below the minimum. Grouped by the last supplier, so each supplier can be called once. No purchase yet: the item purchase price.':
+    'کم از کم پر یا اس سے کم اسٹاک۔ آخری سپلائر کے حساب سے ترتیب، تاکہ ہر سپلائر کو ایک بار فون کیا جائے۔ خریداری نہ ہو تو شے کی خرید قیمت۔',
+  "Sales include each bill's discount, shared over its lines": 'فروخت میں ہر بل کی رعایت اس کی لائنوں پر تقسیم ہے',
   'Best sellers': 'سب سے زیادہ بکنے والی',
   'Slow movers': 'کم بکنے والی',
   'Reorder list': 'دوبارہ منگوانے کی فہرست',
@@ -833,6 +840,8 @@ export const UR_PATTERNS: Pattern[] = [
   [/^Showing ([\d,]+) of ([\d,]+).*$/, (m) => `${m[2]} میں سے ${m[1]} دکھائے: مزید دیکھیں`],
   // "New sale bill", "Sale bill 3614", "Estimate 1"
   [/^(Sale bill|Purchase bill|Estimate|Sale order|Delivery challan|Purchase order|Sale return|Purchase return) (\S+)$/, (m, tr) => `${tr(m[1])} ${m[2]}`],
+  // "No sale in 60 days (as of 19/12/2026)"
+  [/^No sale in (\d+) days \(as of (.+)\)$/, (m) => `${m[1]} دن سے فروخت نہیں (${m[2]} تک)`],
   // "Open: 0"
   [/^Open: (\d+)$/, (m) => `کھلے: ${m[1]}`],
   // "Bank account …1234" style labels end in data: leave the data

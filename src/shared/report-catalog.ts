@@ -28,14 +28,17 @@ export type ReportId =
   | 'ageing'
   | 'dueList'
   | 'daySummary'
+  | 'bestSellers'
+  | 'slowMovers'
+  | 'reorder'
   | 'expenseCategory'
   | 'expenseList';
 
-export type ReportGroup = 'Transactions' | 'Party' | 'Item / Stock' | 'Business status' | 'Expenses';
-export const REPORT_GROUPS: ReportGroup[] = ['Transactions', 'Party', 'Item / Stock', 'Business status', 'Expenses'];
+export type ReportGroup = 'Transactions' | 'Party' | 'Item / Stock' | 'Business status' | 'Expenses' | 'Smart lists';
+export const REPORT_GROUPS: ReportGroup[] = ['Smart lists', 'Transactions', 'Party', 'Item / Stock', 'Business status', 'Expenses'];
 
 /** What a report asks for above its table. */
-export type ReportInput = 'range' | 'asOf' | 'date' | 'party' | 'item' | 'balanceFilter' | 'account' | 'chequeFilter' | 'dueFilter';
+export type ReportInput = 'range' | 'asOf' | 'date' | 'party' | 'item' | 'balanceFilter' | 'account' | 'chequeFilter' | 'dueFilter' | 'bestSort' | 'days';
 
 export interface ReportDef {
   id: ReportId;
@@ -49,6 +52,9 @@ export interface ReportDef {
 }
 
 export const REPORTS: ReportDef[] = [
+  { id: 'bestSellers', group: 'Smart lists', title: 'Best sellers', keywords: 'top selling items most sold popular', inputs: ['range', 'bestSort'] },
+  { id: 'slowMovers', group: 'Smart lists', title: 'Slow movers', keywords: 'not selling dead stock no sale days', inputs: ['days'] },
+  { id: 'reorder', group: 'Smart lists', title: 'Reorder list', keywords: 'order again low stock minimum supplier buy', inputs: [] },
   { id: 'sale', group: 'Transactions', title: 'Sale', keywords: 'sales by day bills', inputs: ['range'] },
   { id: 'purchase', group: 'Transactions', title: 'Purchase', keywords: 'purchases by day', inputs: ['range'] },
   { id: 'dayBook', group: 'Transactions', title: 'Day book', keywords: 'one day everything', inputs: ['date'] },
@@ -106,6 +112,10 @@ export interface ReportParams {
   chequeFilter?: 'all' | 'open' | 'deposited' | 'cleared';
   /** Due list: overdue, due today, or both */
   dueFilter?: 'overdue' | 'today' | 'both';
+  /** Best sellers: by amount or by quantity */
+  bestSort?: 'amount' | 'quantity';
+  /** Slow movers: no sale in this many days (default 60) */
+  days?: number;
   /** Today's date (filled in by the app) */
   today?: string;
 }
