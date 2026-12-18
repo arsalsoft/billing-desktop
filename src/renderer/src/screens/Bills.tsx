@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BillList, BillRow, PartyOption, PayStatus } from '../../../shared/api-types';
+import type { BillList, BillRow, PartyOption, PayStatus, SalesByDay } from '../../../shared/api-types';
 import { TXN_LABELS } from '../../../shared/api-types';
 import { formatAmount, formatDate } from '../../../shared/format';
 import { api } from '../api';
@@ -8,7 +8,7 @@ import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
-import { useUi, type BillsTab } from '../ui';
+import { Modal, useUi, type BillsTab } from '../ui';
 import { useReceipts, type ReceiptAction } from '../printing';
 
 const TABS: { tab: BillsTab; label: string; key: string }[] = [
@@ -24,7 +24,8 @@ const PAGE = 300;
 export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
   const ui = useUi();
   const [tab, setTab] = useState<BillsTab>(initial ?? 'sale');
-  const [range, setRange] = useDateRange('bills', 'all');
+  const [range, setRange] = useDateRange('bills', 'this_month');
+  const [chart, setChart] = useState(false);
   const from = range.from ?? '';
   const to = range.to ?? '';
   const [party, setParty] = useState<PartyOption | null>(null);
@@ -63,15 +64,19 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
   const nav = useRowNav(rows, open);
 
   const receipts = useReceipts();
-  const selectedReq = () => {
-    const r = nav.selected;
-    if (!r) return null;
-    // 'sale' receipts cover sale and purchase bills
-    return r.txnType === 'sale' || r.txnType === 'purchase' ? ({ kind: 'sale', id: r.id } as const) : ({ kind: 'payment', id: r.id } as const);
+  const act = (action: ReceiptAction, row?: BillRow) => {
+    const r = row ?? nav.selected;
+    if (!r) return;
+    receipts.run(action, r.txnType === 'sale' || r.txnType === 'purchase' ? { kind: 'sale', id: r.id } : { kind: 'payment', id: r.id });
   };
-  const act = (action: ReceiptAction) => {
-    const req = selectedReq();
-    if (req) receipts.run(action, req);
+  const listRequest = () => ({
+    kind: 'bills',
+    filter: { txnType, from: from || undefined, to: to || undefined, partyId: party?.id, status: (tab === 'sale' || tab === 'purchase') && status ? status : undefined, deleted: tab === 'deleted' },
+    filterText: [party ? `Party: ${party.name}` : '', status ? `Status: ${status}` : ''].filter(Boolean),
+  });
+  const printList = async () => {
+    const r = await window.shop.download.print(listRequest());
+    if (r.error) ui.toast(r.error, 'error');
   };
 
   useKeys({
@@ -84,6 +89,8 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
     'alt+4': () => setTab('payment_out'),
     'alt+5': () => setTab('deleted'),
     'ctrl+l': () => tableRef.current?.focus(),
+    'ctrl+g': () => isBill && setChart(true),
+    'ctrl+shift+p': () => printList(),
   });
 
   useEffect(() => {
@@ -91,24 +98,18 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
   }, [tab]);
 
   const isPayment = txnType === 'payment_in' || txnType === 'payment_out';
+  const isBill = (tab === 'sale' || tab === 'purchase');
   return (
     <div className="screen list-screen">
       <PageHeader title="Bills" sub={list && `${list.count} entries`}>
-        <DownloadButton
-          request={() => ({
-            kind: 'bills',
-            filter: { txnType, from: from || undefined, to: to || undefined, partyId: party?.id, status: (tab === 'sale' || tab === 'purchase') && status ? status : undefined, deleted: tab === 'deleted' },
-            filterText: [party ? `Party: ${party.name}` : '', status ? `Status: ${status}` : ''].filter(Boolean),
-          })}
-        />
-        <button type="button" className="btn" disabled={!nav.selected} onClick={() => act('share')}>
-          Share <kbd>Alt+W</kbd>
-        </button>
-        <button type="button" className="btn" disabled={!nav.selected} onClick={() => act('pdf')}>
-          PDF <kbd>Alt+F</kbd>
-        </button>
-        <button type="button" className="btn" disabled={!nav.selected} onClick={() => act('print')}>
-          Print <kbd>Ctrl+P</kbd>
+        {isBill && (
+          <button type="button" className="btn" onClick={() => setChart(true)}>
+            Chart <kbd>Ctrl+G</kbd>
+          </button>
+        )}
+        <DownloadButton request={listRequest} />
+        <button type="button" className="btn" onClick={printList} title="Prints this list on A4 (pick the printer)">
+          Print list <kbd>Ctrl+Shift+P</kbd>
         </button>
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'sale' })}>
           New sale <kbd>Alt+S</kbd>
@@ -178,6 +179,24 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
           </button>
         )}
       </div>
+      {isBill && list && (
+        <div className="sum-boxes" aria-label="Paid and unpaid">
+          <div className="sum-box sum-paid">
+            <span>Paid</span>
+            <Money paise={list.receivedPaise} />
+          </div>
+          <b>+</b>
+          <div className="sum-box sum-unpaid">
+            <span>Unpaid</span>
+            <Money paise={list.duePaise} />
+          </div>
+          <b>=</b>
+          <div className="sum-box sum-total">
+            <span>Total ({list.count} bills)</span>
+            <Money paise={list.totalPaise} />
+          </div>
+        </div>
+      )}
       <div className="card table-card">
         <div className="table-wrap">
           <table className="list" tabIndex={0} ref={tableRef} onKeyDown={nav.onKeyDown} aria-label="Bills">
@@ -192,6 +211,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
                 <th className="c-num">{isPayment ? 'Advance' : 'Due'}</th>
                 {!isPayment && <th>Status</th>}
                 {tab === 'deleted' && <th>Deleted on</th>}
+                <th className="c-icons" />
               </tr>
             </thead>
             <tbody ref={nav.tableRef}>
@@ -210,6 +230,14 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
                     </td>
                   )}
                   {tab === 'deleted' && <td>{r.deletedAt ? new Date(r.deletedAt).toLocaleDateString('en-GB') : ''}</td>}
+                  <td className="c-icons">
+                    <button type="button" className="icon-btn row-icon" title="Print" tabIndex={-1} onClick={(e) => { e.stopPropagation(); act('print', r); }}>
+                      <PrintIcon />
+                    </button>
+                    <button type="button" className="icon-btn row-icon" title="Share (PDF)" tabIndex={-1} onClick={(e) => { e.stopPropagation(); act('share', r); }}>
+                      <ShareIcon />
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -235,12 +263,14 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
                   </td>
                   {!isPayment && <td />}
                   {tab === 'deleted' && <td />}
+                  <td />
                 </tr>
               </tfoot>
             )}
           </table>
         </div>
       </div>
+      {chart && isBill && <SalesChart type={tab === 'purchase' ? 'purchase' : 'sale'} from={from || null} to={to || null} onClose={() => setChart(false)} />}
       <ShortcutBar
         items={[
           { keys: 'Alt+1..5', label: 'tabs' },
@@ -249,6 +279,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
           { keys: '↑ ↓', label: 'select' },
           { keys: 'Enter', label: 'open' },
           { keys: 'Ctrl+P', label: 'reprint selected' },
+          { keys: 'Ctrl+G', label: 'chart' },
           { keys: 'Alt+F', label: 'PDF' },
           { keys: 'Alt+W', label: 'share' },
           { keys: 'Ctrl+Shift+D', label: 'download' },
@@ -256,5 +287,67 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
         ]}
       />
     </div>
+  );
+}
+
+/** Sales (or purchases) by day for the period, as bars. */
+function SalesChart({ type, from, to, onClose }: { type: 'sale' | 'purchase'; from: string | null; to: string | null; onClose: () => void }) {
+  const [data, setData] = useState<SalesByDay | null>(null);
+  useEffect(() => {
+    (async () => {
+      const r = from && to ? { from, to } : await api.dateRange();
+      if (r.from && r.to) setData(await api.salesByDay(r.from, r.to, type));
+      else setData({ rows: [], totals: { count: 0, totalPaise: 0, receivedPaise: 0, unpaidPaise: 0 } });
+    })();
+  }, [type, from, to]);
+  const rows = data?.rows ?? [];
+  const max = Math.max(1, ...rows.map((r) => r.totalPaise));
+  return (
+    <Modal title={`${type === 'sale' ? 'Sales' : 'Purchases'} by day`} onClose={onClose} wide>
+      <div className="modal-body">
+        {data && rows.length === 0 && <p className="muted">Nothing in this period.</p>}
+        {rows.length > 0 && (
+          <>
+            <div className="bar-chart" role="img" aria-label="Bars by day">
+              {rows.map((r) => (
+                <div key={r.date} className="bar" title={`${formatDate(r.date)}: ${formatAmount(r.totalPaise)} (${r.count} bills)`}>
+                  <span style={{ height: `${Math.max(2, (r.totalPaise / max) * 100)}%` }} />
+                </div>
+              ))}
+            </div>
+            <div className="bar-axis muted small">
+              <span>{formatDate(rows[0].date)}</span>
+              <span>Highest day {formatAmount(max)}</span>
+              <span>{formatDate(rows[rows.length - 1].date)}</span>
+            </div>
+            <p>
+              {data!.totals.count} bills · total <Money paise={data!.totals.totalPaise} />
+            </p>
+          </>
+        )}
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn" autoFocus onClick={onClose}>
+          Close <kbd>Esc</kbd>
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function PrintIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+      <rect x="6" y="14" width="12" height="7" />
+    </svg>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14" />
+    </svg>
   );
 }

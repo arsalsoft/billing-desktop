@@ -33,10 +33,19 @@ export const PARTY_BALANCE_SQL = `
 export const stockEffectSql = (l = 'l', t = 't') => `(CASE ${t}.txn_type
     WHEN 'purchase' THEN 1 WHEN 'sale_return' THEN 1
     WHEN 'sale' THEN -1 WHEN 'purchase_return' THEN -1 ELSE 0 END
-    * (${l}.quantity_milli + ${l}.free_quantity_milli))`;
+    * ${baseQtySql(l)})`;
 
 /**
- * How stock moves. Line quantities are in the item's base unit.
+ * A line's quantity in the item's base unit. A line in another unit (e.g. Gm of an item kept in
+ * Kg) has unit_conversion_id: 1 base unit = rate of that unit, so base = quantity / rate.
+ */
+export const baseQtySql = (l = 'l') => `(CASE WHEN ${l}.unit_conversion_id IS NULL THEN (${l}.quantity_milli + ${l}.free_quantity_milli)
+    ELSE CAST(ROUND((${l}.quantity_milli + ${l}.free_quantity_milli)
+      / COALESCE((SELECT uc.rate FROM unit_conversions uc WHERE uc.id = ${l}.unit_conversion_id), 1.0)) AS INTEGER) END)`;
+
+/**
+ * How stock moves. Line quantities count in the item's base unit (converted when the line
+ * is in another unit, see baseQtySql).
  *   stock adjustments: opening_stock and add +, reduce -
  *   purchase, sale_return lines +  ;  sale, purchase_return lines -
  * Free quantity counts the same as quantity.

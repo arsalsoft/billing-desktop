@@ -13,33 +13,63 @@ import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { presetRange } from '../../../shared/date-presets';
 import { useReceipts } from '../printing';
+import type { RecordKind, RecordList, RecordRow } from '../../../db/queries/records';
+import { routeForRecord } from './Records';
 
 const TYPE_LABEL: Record<PartyType, string> = { customer: 'Customer', supplier: 'Supplier', both: 'Both' };
 
-// ---------------------------------------------------------------- list
+// --------------------------------------------------- list + selected party
 
-export function PartiesScreen() {
+const TXN_FILTERS: { value: string; label: string; kinds: RecordKind[] }[] = [
+  { value: '', label: 'All entries', kinds: ['sale', 'purchase', 'payment_in', 'payment_out', 'opening', 'sale_return', 'purchase_return'] },
+  { value: 'sale', label: 'Sales', kinds: ['sale'] },
+  { value: 'purchase', label: 'Purchases', kinds: ['purchase'] },
+  { value: 'payment_in', label: 'Payments in', kinds: ['payment_in'] },
+  { value: 'payment_out', label: 'Payments out', kinds: ['payment_out'] },
+  { value: 'opening', label: 'Opening balance', kinds: ['opening'] },
+];
+
+/** Two panes: parties on the left; the selected party and its entries on the right. */
+export function PartiesScreen({ id: initialId }: { id?: string } = {}) {
   const ui = useUi();
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<'balance' | 'name'>('balance');
+  const [sort, setSort] = useState<'balance' | 'name'>('name');
   const [rows, setRows] = useState<PartyRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
   useEffect(() => {
     let live = true;
-    api.listParties(search, sort).then((r) => live && setRows(r));
+    api.listParties(search, sort).then((r) => {
+      if (!live) return;
+      setRows(r);
+      setLoaded(true);
+    });
     return () => {
       live = false;
     };
   }, [search, sort]);
 
   const nav = useRowNav(rows, (p) => ui.go({ name: 'party', id: p.id }));
+  // Opened for one party (e.g. from Home): select it once the list is there.
+  const picked = useRef(false);
+  useEffect(() => {
+    if (!loaded || picked.current || !initialId) return;
+    picked.current = true;
+    const i = rows.findIndex((r) => r.id === initialId);
+    if (i >= 0) {
+      nav.setSel(i);
+      requestAnimationFrame(() => tableRef.current?.focus());
+    }
+  }, [loaded, rows, initialId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const selected = nav.selected ?? null;
   useKeys({
     'ctrl+f': () => searchRef.current?.focus(),
     'ctrl+n': () => ui.go({ name: 'partyForm' }),
-    f2: () => nav.selected && ui.go({ name: 'partyForm', id: nav.selected.id }),
     'ctrl+b': () => setSort((s) => (s === 'balance' ? 'name' : 'balance')),
+    'ctrl+l': () => tableRef.current?.focus(),
   });
 
   const toCollect = rows.filter((r) => r.balancePaise > 0).reduce((a, r) => a + r.balancePaise, 0);
@@ -53,72 +83,205 @@ export function PartiesScreen() {
           New party <kbd>Ctrl+N</kbd>
         </button>
       </PageHeader>
-      <div className="filters">
-        <input
-          ref={searchRef}
-          autoFocus
-          className="search"
-          placeholder="Search name or phone"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown' || e.key === 'Enter') {
-              tableRef.current?.focus();
-              nav.onKeyDown(e);
-            }
-          }}
-        />
-        <label className="check">
-          Sort by
-          <select value={sort} onChange={(e) => setSort(e.target.value as 'balance' | 'name')}>
-            <option value="balance">Balance (most owed first)</option>
-            <option value="name">Name</option>
-          </select>
-        </label>
-        <span className="filter-sum">
-          To collect <Money paise={toCollect} /> · To pay <Money paise={toPay} />
-        </span>
-      </div>
-      <div className="card table-card">
-        <div className="table-wrap">
-          <table className="list" tabIndex={0} ref={tableRef} onKeyDown={nav.onKeyDown}>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Type</th>
-                <th>Last bill</th>
-                <th className="c-num">Balance</th>
-              </tr>
-            </thead>
-            <tbody ref={nav.tableRef}>
-              {rows.map((p, i) => (
-                <tr key={p.id} className={i === nav.sel ? 'sel' : ''} onClick={() => nav.setSel(i)} onDoubleClick={() => ui.go({ name: 'party', id: p.id })}>
-                  <td>{p.name}</td>
-                  <td>{p.phone ?? ''}</td>
-                  <td>{TYPE_LABEL[p.partyType]}</td>
-                  <td>{formatDate(p.lastBillDate)}</td>
-                  <td className="c-num">
-                    <Balance paise={p.balancePaise} />
-                  </td>
+      <div className="panes">
+        <section className="card pane-left">
+          <input
+            ref={searchRef}
+            autoFocus={!initialId}
+            className="search"
+            placeholder="Search name or phone"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                tableRef.current?.focus();
+                nav.onKeyDown(e);
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                tableRef.current?.focus();
+              }
+            }}
+          />
+          <div className="pane-sub">
+            <select value={sort} onChange={(e) => setSort(e.target.value as 'balance' | 'name')} aria-label="Sort">
+              <option value="name">By name</option>
+              <option value="balance">Most owed first</option>
+            </select>
+            <span className="small">
+              <span className="collect">
+                <Money paise={toCollect} />
+              </span>{' '}
+              ·{' '}
+              <span className="pay">
+                <Money paise={toPay} />
+              </span>
+            </span>
+          </div>
+          <div className="table-wrap">
+            <table className="list pane-list" tabIndex={0} ref={tableRef} onKeyDown={nav.onKeyDown} aria-label="Parties">
+              <thead>
+                <tr>
+                  <th>Party</th>
+                  <th className="c-num">Balance</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody ref={nav.tableRef}>
+                {rows.map((p, i) => (
+                  <tr key={p.id} className={i === nav.sel ? 'sel' : ''} onClick={() => nav.setSel(i)} onDoubleClick={() => ui.go({ name: 'party', id: p.id })}>
+                    <td className="ellipsis">{p.name}</td>
+                    <td className={`c-num ${p.balancePaise > 0 ? 'collect' : p.balancePaise < 0 ? 'pay' : 'muted'}`}>{formatAmount(Math.abs(p.balancePaise))}</td>
+                  </tr>
+                ))}
+                {loaded && rows.length === 0 && (
+                  <tr>
+                    <td colSpan={2} className="empty">
+                      No party found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        {selected ? <PartyPane key={selected.id} partyId={selected.id} onChanged={() => setSearch((s) => s)} /> : <section className="card pane-right empty">Pick a party on the left.</section>}
       </div>
       <ShortcutBar
         items={[
           { keys: 'Ctrl+F', label: 'search' },
-          { keys: '↑ ↓', label: 'select' },
-          { keys: 'Enter', label: 'open statement' },
+          { keys: '↑ ↓', label: 'next party' },
+          { keys: 'Enter', label: 'full statement' },
           { keys: 'F2', label: 'edit' },
+          { keys: 'Alt+P / Alt+O', label: 'payment in / out' },
+          { keys: 'Alt+W', label: 'share statement' },
           { keys: 'Ctrl+N', label: 'new party' },
           { keys: 'Ctrl+B', label: 'sort' },
-          { keys: 'Esc', label: 'back' },
         ]}
       />
     </div>
+  );
+}
+
+/** The right pane: the party's card and its entries. */
+function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
+  const ui = useUi();
+  const [party, setParty] = useState<PartyDetail | null>(null);
+  const [list, setList] = useState<RecordList | null>(null);
+  const [filter, setFilter] = useState('');
+  const [text, setText] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    api.party(partyId).then((p) => live && setParty(p));
+    return () => {
+      live = false;
+    };
+  }, [partyId]);
+  useEffect(() => {
+    let live = true;
+    const kinds = TXN_FILTERS.find((f) => f.value === filter)!.kinds;
+    api.records({ partyId, kinds, search: text, limit: 300 }).then((l) => live && setList(l));
+    return () => {
+      live = false;
+    };
+  }, [partyId, filter, text]);
+
+  const receipts = useReceipts();
+  const statement = () => ({ kind: 'statement', partyId, from: '2000-01-01', to: isoDate() }) as const;
+  useKeys({
+    f2: () => ui.go({ name: 'partyForm', id: partyId }),
+    'alt+p': () => ui.go({ name: 'payment', kind: 'in', partyId }),
+    'alt+o': () => ui.go({ name: 'payment', kind: 'out', partyId }),
+    'alt+w': () => receipts.share(statement()),
+  });
+
+  const open = (r: RecordRow) => {
+    const route = routeForRecord(r);
+    if (route) ui.go(route);
+  };
+
+  if (!party) return <section className="card pane-right" />;
+  return (
+    <section className="pane-right">
+      <div className="card party-card">
+        <div className="pc-main">
+          <h2>{party.name}</h2>
+          <div className="pc-lines muted">
+            <span>{party.phone ?? 'No phone'}</span>
+            {party.address && <span>{party.address}</span>}
+            <span>{TYPE_LABEL[party.partyType]}</span>
+          </div>
+        </div>
+        <div className="pc-balance">
+          <small>{party.balancePaise > 0 ? 'To collect' : party.balancePaise < 0 ? 'To pay' : 'Balance'}</small>
+          <b className={party.balancePaise > 0 ? 'collect' : party.balancePaise < 0 ? 'pay' : 'muted'}>
+            <Money paise={Math.abs(party.balancePaise)} />
+          </b>
+        </div>
+        <div className="pc-actions">
+          <button type="button" className="btn btn-small" onClick={() => receipts.share(statement())} title="Saves the statement as a PDF and opens its folder, to send on WhatsApp">
+            Share statement <kbd>Alt+W</kbd>
+          </button>
+          <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'party', id: partyId })}>
+            Statement <kbd>Enter</kbd>
+          </button>
+          <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'partyForm', id: partyId })}>
+            Edit <kbd>F2</kbd>
+          </button>
+          <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'payment', kind: 'out', partyId })}>
+            Payment out <kbd>Alt+O</kbd>
+          </button>
+          <button type="button" className="btn btn-small btn-primary" onClick={() => ui.go({ name: 'payment', kind: 'in', partyId })}>
+            Payment in <kbd>Alt+P</kbd>
+          </button>
+        </div>
+      </div>
+      <div className="card pane-table">
+        <div className="pane-sub">
+          <h2>Entries</h2>
+          <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Kind of entry">
+            {TXN_FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+          <input className="search small-search" placeholder="Search number or note" value={text} onChange={(e) => setText(e.target.value)} />
+        </div>
+        <div className="table-wrap">
+          <table className="list">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>No.</th>
+                <th>Date</th>
+                <th className="c-num">Total</th>
+                <th className="c-num">Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list?.rows.map((r) => (
+                <tr key={r.id} onDoubleClick={() => open(r)} title="Double-click to open">
+                  <td>
+                    {r.kind === 'opening' ? 'Opening balance' : (TXN_LABELS[r.type] ?? r.type)}
+                  </td>
+                  <td>{r.number ?? ''}</td>
+                  <td>{formatDate(r.date)}</td>
+                  <td className="c-num">{formatAmount(r.amountPaise)}</td>
+                  <td className={`c-num ${r.balancePaise > 0 ? 'low' : ''}`}>{r.kind === 'sale' || r.kind === 'purchase' || r.kind === 'opening' ? formatAmount(r.balancePaise) : ''}</td>
+                </tr>
+              ))}
+              {list && list.rows.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="empty">
+                    No entries.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   );
 }
 

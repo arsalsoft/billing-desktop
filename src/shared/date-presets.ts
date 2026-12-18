@@ -88,3 +88,25 @@ export function rangeForFileName(from: string | null, to: string | null): string
   if (from === to) return from ?? '';
   return `${from ?? 'start'} to ${to ?? 'today'}`;
 }
+
+/**
+ * The period before a range, for "change vs before": the month before this month, the week
+ * before, the day before, the year before; a custom range gets the same number of days just
+ * before it. null for All dates.
+ */
+export function previousRange(v: DateRangeValue): { from: string; to: string } | null {
+  if (!v.from || !v.to) return null;
+  const [fy, fm, fd] = v.from.split('-').map(Number);
+  const [ty, tm, td] = v.to.split('-').map(Number);
+  const whole = (n: number) => isoDate(new Date(n));
+  // whole calendar months (e.g. This month, Last month, or a custom 1st..last day)
+  const lastOfTo = new Date(ty, tm, 0).getDate();
+  if (fd === 1 && td === lastOfTo) {
+    const months = (ty - fy) * 12 + (tm - fm) + 1;
+    return { from: day(fy, fm - 1 - months, 1), to: day(fy, fm - 1, 0) };
+  }
+  const from = new Date(fy, fm - 1, fd).getTime();
+  const to = new Date(ty, tm - 1, td).getTime();
+  const days = Math.round((to - from) / 86400000) + 1;
+  return { from: whole(new Date(fy, fm - 1, fd - days).getTime()), to: whole(new Date(fy, fm - 1, fd - 1).getTime()) };
+}

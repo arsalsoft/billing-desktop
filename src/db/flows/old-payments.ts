@@ -1,4 +1,4 @@
-import type { OldPaymentLinkResult } from '../../shared/api-types';
+import type { OldBillsRestoreResult, OldPaymentLinkResult } from '../../shared/api-types';
 import type { DataService, Row, WriteOptions } from '../data-service';
 import type { Db } from '../open';
 import { getSetting, SETTING_KEYS } from '../queries/settings';
@@ -124,12 +124,54 @@ export function linkOldPayments(db: Db, ds: DataService, opts: WriteOptions = {}
   });
 }
 
-/** Runs linkOldPayments once per rule for a database with imported payments (e.g. at start-up). */
-export function linkOldPaymentsOnce(db: Db, ds: DataService): OldPaymentLinkResult | null {
-  if (getSetting(db, SETTING_KEYS.oldPaymentsRule) === OLD_PAYMENTS_RULE) return null;
-  const hasOld = db
-    .prepare(`SELECT 1 FROM transactions WHERE legacy_id IS NOT NULL AND txn_type = 'payment_in' LIMIT 1`)
+/**
+ * Puts old (imported) bills back to the paid / balance / status the old program showed:
+ * removes every link between an old payment and an old bill (the importer stored each
+ * bill's own paid and balance, so without those links they show again).
+ * Links made in this app (a new payment set against an old bill) stay.
+ * Party balances do not change: they never depend on links.
+ */
+export function restoreOldBillValues(db: Db, ds: DataService, opts: WriteOptions = {}): OldBillsRestoreResult {
+  return ds.transaction(() => {
+    const links = db
+      .prepare(
+        `SELECT pl.id, pl.bill_id FROM payment_links pl
+         JOIN transactions p ON p.id = pl.payment_id JOIN transactions b ON b.id = pl.bill_id
+         WHERE pl.deleted_at IS NULL AND p.legacy_id IS NOT NULL AND b.legacy_id IS NOT NULL`,
+      )
+      .all() as { id: string; bill_id: string }[];
+    const statusOf = db.prepare(`SELECT payment_status FROM transactions WHERE id = ?`);
+    const bills = new Map<string, string>();
+    for (const l of links) {
+      if (!bills.has(l.bill_id)) bills.set(l.bill_id, (statusOf.get(l.bill_id) as { payment_status: string }).payment_status);
+      ds.softDelete('payment_links', l.id, opts);
+    }
+    let billsChanged = 0;
+    for (const [billId, before] of bills) {
+      refreshBillStatus(db, ds, billId, opts);
+      if ((statusOf.get(billId) as { payment_status: string }).payment_status !== before) billsChanged++;
+    }
+    const ranAt = nowIso();
+    setSetting(db, ds, SETTING_KEYS.oldBillsRestoredAt, ranAt, opts);
+    if (getSetting(db, SETTING_KEYS.oldPaymentsLinkedAt)) setSetting(db, ds, SETTING_KEYS.oldPaymentsLinkedAt, null, opts);
+    return { linksRemoved: links.length, billsTouched: bills.size, billsChanged, ranAt };
+  });
+}
+
+/**
+ * Once per database (at start-up after the update): old bills back to the old program's values.
+ * Returns null when it already ran. beforeChange runs first, only when there is something to change
+ * (the safety copy).
+ */
+export function restoreOldBillValuesOnce(db: Db, ds: DataService, beforeChange?: () => void): OldBillsRestoreResult | null {
+  if (getSetting(db, SETTING_KEYS.oldBillsRestoredAt)) return null;
+  const linked = db
+    .prepare(
+      `SELECT 1 FROM payment_links pl
+       JOIN transactions p ON p.id = pl.payment_id JOIN transactions b ON b.id = pl.bill_id
+       WHERE pl.deleted_at IS NULL AND p.legacy_id IS NOT NULL AND b.legacy_id IS NOT NULL LIMIT 1`,
+    )
     .get();
-  if (!hasOld) return null;
-  return linkOldPayments(db, ds);
+  if (linked) beforeChange?.();
+  return restoreOldBillValues(db, ds);
 }

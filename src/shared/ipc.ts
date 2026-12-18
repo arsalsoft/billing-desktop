@@ -86,6 +86,8 @@ export interface ShopBridge {
     showFile(path?: string): Promise<void>;
     /** Opens a downloaded file with the computer's own program; returns an error text or null. */
     openFile(path: string): Promise<string | null>;
+    /** Prints a list (A4) through the system print dialog. ok false + no error = cancelled. */
+    print(request: unknown): Promise<{ ok: boolean; error?: string }>;
     onProgress(cb: (p: DownloadProgress) => void): () => void;
   };
   receipt: {

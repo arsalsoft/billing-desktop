@@ -6,7 +6,9 @@ import { openDatabase, type Db } from '../db/open';
 import type { SyncedTable } from '../db/tables';
 import { toPctMilli, toMilli, toPaise } from '../db/units';
 import { storeImage } from '../db/flows/settings';
-import { linkOldPayments } from '../db/flows/old-payments';
+import { setSetting } from '../db/flows/settings';
+import { SETTING_KEYS } from '../db/queries/settings';
+import { nowIso } from '../db/time';
 import {
   IMPORTED_TABLES,
   LEGACY_ADJ_TYPES,
@@ -466,9 +468,10 @@ export function runImport(src: Db, db: Db): ImportSummary {
         summary.warnings.push(`item legacy ${it.legacy_id}: stored stock differs from formula`);
       }
     }
-    // Old payments set against old sales (oldest first), so old bills show the right status.
-    const linked = linkOldPayments(db, ds, opts);
-    summary.oldPaymentLinks = linked;
+    // Old bills keep the paid / balance the old program showed: old payments are not set
+    // against old bills here (Settings > Data can still do that by hand). Marked as done,
+    // so the start-up restore has nothing to do.
+    setSetting(db, ds, SETTING_KEYS.oldBillsRestoredAt, nowIso(), opts);
   });
 
   // ------------------------------------------- tables we did not touch

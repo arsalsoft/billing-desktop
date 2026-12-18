@@ -72,7 +72,7 @@ export async function listPrinters(win: BrowserWindow | null): Promise<PrinterEn
 }
 
 /** Loads the HTML in a hidden window and waits for fonts and images. Returns the window and content height (px). */
-async function loadHidden(html: string, paper: Paper): Promise<{ win: BrowserWindow; heightPx: number; cleanup: () => void }> {
+export async function loadHidden(html: string, paper: Paper): Promise<{ win: BrowserWindow; heightPx: number; cleanup: () => void }> {
   const dir = join(app.getPath('temp'), 'arsalsoft-receipts');
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${randomUUID()}.html`);
@@ -180,4 +180,16 @@ export async function printHtml(html: string, opts: PrintOptions, mainWin: Brows
     cleanup();
   }
   return { warning };
+}
+
+/** Opens the system print dialog for an A4 document (lists): the user picks the printer. */
+export async function printWithDialog(html: string): Promise<boolean> {
+  const { win, cleanup } = await loadHidden(html, 'a4');
+  try {
+    return await new Promise<boolean>((resolve) => {
+      win.webContents.print({ silent: false, printBackground: true, pageSize: 'A4' }, (success) => resolve(success));
+    });
+  } finally {
+    cleanup();
+  }
 }

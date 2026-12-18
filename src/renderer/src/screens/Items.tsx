@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ItemDetail, ItemHistoryRow, ItemRow } from '../../../shared/api-types';
+import type { CatalogRow, ItemDetail, ItemHistoryRow, ItemRow } from '../../../shared/api-types';
 import { formatAmount, formatDate, formatQty, isoDate } from '../../../shared/format';
 import { api, newId } from '../api';
 import { Money, PageHeader, ShortcutBar, useRowNav } from '../components/common';
@@ -12,83 +12,374 @@ import { DownloadButton } from '../components/Download';
 
 // ---------------------------------------------------------------- list
 
-export function ItemsScreen() {
+type ItemsTab = 'items' | 'categories' | 'units';
+const ITEM_TABS: { tab: ItemsTab; label: string; key: string }[] = [
+  { tab: 'items', label: 'Items', key: '1' },
+  { tab: 'categories', label: 'Categories', key: '2' },
+  { tab: 'units', label: 'Units', key: '3' },
+];
+
+export function ItemsScreen({ low, id }: { low?: boolean; id?: string } = {}) {
+  const [tab, setTab] = useState<ItemsTab>('items');
+  useKeys(Object.fromEntries(ITEM_TABS.map((t) => [`alt+${t.key}`, () => setTab(t.tab)])));
+  return (
+    <div className="screen list-screen">
+      <div className="tabs" role="tablist">
+        {ITEM_TABS.map((t) => (
+          <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
+            {t.label} <kbd>Alt+{t.key}</kbd>
+          </button>
+        ))}
+      </div>
+      {tab === 'items' && <ItemsPanes low={low} id={id} />}
+      {tab === 'categories' && <CatalogEditor kind="category" />}
+      {tab === 'units' && <CatalogEditor kind="unit" />}
+    </div>
+  );
+}
+
+/** Two panes: items on the left; the selected item and its entries on the right. */
+function ItemsPanes({ low, id: initialId }: { low?: boolean; id?: string }) {
   const ui = useUi();
   const [search, setSearch] = useState('');
-  const [lowOnly, setLowOnly] = useState(false);
+  const [lowOnly, setLowOnly] = useState(!!low);
   const [rows, setRows] = useState<ItemRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [reload, setReload] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
   useEffect(() => {
     let live = true;
-    api.listItems(search, lowOnly).then((r) => live && setRows(r));
+    api.listItems(search, lowOnly).then((r) => {
+      if (!live) return;
+      setRows(r);
+      setLoaded(true);
+    });
     return () => {
       live = false;
     };
-  }, [search, lowOnly]);
+  }, [search, lowOnly, reload]);
 
   const nav = useRowNav(rows, (i) => ui.go({ name: 'item', id: i.id }));
+  const picked = useRef(false);
+  useEffect(() => {
+    if (!loaded || picked.current || !initialId) return;
+    picked.current = true;
+    const i = rows.findIndex((r) => r.id === initialId);
+    if (i >= 0) nav.setSel(i);
+  }, [loaded, rows, initialId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useKeys({
     'ctrl+f': () => searchRef.current?.focus(),
     'ctrl+n': () => ui.go({ name: 'itemForm' }),
-    f2: () => nav.selected && ui.go({ name: 'itemForm', id: nav.selected.id }),
     'ctrl+l': () => setLowOnly((v) => !v),
   });
 
   return (
-    <div className="screen list-screen">
-      <PageHeader title="Items" sub={`${rows.length} items`}>
+    <>
+      <PageHeader title="Items" sub={`${rows.length} items${lowOnly ? ' at or below their minimum stock' : ''}`}>
         <DownloadButton request={() => ({ kind: 'items', search, lowOnly })} />
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'itemForm' })}>
           New item <kbd>Ctrl+N</kbd>
         </button>
       </PageHeader>
-      <div className="filters">
-        <input
-          ref={searchRef}
-          autoFocus
-          className="search"
-          placeholder="Search name, code or category"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown' || e.key === 'Enter') {
-              tableRef.current?.focus();
-              nav.onKeyDown(e);
+      <div className="panes">
+        <section className="card pane-left">
+          <input
+            ref={searchRef}
+            autoFocus
+            className="search"
+            placeholder="Search name, code or category"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                tableRef.current?.focus();
+                nav.onKeyDown(e);
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                tableRef.current?.focus();
+              }
+            }}
+          />
+          <div className="pane-sub">
+            <label className="check">
+              <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock only <kbd>Ctrl+L</kbd>
+            </label>
+          </div>
+          <div className="table-wrap">
+            <table className="list pane-list" tabIndex={0} ref={tableRef} onKeyDown={nav.onKeyDown} aria-label="Items">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th className="c-num">Quantity</th>
+                </tr>
+              </thead>
+              <tbody ref={nav.tableRef}>
+                {rows.map((it, i) => (
+                  <tr key={it.id} className={i === nav.sel ? 'sel' : ''} onClick={() => nav.setSel(i)} onDoubleClick={() => ui.go({ name: 'item', id: it.id })}>
+                    <td className="ellipsis">{it.name}</td>
+                    <td className={`c-num ${it.lowStock ? 'low' : ''}`}>
+                      {formatQty(it.stockMilli)} <small className="muted">{it.unitShort ?? ''}</small>
+                    </td>
+                  </tr>
+                ))}
+                {loaded && rows.length === 0 && (
+                  <tr>
+                    <td colSpan={2} className="empty">
+                      {lowOnly ? 'No item is at or below its minimum.' : 'No item found.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        {nav.selected ? (
+          <ItemPane key={nav.selected.id} itemId={nav.selected.id} onChanged={() => setReload((n) => n + 1)} />
+        ) : (
+          <section className="card pane-right empty">Pick an item on the left.</section>
+        )}
+      </div>
+      <ShortcutBar
+        items={[
+          { keys: 'Alt+1..3', label: 'items / categories / units' },
+          { keys: 'Ctrl+F', label: 'search' },
+          { keys: '↑ ↓', label: 'next item' },
+          { keys: 'Enter', label: 'stock history' },
+          { keys: 'F2', label: 'edit' },
+          { keys: 'Ctrl+J', label: 'adjust stock' },
+          { keys: 'Ctrl+L', label: 'low stock only' },
+          { keys: 'Ctrl+N', label: 'new item' },
+        ]}
+      />
+    </>
+  );
+}
+
+const STATUS_WORD: Record<string, string> = { paid: 'Paid', partial: 'Part paid', unpaid: 'Unpaid' };
+
+function ItemPane({ itemId, onChanged }: { itemId: string; onChanged: () => void }) {
+  const ui = useUi();
+  const [item, setItem] = useState<ItemDetail | null>(null);
+  const [history, setHistory] = useState<ItemHistoryRow[]>([]);
+  const [adjusting, setAdjusting] = useState(false);
+  const load = async () => {
+    const [i, h] = await Promise.all([api.item(itemId), api.itemHistory(itemId)]);
+    setItem(i);
+    setHistory(h);
+  };
+  useEffect(() => {
+    load();
+  }, [itemId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useKeys({
+    f2: () => ui.go({ name: 'itemForm', id: itemId }),
+    'ctrl+j': () => setAdjusting(true),
+  });
+
+  if (!item) return <section className="card pane-right" />;
+  const unit = ui.lookups!.units.find((u) => u.id === item.unitId)?.shortName ?? '';
+  const category = ui.lookups!.categories.find((c) => c.id === item.categoryId)?.name;
+  const rows = [...history].reverse(); // newest first
+  const open = (r: ItemHistoryRow) => {
+    if (!r.txnId) return;
+    if (r.txnType === 'sale') ui.go({ name: 'sale', id: r.txnId });
+    else if (r.txnType === 'purchase') ui.go({ name: 'purchase', id: r.txnId });
+  };
+  const isLow = item.stockMilli <= item.minStockMilli;
+  return (
+    <section className="pane-right">
+      <div className="card party-card">
+        <div className="pc-main">
+          <h2>{item.name}</h2>
+          <div className="pc-lines muted">
+            {item.code && <span>Code {item.code}</span>}
+            {category && <span>{category}</span>}
+            <span>Minimum {formatQty(item.minStockMilli)} {unit}</span>
+          </div>
+        </div>
+        <dl className="item-facts">
+          <div>
+            <dt>Sale price</dt>
+            <dd>
+              <Money paise={item.salePricePaise} />
+            </dd>
+          </div>
+          <div>
+            <dt>Purchase price</dt>
+            <dd>
+              <Money paise={item.purchasePricePaise} />
+            </dd>
+          </div>
+          <div>
+            <dt>Stock</dt>
+            <dd className={isLow ? 'low' : ''}>
+              {formatQty(item.stockMilli)} {unit}
+            </dd>
+          </div>
+          <div>
+            <dt>Stock value</dt>
+            <dd>
+              <Money paise={Math.round((item.stockMilli * item.purchasePricePaise) / 1000)} />
+            </dd>
+          </div>
+        </dl>
+        <div className="pc-actions">
+          <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'item', id: itemId })}>
+            Stock history <kbd>Enter</kbd>
+          </button>
+          <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'itemForm', id: itemId })}>
+            Edit <kbd>F2</kbd>
+          </button>
+          <button type="button" className="btn btn-small btn-primary" onClick={() => setAdjusting(true)}>
+            Adjust stock <kbd>Ctrl+J</kbd>
+          </button>
+        </div>
+      </div>
+      <div className="card pane-table">
+        <div className="pane-sub">
+          <h2>Entries</h2>
+        </div>
+        <div className="table-wrap">
+          <table className="list">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Party / reason</th>
+                <th>Date</th>
+                <th className="c-num">Quantity</th>
+                <th className="c-num">Price</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} onDoubleClick={() => open(r)}>
+                  <td>{r.label}</td>
+                  <td className="ellipsis">{r.partyName ?? ''}</td>
+                  <td>{formatDate(r.date)}</td>
+                  <td className="c-num">
+                    {formatQty(r.qtyMilli)} <small className="muted">{r.unitShort ?? unit}</small>
+                  </td>
+                  <td className="c-num">{r.pricePaise ? formatAmount(r.pricePaise) : ''}</td>
+                  <td>{r.status ? <span className={`tag tag-${r.status === 'paid' ? 'paid' : 'unpaid'}`}>{STATUS_WORD[r.status] ?? r.status}</span> : ''}</td>
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="empty">
+                    No entries yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {adjusting && (
+        <AdjustDialog
+          item={item}
+          unit={unit}
+          onClose={(saved) => {
+            setAdjusting(false);
+            if (saved) {
+              load();
+              onChanged();
             }
           }}
         />
-        <label className="check">
-          <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock only <kbd>Ctrl+L</kbd>
-        </label>
-      </div>
+      )}
+    </section>
+  );
+}
+
+/** Categories or units: add and rename. */
+function CatalogEditor({ kind }: { kind: 'category' | 'unit' }) {
+  const ui = useUi();
+  const [rows, setRows] = useState<CatalogRow[]>([]);
+  const [editing, setEditing] = useState<{ id: string | null; name: string; shortName: string } | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const load = () => (kind === 'category' ? api.categories() : api.units()).then(setRows);
+  useEffect(() => {
+    load();
+  }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (editing) requestAnimationFrame(() => nameRef.current?.focus());
+  }, [editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const nav = useRowNav(rows, (r) => setEditing({ id: r.id, name: r.name, shortName: r.shortName ?? '' }));
+  const save = async () => {
+    if (!editing) return;
+    const r = await ui.run(kind === 'category' ? api.saveCategory({ id: editing.id, name: editing.name }) : api.saveUnit(editing));
+    if (!r) return;
+    ui.toast(`${kind === 'category' ? 'Category' : 'Unit'} ${editing.id ? 'renamed' : 'added'}`);
+    setEditing(null);
+    await ui.reloadLookups();
+    load();
+  };
+  useKeys({
+    'ctrl+n': () => setEditing({ id: null, name: '', shortName: '' }),
+    f2: () => nav.selected && setEditing({ id: nav.selected.id, name: nav.selected.name, shortName: nav.selected.shortName ?? '' }),
+    'ctrl+s': () => save(),
+  });
+  const title = kind === 'category' ? 'Categories' : 'Units';
+  return (
+    <>
+      <PageHeader title={title} sub={`${rows.length} ${title.toLowerCase()}`}>
+        <button type="button" className="btn btn-primary" onClick={() => setEditing({ id: null, name: '', shortName: '' })}>
+          Add {kind} <kbd>Ctrl+N</kbd>
+        </button>
+      </PageHeader>
+      {editing && (
+        <div
+          className="card catalog-edit"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              save();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setEditing(null);
+            }
+          }}
+        >
+          <label className="field">
+            <span>{editing.id ? `Rename ${kind}` : `New ${kind}`}</span>
+            <input ref={nameRef} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder={kind === 'unit' ? 'e.g. Kilograms' : 'e.g. Seeds'} />
+          </label>
+          {kind === 'unit' && (
+            <label className="field">
+              <span>Short name (on bills)</span>
+              <input value={editing.shortName} onChange={(e) => setEditing({ ...editing, shortName: e.target.value })} placeholder="e.g. Kg" />
+            </label>
+          )}
+          <button type="button" className="btn btn-primary" onClick={save}>
+            Save <kbd>Enter</kbd>
+          </button>
+          <button type="button" className="btn" onClick={() => setEditing(null)}>
+            Cancel <kbd>Esc</kbd>
+          </button>
+        </div>
+      )}
       <div className="card table-card">
         <div className="table-wrap">
-          <table className="list" tabIndex={0} ref={tableRef} onKeyDown={nav.onKeyDown}>
+          <table className="list" tabIndex={0} onKeyDown={nav.onKeyDown} aria-label={title}>
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Code</th>
-                <th>Category</th>
-                <th className="c-num">Sale price</th>
-                <th className="c-num">Purchase price</th>
-                <th className="c-num">Stock</th>
-                <th>Unit</th>
+                {kind === 'unit' && <th>Short name</th>}
+                <th className="c-num">Items</th>
               </tr>
             </thead>
             <tbody ref={nav.tableRef}>
-              {rows.map((it, i) => (
-                <tr key={it.id} className={i === nav.sel ? 'sel' : ''} onClick={() => nav.setSel(i)} onDoubleClick={() => ui.go({ name: 'item', id: it.id })}>
-                  <td>{it.name}</td>
-                  <td>{it.code ?? ''}</td>
-                  <td>{it.categoryName ?? ''}</td>
-                  <td className="c-num">{formatAmount(it.salePricePaise)}</td>
-                  <td className="c-num">{formatAmount(it.purchasePricePaise)}</td>
-                  <td className={`c-num ${it.lowStock ? 'low' : ''}`}>
-                    {formatQty(it.stockMilli)} {it.lowStock && <span className="tag tag-unpaid">Low</span>}
-                  </td>
-                  <td>{it.unitShort ?? ''}</td>
+              {rows.map((r, i) => (
+                <tr key={r.id} className={i === nav.sel ? 'sel' : ''} onClick={() => nav.setSel(i)} onDoubleClick={() => setEditing({ id: r.id, name: r.name, shortName: r.shortName ?? '' })}>
+                  <td>{r.name}</td>
+                  {kind === 'unit' && <td>{r.shortName}</td>}
+                  <td className="c-num">{r.items}</td>
                 </tr>
               ))}
             </tbody>
@@ -97,16 +388,14 @@ export function ItemsScreen() {
       </div>
       <ShortcutBar
         items={[
-          { keys: 'Ctrl+F', label: 'search' },
+          { keys: 'Alt+1..3', label: 'items / categories / units' },
           { keys: '↑ ↓', label: 'select' },
-          { keys: 'Enter', label: 'open item' },
-          { keys: 'F2', label: 'edit' },
-          { keys: 'Ctrl+N', label: 'new item' },
-          { keys: 'Ctrl+L', label: 'low stock only' },
+          { keys: 'Enter / F2', label: 'rename' },
+          { keys: 'Ctrl+N', label: 'add' },
           { keys: 'Esc', label: 'back' },
         ]}
       />
-    </div>
+    </>
   );
 }
 
@@ -166,7 +455,7 @@ export function ItemScreen({ id }: { id: string }) {
         title={item.name}
         sub={
           <>
-            Stock <b className={item.stockMilli < item.minStockMilli ? 'low' : ''}>{formatQty(item.stockMilli)} {unit}</b> · Sale{' '}
+            Stock <b className={item.stockMilli <= item.minStockMilli ? 'low' : ''}>{formatQty(item.stockMilli)} {unit}</b> · Sale{' '}
             <Money paise={item.salePricePaise} /> · Purchase <Money paise={item.purchasePricePaise} />
             {item.deleted && <span className="tag tag-deleted">Deleted</span>}
           </>

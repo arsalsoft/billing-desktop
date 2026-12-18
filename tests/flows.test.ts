@@ -495,13 +495,39 @@ describe('old payments set against old bills', () => {
     expect(s.api.linkOldPayments()).toMatchObject({ linksAdded: 0, billsChanged: 0 });
   });
 
-  it('runs once at start-up, and again once when the rule changes', async () => {
-    const { linkOldPaymentsOnce } = await import('../src/db/flows/old-payments');
-    legacySale(1, '2026-01-01', 10000, 0);
-    legacyPayment(10, '2026-01-05', 4000);
-    expect(linkOldPaymentsOnce(s.db, s.ds)).toMatchObject({ amountLinkedPaise: 4000 });
-    expect(linkOldPaymentsOnce(s.db, s.ds)).toBeNull();
-    s.db.prepare(`UPDATE settings SET value = 'older-rule' WHERE key = 'data.old_payments_rule'`).run();
-    expect(linkOldPaymentsOnce(s.db, s.ds)).toMatchObject({ linksAdded: 0, billsChanged: 0 });
+  it('old bills go back to the old paid / balance once at start-up; app links and balances stay', async () => {
+    const { restoreOldBillValuesOnce } = await import('../src/db/flows/old-payments');
+    const b1 = legacySale(1, '2026-01-01', 10000, 0);
+    const b2 = legacySale(2, '2026-01-02', 20000, 5000);
+    legacyPayment(10, '2026-01-05', 12000);
+    refreshPartyBalance(s.db, s.ds, s.ids.customer);
+    s.api.linkOldPayments(); // the earlier automatic step
+    expect(s.api.bill(b1)!.status).toBe('paid');
+    // a payment made in this app, set against the old bill b2: stays
+    const mine = s.api.savePayment(s.payment({ amountPaise: 1000, links: [{ billId: b2, amountPaise: 1000 }] })).id;
+    const balanceBefore = balance(s, s.ids.customer);
+    let copies = 0;
+    const r = restoreOldBillValuesOnce(s.db, s.ds, () => void copies++);
+    expect(copies).toBe(1); // safety copy first
+    expect(r).toMatchObject({ linksRemoved: 2, billsTouched: 2 });
+    expect(s.api.bill(b1)).toMatchObject({ paidPaise: 0, duePaise: 10000, status: 'unpaid' });
+    expect(s.api.bill(b2)).toMatchObject({ paidPaise: 5000, linkedPaise: 1000, duePaise: 14000, status: 'partial' });
+    expect(s.api.payment(mine)!.links).toHaveLength(1);
+    expect(balance(s, s.ids.customer)).toBe(balanceBefore);
+    expect(s.api.oldPaymentsLinkedAt()).toBeNull();
+    // once only: linking by hand later is not undone at the next start
+    expect(restoreOldBillValuesOnce(s.db, s.ds, () => void copies++)).toBeNull();
+    s.api.linkOldPayments();
+    expect(restoreOldBillValuesOnce(s.db, s.ds)).toBeNull();
+    expect(s.api.bill(b1)!.status).toBe('paid');
+    expect(copies).toBe(1);
+  });
+
+  it('a database with nothing linked is only marked (no safety copy needed)', async () => {
+    const { restoreOldBillValuesOnce } = await import('../src/db/flows/old-payments');
+    let copies = 0;
+    expect(restoreOldBillValuesOnce(s.db, s.ds, () => void copies++)).toMatchObject({ linksRemoved: 0 });
+    expect(copies).toBe(0);
+    expect(s.api.oldBillsRestoredAt()).toBeTruthy();
   });
 });

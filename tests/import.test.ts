@@ -42,10 +42,12 @@ describe('legacy import', () => {
       expect.arrayContaining(['recycle_bin', 'kb_fts_vtable_content']),
     );
     expect(summary.unknownTablesWithRows).toEqual({});
-    // old payment (50.00) goes to that party's opening balance first
-    expect(summary.oldPaymentLinks).toMatchObject({ linksAdded: 1, amountLinkedPaise: 5000 });
+    // old payments are NOT set against old bills: each bill keeps the old program's paid / balance
+    expect(summary.oldPaymentLinks).toBeUndefined();
 
     const db = new Database(target, { readonly: true });
+    expect(one(db, 'SELECT COUNT(*) AS n FROM payment_links')).toEqual({ n: 0 });
+    expect(one(db, "SELECT value FROM settings WHERE key = 'data.old_bills_restored_at'")).toBeTruthy();
     try {
       // types
       const types = db.prepare('SELECT legacy_id, txn_type FROM transactions ORDER BY legacy_id').all();
@@ -86,18 +88,17 @@ describe('legacy import', () => {
       const synced = [
         'business_profile', 'units', 'unit_conversions', 'item_categories', 'items', 'party_groups', 'parties', 'party_addresses',
         'expense_categories', 'payment_types', 'payment_terms', 'custom_fields', 'extra_charges', 'transactions',
-        'transaction_lines', 'stock_adjustments', 'party_item_rates', 'payment_links', 'settings',
+        'transaction_lines', 'stock_adjustments', 'party_item_rates', 'settings',
       ];
       let rows = 0;
       for (const t of synced) {
         const n = one(db, `SELECT COUNT(*) n FROM ${t}`).n;
         expect(n, t).toBeGreaterThan(0);
-        const ours = t === 'payment_links' || t === 'settings'; // made by the import, not copied rows
+        const ours = t === 'settings'; // made by the import, not copied rows
         expect(one(db, `SELECT COUNT(*) n FROM ${t} WHERE ${ours ? '0' : 'legacy_id IS NULL'} OR length(id) <> 36`).n, t).toBe(0);
         rows += n;
       }
       expect(one(db, 'SELECT COUNT(*) n FROM sync_outbox WHERE is_initial_load = 1 AND operation = \'insert\'').n).toBe(rows);
-      // plus status updates of old bills that old payments now pay
       expect(summary.outboxRows).toBe(one(db, 'SELECT COUNT(*) n FROM sync_outbox WHERE is_initial_load = 1').n);
     } finally {
       db.close();

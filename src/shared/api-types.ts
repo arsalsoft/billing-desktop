@@ -57,9 +57,25 @@ export interface PaymentTermOption extends Option {
   isDefault: boolean;
 }
 
+export interface UnitConversionOption {
+  id: string;
+  baseUnitId: string;
+  secondaryUnitId: string;
+  /** 1 base unit = rate secondary units */
+  rate: number;
+}
+
+export interface CatalogRow {
+  id: string;
+  name: string;
+  shortName?: string;
+  items: number;
+}
+
 export interface Lookups {
   paymentTypes: PaymentTypeOption[];
   units: UnitOption[];
+  conversions: UnitConversionOption[];
   categories: Option[];
   paymentTerms: PaymentTermOption[];
 }
@@ -201,6 +217,15 @@ export interface ItemHistoryRow {
   partyName: string | null;
   changeMilli: number;
   runningMilli: number;
+  /** The bill (lines only) */
+  txnId: string | null;
+  txnType: string | null;
+  /** As on the line or adjustment, in its own unit */
+  qtyMilli: number;
+  unitShort: string | null;
+  pricePaise: number | null;
+  /** paid / partial / unpaid for sale and purchase lines */
+  status: string | null;
 }
 
 // -------------------------------------------------------------------- bills
@@ -462,6 +487,14 @@ export interface AppSettings {
   counterPartyId: string | null;
 }
 
+/** Old bills put back to the paid / balance the old program showed. */
+export interface OldBillsRestoreResult {
+  linksRemoved: number;
+  billsTouched: number;
+  billsChanged: number;
+  ranAt: string;
+}
+
 export interface OldPaymentLinkResult {
   /** Old sale bills whose paid / partial / unpaid status changed. */
   billsChanged: number;
@@ -471,4 +504,34 @@ export interface OldPaymentLinkResult {
   amountLinkedPaise: number;
   /** When the step ran (UTC ISO). */
   ranAt: string;
+}
+
+// --------------------------------------------------------------------- home
+
+export interface HomeSeriesPoint {
+  /** 'YYYY-MM-DD', or 'YYYY-MM' when byMonth */
+  k: string;
+  v: number;
+}
+
+export interface HomeParties {
+  totalPaise: number;
+  count: number;
+  top: { id: string; name: string; amountPaise: number }[];
+  more: number;
+}
+
+export interface HomeSummary {
+  today: { date: string; salesPaise: number; bills: number; receivedPaise: number };
+  sales: { totalPaise: number; count: number; prevTotalPaise: number | null; changePct: number | null; series: HomeSeriesPoint[]; byMonth: boolean };
+  expenses: { totalPaise: number; count: number; series: HomeSeriesPoint[]; byMonth: boolean };
+  purchases: { totalPaise: number; count: number };
+  receive: HomeParties;
+  pay: HomeParties;
+  stockValuePaise: number;
+  lowStock: { count: number; top: { id: string; name: string; stockMilli: number; minStockMilli: number; unitShort: string | null }[] };
+  /** Cash payment type(s) only */
+  cashInHandPaise: number;
+  /** Every payment type (cash, cheque, bank accounts), all dates */
+  money: { id: string; name: string; kind: string; amountPaise: number }[];
 }

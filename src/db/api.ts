@@ -21,7 +21,7 @@ import { deleteSale, restoreSale, saveSale } from './flows/sales';
 import { addBankAccount, saveAppSettings, saveBusinessProfile, saveReceiptSettings } from './flows/settings';
 import { buildReceipt, getReceiptSettings } from './queries/receipt';
 import type { ReceiptRequest, ReceiptSettings } from '../shared/receipt/types';
-import { linkOldPayments } from './flows/old-payments';
+import { linkOldPayments, restoreOldBillValues } from './flows/old-payments';
 import { getSetting, SETTING_KEYS } from './queries/settings';
 import type { Db } from './open';
 import { getBill, getPayment, listBills, unpaidBills } from './queries/bills';
@@ -33,6 +33,8 @@ import { getAppSettings, getBusinessProfile } from './queries/settings';
 import { addExpenseCategory, deleteExpense, restoreExpense, saveExpense, type ExpenseInput } from './flows/expenses';
 import { expenseCategories, expensesByCategory, getExpense } from './queries/expenses';
 import { listRecords, type RecordFilter } from './queries/records';
+import { homeSummary } from './queries/home';
+import { listCategories, listUnits, saveCategory, saveUnit } from './flows/catalog';
 
 export function createApi(db: Db, ds: DataService = new DataService(db), today: () => string = () => isoDate()) {
   return {
@@ -44,6 +46,8 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     saveBusinessProfile: (p: BusinessProfileInput) => saveBusinessProfile(db, ds, p),
     addBankAccount: (name: string) => addBankAccount(db, ds, name),
     linkOldPayments: () => linkOldPayments(db, ds),
+    restoreOldBillValues: () => restoreOldBillValues(db, ds),
+    oldBillsRestoredAt: () => getSetting(db, SETTING_KEYS.oldBillsRestoredAt),
     receiptSettings: () => getReceiptSettings(db),
     saveReceiptSettings: (r: ReceiptSettings) => saveReceiptSettings(db, ds, r),
     receiptDoc: (req: ReceiptRequest) => buildReceipt(db, req) ?? null,
@@ -51,6 +55,8 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
 
     // home and reports
     dashboard: () => dashboard(db, today()),
+    home: (from: string | null, to: string | null, prevFrom: string | null, prevTo: string | null) =>
+      homeSummary(db, { today: today(), from, to, prevFrom, prevTo }),
     dateRange: () => dateRange(db),
     salesByDay: (from: string, to: string, type: 'sale' | 'purchase' = 'sale') => salesByDay(db, from, to, type),
     expensesByCategory: (from: string | null, to: string | null) => expensesByCategory(db, from, to),
@@ -79,6 +85,10 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     deleteItem: (id: string) => deleteItem(db, ds, id),
     restoreItem: (id: string) => restoreItem(db, ds, id),
     adjustStock: (a: StockAdjustInput) => adjustStock(db, ds, a),
+    categories: () => listCategories(db),
+    units: () => listUnits(db),
+    saveCategory: (c: { id?: string | null; name: string }) => saveCategory(db, ds, c),
+    saveUnit: (u: { id?: string | null; name: string; shortName: string }) => saveUnit(db, ds, u),
 
     // sales
     bill: (id: string) => getBill(db, id) ?? null,

@@ -10,7 +10,7 @@ import { receiptShop } from '../../db/queries/receipt';
 import { WINDOW_TITLE } from '../../shared/brand';
 import type { DownloadFormat, DownloadResult } from '../../shared/ipc';
 import { renderReportHtml } from '../../shared/receipt/report-render';
-import { fontUrls, htmlToPdf } from '../printing';
+import { fontUrls, htmlToPdf, printWithDialog } from '../printing';
 import { tableToCsv, tableToXlsx } from './files';
 
 const settingsFile = () => join(app.getPath('userData'), 'downloads.json');
@@ -80,6 +80,18 @@ export function registerDownloadHandlers(getDb: () => Db | null, mainWindow: () 
     } catch (err) {
       console.error(err);
       return { ok: false, error: `The download could not be made: ${(err as Error).message}` };
+    }
+  });
+  // Print a list (Bills and others): the same table as the PDF download, through the print dialog.
+  ipcMain.handle('download:print', async (_e, req: ExportRequest): Promise<{ ok: boolean; error?: string }> => {
+    const db = getDb();
+    if (!db) return { ok: false, error: 'This computer is not activated.' };
+    try {
+      const table = buildExportTable(db, req);
+      const ok = await printWithDialog(renderReportHtml(table, receiptShop(db), fontUrls()));
+      return { ok };
+    } catch (err) {
+      return { ok: false, error: `Could not print: ${(err as Error).message}` };
     }
   });
   ipcMain.handle('download:folder', () => downloadFolder());

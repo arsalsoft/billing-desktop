@@ -8,7 +8,8 @@ const OPTION_COLS = `i.id, i.name, i.code, i.base_unit_id AS unitId, u.short_nam
   i.sale_price_paise AS salePricePaise, i.purchase_price_paise AS purchasePricePaise,
   i.stock_qty_milli AS stockMilli, i.min_stock_qty_milli AS minStockMilli`;
 
-const LOW = `(i.stock_qty_milli < i.min_stock_qty_milli)`;
+/** Low stock: at or below the minimum (the rule the shop knows; minimum 0 and stock 0 is low). */
+const LOW = `(i.stock_qty_milli <= i.min_stock_qty_milli)`;
 
 /** Item search for the bill screens: name or code, best matches first. */
 export function searchItems(db: Db, text: string, limit = 20): ItemOption[] {
@@ -79,13 +80,15 @@ export function itemHistory(db: Db, itemId: string): ItemHistoryRow[] {
          SELECT a.id, 'adjustment' AS kind, a.adjustment_date AS date, a.adjustment_type AS sub,
                 NULL AS refNumber, a.description AS partyName,
                 CASE a.adjustment_type WHEN 'reduce' THEN -a.quantity_milli ELSE a.quantity_milli END AS changeMilli,
-                0 AS secs, a.created_at AS created
+                0 AS secs, a.created_at AS created, NULL AS txnId, a.quantity_milli AS qtyMilli, NULL AS unitShort,
+                a.price_paise AS pricePaise, NULL AS status
          FROM stock_adjustments a WHERE a.item_id = @item AND a.deleted_at IS NULL
          UNION ALL
          SELECT l.id, 'line', t.txn_date, t.txn_type, t.ref_number, ${partyNameSql('t', 'p')},
-                ${stockEffectSql('l', 't')}, COALESCE(t.txn_time_seconds, 0), t.created_at
+                ${stockEffectSql('l', 't')}, COALESCE(t.txn_time_seconds, 0), t.created_at, t.id, l.quantity_milli, lu.short_name,
+                l.price_paise, t.payment_status
          FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id
-         LEFT JOIN parties p ON p.id = t.party_id
+         LEFT JOIN parties p ON p.id = t.party_id LEFT JOIN units lu ON lu.id = l.unit_id
          WHERE l.item_id = @item AND l.deleted_at IS NULL AND t.deleted_at IS NULL
        ) ORDER BY date, secs, created`,
     )
@@ -97,6 +100,11 @@ export function itemHistory(db: Db, itemId: string): ItemHistoryRow[] {
     refNumber: string | null;
     partyName: string | null;
     changeMilli: number;
+    txnId: string | null;
+    qtyMilli: number;
+    unitShort: string | null;
+    pricePaise: number | null;
+    status: string | null;
   }[];
   let running = 0;
   return raw.map((r) => {
@@ -110,6 +118,12 @@ export function itemHistory(db: Db, itemId: string): ItemHistoryRow[] {
       partyName: r.partyName,
       changeMilli: r.changeMilli,
       runningMilli: running,
+      txnId: r.txnId,
+      txnType: r.kind === 'line' ? r.sub : null,
+      qtyMilli: r.qtyMilli,
+      unitShort: r.unitShort,
+      pricePaise: r.pricePaise,
+      status: r.status,
     };
   });
 }

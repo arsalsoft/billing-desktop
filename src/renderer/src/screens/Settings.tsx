@@ -341,21 +341,27 @@ function ImportOld() {
 function DataTab() {
   const ui = useUi();
   const [ranAt, setRanAt] = useState<string | null>(null);
-  const [last, setLast] = useState<OldPaymentLinkResult | null>(null);
+  const [last, setLast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api.oldPaymentsLinkedAt().then(setRanAt);
   }, []);
 
-  const run = async () => {
+  const link = async () => {
     const ok = await ui.confirm('Set old payments against old bills?', {
-      yes: 'Run',
+      yes: 'Set them against bills',
       body: (
-        <p>
-          Each party's imported payments are set against its imported sale bills, oldest bill first, so old bills show paid, part
-          paid or unpaid. Balances do not change. Running it again does nothing new.
-        </p>
+        <>
+          <p>
+            Each party's old (imported) payments are set against its old bills, oldest bill first. Old bills then show as paid or part
+            paid in this app.
+          </p>
+          <p className="warn-text">
+            The old program never did this: its bills keep the paid and balance they had when sold. After this step old bills show different
+            balances than the shop is used to (party balances stay the same). It can be undone with the button below.
+          </p>
+        </>
       ),
     });
     if (!ok) return;
@@ -363,9 +369,23 @@ function DataTab() {
     const r = await ui.run(api.linkOldPayments());
     setBusy(false);
     if (r) {
-      setLast(r);
       setRanAt(r.ranAt);
-      ui.toast(`${r.billsChanged} old bills changed status`);
+      setLast(`${r.billsChanged} bills changed status · Rs ${formatAmount(r.amountLinkedPaise)} set against old bills`);
+    }
+  };
+
+  const restore = async () => {
+    const ok = await ui.confirm('Show old bills as the old program did?', {
+      yes: 'Put back',
+      body: <p>Removes every link between an old payment and an old bill. Each old bill shows its own paid and balance again. Payments made in this app stay set against their bills. Party balances do not change.</p>,
+    });
+    if (!ok) return;
+    setBusy(true);
+    const r = await ui.run(api.restoreOldBillValues());
+    setBusy(false);
+    if (r) {
+      setRanAt(null);
+      setLast(`${r.linksRemoved} links removed · ${r.billsChanged} bills changed status`);
     }
   };
 
@@ -373,20 +393,21 @@ function DataTab() {
     <div className="form-grid">
       <ImportOld />
       <section className="card">
-        <h2>Old bills: set old payments against old bills</h2>
-        <p className="muted">
-          Done automatically once after importing old data. {ranAt ? `Last run: ${new Date(ranAt).toLocaleString('en-GB')}.` : 'Not run yet.'}
+        <h2>Old bills and old payments</h2>
+        <p>
+          Old bills show the paid and balance they had in the old program, the way the shop knows them. Old payments are not set against old
+          bills (off). Party balances are right either way.
         </p>
-        <div>
-          <button type="button" className="btn" disabled={busy} onClick={run}>
-            Run now
+        <p className="muted small">{ranAt ? `Old payments were set against old bills on ${new Date(ranAt).toLocaleString('en-GB')}.` : 'Off: old bills show their old balances.'}</p>
+        <div className="row">
+          <button type="button" className="btn" disabled={busy} onClick={link}>
+            Set old payments against old bills
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={restore}>
+            Show old bills as before
           </button>
         </div>
-        {last && (
-          <p>
-            {last.billsChanged} bills changed status · {last.linksAdded} links · Rs {formatAmount(last.amountLinkedPaise)} set against bills
-          </p>
-        )}
+        {last && <p>{last}</p>}
       </section>
     </div>
   );

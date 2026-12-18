@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BillDetail, ItemOption, PartyOption, SaleInput } from '../../../shared/api-types';
+import { unitChoices, unitRate } from '../../../shared/units';
 import { calcBill, lineTotal, type DiscountMode } from '../../../shared/bill-math';
 import { addDays, formatAmount, formatDate, formatQty, isoDate, secondsNow } from '../../../shared/format';
 import { api, newId } from '../api';
@@ -10,6 +11,7 @@ import { useKeys } from '../keys';
 import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
 import { useReceipts, type ReceiptAction } from '../printing';
+import { saleTabs } from '../sale-tabs';
 
 interface Line {
   key: string;
@@ -22,11 +24,17 @@ interface Line {
   pricePaise: number;
   priceTouched: boolean;
   stockMilli: number;
+  /** The item's own (base) unit: stock counts in it; other units convert to it. */
+  baseUnitId: string | null;
   /** The item's purchase price when picked (purchase bills: ask to update it). */
   itemPurchasePaise?: number;
 }
 
-interface Form {
+/** Cash: counter party (or walk-in), paid in full. Credit: a real party, nothing received by default. */
+export type SaleMode = 'cash' | 'credit';
+
+export interface Form {
+  mode: SaleMode;
   id: string;
   version?: number;
   refNumber: string | null;
@@ -65,17 +73,23 @@ const emptyLine = (): Line => ({
   pricePaise: 0,
   priceTouched: false,
   stockMilli: 0,
+  baseUnitId: null,
 });
 
 /** Sale bills, and purchase bills (kind = 'purchase': supplier, supplier bill no., purchase prices). */
-export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | 'purchase' }) {
+export function SaleForm({ id, kind = 'sale', tabId }: { id?: string; kind?: 'sale' | 'purchase'; tabId?: string }) {
   const isPurchase = kind === 'purchase';
+  /** A new sale in a tab of the sale screen: its form is remembered while away. */
+  const tab = tabId ? saleTabs.tabs.find((t) => t.id === tabId) : undefined;
+  /** Whether this tab came back with a form (read before any effect remembers the new one). */
+  const restored = useRef(!!tab?.form).current;
   const ui = useUi();
   const settings = ui.settings!;
   const lookups = ui.lookups!;
   const blank = (): Form => {
     const today = isoDate();
     return {
+      mode: 'cash',
       id: newId(),
       refNumber: null,
       deleted: false,
@@ -101,10 +115,10 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
       originalQty: {},
     };
   };
-  const [f, setF] = useState<Form>(blank);
+  const [f, setF] = useState<Form>(() => (tab?.form as Form | null) ?? blank());
   const [loading, setLoading] = useState(!!id);
   const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(() => !!tab?.dirty);
   const savingRef = useRef(false);
   const partyRef = useRef<HTMLInputElement>(null);
   const discountRef = useRef<HTMLInputElement>(null);
@@ -123,10 +137,15 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
   useEffect(() => {
+    // A bill in a tab stays open when leaving the screen: no question then.
+    if (tabId) return;
     ui.setLeaveGuard(() => dirtyRef.current);
     return () => ui.setLeaveGuard(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (tabId) saleTabs.remember(tabId, f, dirty, f.party && f.party.id !== settings.counterPartyId ? f.party.name : f.nameOnBill || (!f.party ? f.partyText : ''));
+  }, [f, dirty, tabId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = (patch: Partial<Form> | ((f: Form) => Partial<Form>)) => {
     setDirty(true);
@@ -158,6 +177,13 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
 
   // ------------------------------------------------------------- load bill
   useEffect(() => {
+    if (!id && restored) {
+      requestAnimationFrame(() => {
+        const empty = [...document.querySelectorAll<HTMLInputElement>('.lines tbody tr td:nth-child(2) input')].find((el) => !el.value);
+        (empty ?? partyRef.current)?.focus();
+      });
+      return;
+    }
     if (!id) {
       startNew();
       return;
@@ -173,6 +199,8 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
       const items = await Promise.all([...new Set(bill.lines.map((l) => l.itemId).filter(Boolean) as string[])].map((i) => api.item(i)));
       const stockOf = new Map(items.filter(Boolean).map((i) => [i!.id, i!.stockMilli]));
       const purchaseOf = new Map(items.filter(Boolean).map((i) => [i!.id, i!.purchasePricePaise]));
+      const baseOf = new Map(items.filter(Boolean).map((i) => [i!.id, i!.unitId]));
+      const counterBill = !bill.partyId || bill.partyId === settings.counterPartyId;
       const originalQty: Record<string, number> = {};
       for (const l of bill.lines) if (l.itemId) originalQty[l.itemId] = (originalQty[l.itemId] ?? 0) + l.quantityMilli;
       const discountMode: DiscountMode =
@@ -181,6 +209,7 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
           ? 'percent'
           : 'amount';
       setF({
+        mode: counterBill || bill.paidPaise >= bill.totalPaise ? 'cash' : 'credit',
         id: bill.id,
         version: bill.version,
         refNumber: bill.refNumber,
@@ -207,6 +236,7 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
           pricePaise: l.pricePaise,
           priceTouched: true,
           stockMilli: l.itemId ? (stockOf.get(l.itemId) ?? 0) : 0,
+          baseUnitId: l.itemId ? (baseOf.get(l.itemId) ?? null) : null,
           itemPurchasePaise: l.itemId ? purchaseOf.get(l.itemId) : undefined,
         })),
         discountMode,
@@ -236,15 +266,16 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
   });
   const walkIn = !f.party;
   const isCounter = !isPurchase && !!f.party && f.party.id === settings.counterPartyId;
-  // Received follows the total for walk-in and counter sales, and stays 0 for a credit party, until typed.
-  const received = f.receivedTouched ? f.receivedPaise : !isPurchase && (walkIn || isCounter) ? math.totalPaise : 0;
+  // Received follows the total on a cash sale and stays 0 on a credit sale, until typed.
+  const received = f.receivedTouched ? f.receivedPaise : !isPurchase && f.mode === 'cash' ? math.totalPaise : 0;
   const due = math.totalPaise - received - f.linkedPaise;
   // A purchase lowers the party's balance (we owe them); a sale raises it.
   const balanceAfter = f.party ? f.party.balancePaise + (f.version ? 0 : (isPurchase ? -1 : 1) * (math.totalPaise - received)) : 0;
 
   const shortStock = useMemo(() => {
     const want: Record<string, number> = {};
-    for (const l of f.lines) if (l.itemId) want[l.itemId] = (want[l.itemId] ?? 0) + l.quantityMilli;
+    const baseQty = (l: Line) => Math.round(l.quantityMilli / (unitRate(l.baseUnitId, l.unitId, lookups.conversions) ?? 1));
+    for (const l of f.lines) if (l.itemId) want[l.itemId] = (want[l.itemId] ?? 0) + baseQty(l);
     const out = new Set<string>();
     for (const l of f.lines) {
       if (!l.itemId) continue;
@@ -252,12 +283,18 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
       if (want[l.itemId] > available) out.add(l.key);
     }
     return out;
-  }, [f.lines, f.originalQty]);
+  }, [f.lines, f.originalQty, lookups.conversions]);
 
   // ---------------------------------------------------------------- party
   const pickParty = async (p: PartyOption) => {
+    if (!isPurchase && f.mode === 'credit' && p.id === settings.counterPartyId) {
+      ui.toast('A credit sale needs the customer\'s own party. Switch to Cash for a counter sale.', 'warn');
+      return;
+    }
     const rates = isPurchase ? {} : await api.partyRates(p.id);
     update((cur) => ({
+      // A party's own name means the bill goes on its account (Credit); the counter party means Cash.
+      mode: isPurchase ? cur.mode : p.id === settings.counterPartyId ? 'cash' : 'credit',
       party: p,
       partyText: p.name,
       rates,
@@ -292,6 +329,7 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
       return;
     }
     update((cur) => ({
+      mode: 'cash',
       party: null,
       partyText: name,
       nameOnBill: '',
@@ -299,6 +337,25 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
       dueDate: cur.dueTouched ? cur.dueDate : cur.txnDate,
     }));
     focusCell(f.lines[0].key, 'item');
+  };
+
+  /** Cash: the counter party (or walk-in), paid in full. Credit: pick the party, nothing received. */
+  const setMode = async (mode: SaleMode) => {
+    if (isPurchase || f.mode === mode || f.deleted) return;
+    if (mode === 'credit') {
+      const keepParty = f.party && f.party.id !== settings.counterPartyId;
+      update((cur) => ({ mode, receivedTouched: false, receivedPaise: 0, ...(keepParty ? {} : { party: null, partyText: '', nameOnBill: '', rates: {} }) }));
+      requestAnimationFrame(() => partyRef.current?.focus());
+      return;
+    }
+    update({ mode, receivedTouched: false });
+    if (!f.party) {
+      const counter = settings.counterPartyId ? await api.partyOption(settings.counterPartyId) : null;
+      if (counter) {
+        const rates = await api.partyRates(counter.id);
+        update((cur) => (cur.party ? {} : { party: counter, partyText: counter.name, rates }));
+      }
+    }
   };
 
   // ---------------------------------------------------------------- lines
@@ -316,8 +373,22 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
       itemPurchasePaise: it.purchasePricePaise,
       priceTouched: false,
       stockMilli: it.stockMilli,
+      baseUnitId: it.unitId,
     });
     focusCell(key, 'qty');
+  };
+
+  /** Another unit for a line: quantity and price convert, so the amount stays the same. */
+  const changeUnit = (l: Line, unitId: string) => {
+    const from = unitRate(l.baseUnitId, l.unitId, lookups.conversions) ?? 1;
+    const to = unitRate(l.baseUnitId, unitId, lookups.conversions);
+    if (to === null) return;
+    setLine(l.key, {
+      unitId,
+      unitShort: lookups.units.find((u) => u.id === unitId)?.shortName ?? null,
+      quantityMilli: Math.round((l.quantityMilli * to) / from),
+      pricePaise: Math.round((l.pricePaise * from) / to),
+    });
   };
 
   const addLineAfter = (key: string) => {
@@ -384,6 +455,11 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
       focusCell(f.lines[0].key, 'item');
       return;
     }
+    if (!isPurchase && f.mode === 'credit' && (!f.party || isCounter)) {
+      ui.toast('A credit sale needs the customer: pick the party (or switch to Cash).', 'error');
+      partyRef.current?.focus();
+      return;
+    }
     if (f.lines.some((l) => !l.itemId && l.itemText.trim())) {
       ui.toast('One line has an item name that was not picked from the list.', 'error');
       return;
@@ -446,7 +522,19 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
     }
     setDirty(false);
     dirtyRef.current = false;
-    if (andNew && f.version === undefined) {
+    if (tabId && andNew) {
+      // the tab starts over as a fresh bill
+      saleTabs.restart(tabId);
+      setF(blank());
+      savingRef.current = false;
+      startNew();
+    } else if (tabId && saleTabs.tabs.length > 1) {
+      // other bills are waiting: close this tab and show the one before
+      saleTabs.close(tabId);
+    } else if (tabId) {
+      saleTabs.close(tabId);
+      ui.back();
+    } else if (andNew && f.version === undefined) {
       setF(blank());
       savingRef.current = false;
       startNew();
@@ -501,6 +589,7 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
     [FORM_KEYS.share]: () => receiptAction('share'),
     [FORM_KEYS.delete]: () => remove(),
     'alt+a': () => partyRef.current?.focus(),
+    [FORM_KEYS.cashCredit]: () => setMode(f.mode === 'cash' ? 'credit' : 'cash'),
     'ctrl+r': () => restore(),
   });
 
@@ -511,7 +600,22 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
     <div className="screen sale-screen">
       <PageHeader
         title={isPurchase ? (f.version === undefined ? 'New purchase' : `Purchase bill ${f.refNumber ?? ''}`) : f.version === undefined ? 'New sale' : `Sale bill ${f.refNumber ?? ''}`}
-        sub={f.deleted ? <span className="tag tag-deleted">Deleted</span> : f.version !== undefined && <StatusTag status={due <= 0 ? 'paid' : due >= math.totalPaise ? 'unpaid' : 'partial'} />}
+        sub={
+          <>
+            {!isPurchase && (
+              <span className="mode-switch" role="radiogroup" aria-label="Cash or credit sale">
+                <button type="button" role="radio" aria-checked={f.mode === 'cash'} className={f.mode === 'cash' ? 'on' : ''} disabled={f.deleted} onClick={() => setMode('cash')}>
+                  Cash
+                </button>
+                <button type="button" role="radio" aria-checked={f.mode === 'credit'} className={f.mode === 'credit' ? 'on' : ''} disabled={f.deleted} onClick={() => setMode('credit')}>
+                  Credit
+                </button>
+                <kbd>Alt+C</kbd>
+              </span>
+            )}
+            {f.deleted ? <span className="tag tag-deleted">Deleted</span> : f.version !== undefined && <StatusTag status={due <= 0 ? 'paid' : due >= math.totalPaise ? 'unpaid' : 'partial'} />}
+          </>
+        }
       >
         {!isNew && (
           <>
@@ -563,7 +667,7 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
               search={(t) => api.searchParties(t)}
               onPick={pickParty}
               optionKey={(p) => p.id}
-              placeholder={isPurchase ? 'Type the supplier name or phone' : 'Type a party name or phone, or a walk-in name'}
+              placeholder={isPurchase ? 'Type the supplier name or phone' : f.mode === 'credit' ? 'Credit sale: type the party name or phone' : 'Type a party name or phone, or a walk-in name'}
               renderOption={(p) => (
                 <div className="opt">
                   <span>
@@ -572,7 +676,7 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
                   <Balance paise={p.balancePaise} />
                 </div>
               )}
-              extra={(t) => isPurchase ? ({
+              extra={(t) => !isPurchase && f.mode === 'credit' ? null : isPurchase ? ({
                 label: <span>Add new supplier: <b>{t}</b></span>,
                 pick: () => addSupplier(t),
               }) : ({
@@ -587,7 +691,7 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
                 ),
                 pick: () => pickWalkIn(t),
               })}
-              onEmptyEnter={isPurchase ? undefined : () => pickWalkIn('')}
+              onEmptyEnter={isPurchase || f.mode === 'credit' ? undefined : () => pickWalkIn('')}
             />
             <div className="party-info">
               {isCounter ? (
@@ -612,7 +716,13 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
                 </>
               ) : (
                 <span className="muted">
-                  {isPurchase ? 'Pick the supplier, or type a new name to add one' : f.partyText.trim() ? 'Walk-in (not a saved party): must be paid in full' : 'Walk-in customer'}
+                  {isPurchase
+                    ? 'Pick the supplier, or type a new name to add one'
+                    : f.mode === 'credit'
+                      ? 'Pick the party who will pay later'
+                      : f.partyText.trim()
+                        ? 'Walk-in (not a saved party): must be paid in full'
+                        : 'Walk-in customer'}
                 </span>
               )}
             </div>
@@ -694,6 +804,15 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
                     {l.itemId && f.rates[l.itemId] !== undefined && l.pricePaise === f.rates[l.itemId] && (
                       <div className="line-note">Special rate for this party</div>
                     )}
+                    {l.itemId && l.baseUnitId && l.unitId && l.unitId !== l.baseUnitId && (() => {
+                      const rate = unitRate(l.baseUnitId, l.unitId, lookups.conversions);
+                      const base = lookups.units.find((u) => u.id === l.baseUnitId)?.shortName ?? '';
+                      return rate ? (
+                        <div className="line-note muted">
+                          1 {base} = {formatQty(rate * 1000)} {l.unitShort} · Rs {formatAmount(Math.round(l.pricePaise * rate))} per {base}
+                        </div>
+                      ) : null;
+                    })()}
                   </td>
                   <td className="c-num">
                     <QtyField
@@ -704,7 +823,21 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
                       aria-label={`Quantity line ${i + 1}`}
                     />
                   </td>
-                  <td className="c-unit">{l.unitShort ?? ''}</td>
+                  <td className="c-unit">
+                    {(() => {
+                      const choices = unitChoices(l.baseUnitId, lookups.units, lookups.conversions);
+                      if (!l.itemId || choices.length < 2) return l.unitShort ?? '';
+                      return (
+                        <select value={l.unitId ?? ''} onChange={(e) => changeUnit(l, e.target.value)} aria-label={`Unit line ${i + 1}`} tabIndex={-1}>
+                          {choices.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.shortName}
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    })()}
+                  </td>
                   <td className="c-num">
                     <MoneyField
                       ref={cellRef(l.key, 'price')}
@@ -829,6 +962,8 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
 
       <ShortcutBar
         items={[
+          ...(isPurchase ? [] : [{ keys: 'Alt+C', label: 'cash / credit' }]),
+          ...(tabId ? [{ keys: 'Ctrl+T', label: 'another bill' }, { keys: 'Ctrl+Tab', label: 'next bill' }, { keys: 'Ctrl+W', label: 'close bill' }] : []),
           { keys: 'Alt+A', label: 'party' },
           { keys: 'Enter', label: 'next field / pick' },
           { keys: '↑ ↓', label: 'move in list or lines' },
@@ -840,6 +975,67 @@ export function SaleForm({ id, kind = 'sale' }: { id?: string; kind?: 'sale' | '
           { keys: 'Esc', label: 'back' },
         ]}
       />
+    </div>
+  );
+}
+
+/** The sale screen for new bills: several bills open at once as tabs ("Sale 1", "Sale 2", +). */
+export function SaleTabs() {
+  const ui = useUi();
+  const [, setTick] = useState(0);
+  useEffect(() => saleTabs.subscribe(() => setTick((n) => n + 1)), []);
+  const active = saleTabs.current;
+
+  const close = async (id: string) => {
+    const t = saleTabs.tabs.find((x) => x.id === id);
+    if (!t) return;
+    if (t.dirty) {
+      const ok = await ui.confirm(`Close Sale ${t.no} without saving?`, {
+        danger: true,
+        yes: 'Close, do not save',
+        body: <p>This bill has not been saved. Its items and amounts will be lost.</p>,
+      });
+      if (!ok) return;
+    }
+    saleTabs.close(id);
+  };
+
+  useKeys({
+    [FORM_KEYS.newTab]: () => saleTabs.add(),
+    [FORM_KEYS.closeTab]: () => close(saleTabs.active),
+    [FORM_KEYS.nextTab]: () => saleTabs.cycle(1),
+    'ctrl+shift+tab': () => saleTabs.cycle(-1),
+  });
+
+  return (
+    <div className="sale-tabs-screen">
+      <div className="bill-tabs" role="tablist" aria-label="Open bills">
+        {saleTabs.tabs.map((t) => (
+          <div key={t.id} role="tab" aria-selected={t.id === active.id} className={`bill-tab ${t.id === active.id ? 'active' : ''}`} onClick={() => saleTabs.activate(t.id)}>
+            <span>
+              Sale {t.no}
+              {t.party && <small> · {t.party}</small>}
+              {t.dirty && <i className="dirty-dot" title="Not saved" />}
+            </span>
+            <button
+              type="button"
+              className="icon-btn"
+              title="Close this bill (Ctrl+W)"
+              tabIndex={-1}
+              onClick={(e) => {
+                e.stopPropagation();
+                close(t.id);
+              }}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        <button type="button" className="btn btn-small bill-tab-add" onClick={() => saleTabs.add()} title="Another bill (Ctrl+T)">
+          + <kbd>Ctrl+T</kbd>
+        </button>
+      </div>
+      <SaleForm key={active.id} tabId={active.id} />
     </div>
   );
 }

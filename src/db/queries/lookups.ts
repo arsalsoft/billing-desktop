@@ -9,6 +9,12 @@ export function getLookups(db: Db): Lookups {
     units: db
       .prepare(`SELECT id, name, short_name AS shortName FROM units WHERE deleted_at IS NULL ORDER BY short_name`)
       .all() as Lookups['units'],
+    conversions: db
+      .prepare(
+        `SELECT id, base_unit_id AS baseUnitId, secondary_unit_id AS secondaryUnitId, rate FROM unit_conversions
+         WHERE deleted_at IS NULL AND rate > 0 ORDER BY created_at`,
+      )
+      .all() as Lookups['conversions'],
     categories: db
       .prepare(`SELECT id, name FROM item_categories WHERE deleted_at IS NULL ORDER BY name`)
       .all() as Lookups['categories'],

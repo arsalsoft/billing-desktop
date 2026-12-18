@@ -137,12 +137,21 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
 
     // Lines: update kept ones, add new ones, soft delete removed ones.
     const keep = new Set<string>();
+    const conversionOf = db.prepare(
+      `SELECT uc.id FROM unit_conversions uc JOIN items i ON i.base_unit_id = uc.base_unit_id
+       WHERE i.id = ? AND uc.secondary_unit_id = ? AND uc.deleted_at IS NULL ORDER BY uc.created_at LIMIT 1`,
+    );
     input.lines.forEach((l, i) => {
+      // A line in another unit than the item's own: remember the conversion, so stock counts right.
+      const base = (ds.get('items', l.itemId)?.base_unit_id as string | null) ?? null;
+      const conversion =
+        l.unitId && base && l.unitId !== base ? ((conversionOf.get(l.itemId, l.unitId) as { id: string } | undefined)?.id ?? null) : null;
       const values = {
         line_no: i + 1,
         item_id: l.itemId,
         quantity_milli: l.quantityMilli,
         unit_id: l.unitId,
+        unit_conversion_id: conversion,
         price_paise: l.pricePaise,
         total_paise: math.lineTotals[i],
       };

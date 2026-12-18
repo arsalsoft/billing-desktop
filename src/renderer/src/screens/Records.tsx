@@ -39,10 +39,10 @@ export function routeForRecord(r: RecordRow): Route | null {
   return null;
 }
 
-export function RecordsScreen() {
+export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } = {}) {
   const ui = useUi();
   const [range, setRange] = useDateRange('records', 'this_month');
-  const [kinds, setKinds] = useState<RecordKind[]>([]);
+  const [kinds, setKinds] = useState<RecordKind[]>(initialKinds ?? []);
   const [party, setParty] = useState<PartyOption | null>(null);
   const [partyText, setPartyText] = useState('');
   const [item, setItem] = useState<ItemOption | null>(null);

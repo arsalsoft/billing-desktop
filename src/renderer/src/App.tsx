@@ -8,7 +8,7 @@ import { ItemForm, ItemScreen, ItemsScreen } from './screens/Items';
 import { PartiesScreen, PartyForm, PartyScreen } from './screens/Parties';
 import { PaymentForm } from './screens/PaymentForm';
 import { ReportsScreen } from './screens/Reports';
-import { SaleForm } from './screens/SaleForm';
+import { SaleForm, SaleTabs } from './screens/SaleForm';
 import { ExpenseForm } from './screens/ExpenseForm';
 import { RecordsScreen } from './screens/Records';
 import { SettingsScreen } from './screens/Settings';
@@ -115,23 +115,24 @@ function Screen({ route }: { route: Route }) {
     case 'home':
       return <HomeScreen />;
     case 'sale':
-      return <SaleForm id={route.id} />;
+      // new bills open in tabs; an existing bill opens on its own
+      return route.id ? <SaleForm id={route.id} /> : <SaleTabs />;
     case 'purchase':
       return <SaleForm id={route.id} kind="purchase" />;
     case 'expense':
       return <ExpenseForm id={route.id} />;
     case 'records':
-      return <RecordsScreen />;
+      return <RecordsScreen kinds={route.kinds} />;
     case 'payment':
       return <PaymentForm kind={route.kind} id={route.id} partyId={route.partyId} />;
     case 'parties':
-      return <PartiesScreen />;
+      return <PartiesScreen id={route.id} />;
     case 'party':
       return <PartyScreen id={route.id} />;
     case 'partyForm':
       return <PartyForm id={route.id} />;
     case 'items':
-      return <ItemsScreen />;
+      return <ItemsScreen low={route.low} id={route.id} />;
     case 'item':
       return <ItemScreen id={route.id} />;
     case 'itemForm':
@@ -139,7 +140,7 @@ function Screen({ route }: { route: Route }) {
     case 'bills':
       return <BillsScreen tab={route.tab} />;
     case 'reports':
-      return <ReportsScreen />;
+      return <ReportsScreen tab={route.tab} />;
     case 'settings':
       return <SettingsScreen />;
   }

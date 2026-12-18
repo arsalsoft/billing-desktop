@@ -20,8 +20,8 @@ const TABS: { tab: Tab; label: string; key: string }[] = [
   { tab: 'day', label: 'Day book', key: '6' },
 ];
 
-export function ReportsScreen() {
-  const [tab, setTab] = useState<Tab>('sales');
+export function ReportsScreen({ tab: initial }: { tab?: Tab } = {}) {
+  const [tab, setTab] = useState<Tab>(initial ?? 'sales');
   useKeys(Object.fromEntries(TABS.map((t) => [`alt+${t.key}`, () => setTab(t.tab)])));
   return (
     <div className="screen list-screen">

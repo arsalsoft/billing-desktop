@@ -11,6 +11,12 @@ export const FORM_KEYS = {
   delete: 'alt+delete',
   dateRange: 'alt+d',
   restore: 'ctrl+r',
+  /** Sale form: Cash / Credit switch */
+  cashCredit: 'alt+c',
+  /** Sale form: new bill tab, close tab, next tab */
+  newTab: 'ctrl+t',
+  closeTab: 'ctrl+w',
+  nextTab: 'ctrl+tab',
 } as const;
 
 /** How a combo is shown on screen: 'ctrl+enter' -> 'Ctrl+Enter'. */

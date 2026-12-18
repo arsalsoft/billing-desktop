@@ -1,154 +1,248 @@
-import { useEffect, useState } from 'react';
-import type { Dashboard } from '../../../shared/api-types';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { HomeParties, HomeSummary } from '../../../shared/api-types';
+import { previousRange, rangeText, type DateRangeValue } from '../../../shared/date-presets';
 import { formatDate, formatQty } from '../../../shared/format';
 import { api } from '../api';
-import { Money, PageHeader, ShortcutBar, useRowNav } from '../components/common';
+import { Money, ShortcutBar } from '../components/common';
+import { DateRange, useDateRange } from '../components/DateRange';
+import { fillSeries, Spark } from '../components/Spark';
 import { useKeys } from '../keys';
-import { useUi } from '../ui';
+import { useUi, type Route } from '../ui';
+
+const PRIVACY_KEY = 'home.privacy';
+
+/** Gives another screen the same dates before opening it (its own remembered range). */
+function shareRange(screen: string, v: DateRangeValue) {
+  try {
+    localStorage.setItem(`range:${screen}`, JSON.stringify(v));
+  } catch {
+    /* fine */
+  }
+}
 
 export function HomeScreen() {
   const ui = useUi();
-  const [d, setD] = useState<Dashboard | null>(null);
+  const [range, setRange] = useDateRange('home', 'this_month');
+  const [h, setH] = useState<HomeSummary | null>(null);
+  const [privacy, setPrivacy] = useState(() => localStorage.getItem(PRIVACY_KEY) === '1');
 
   useEffect(() => {
-    ui.run(api.dashboard()).then((x) => x && setD(x));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let live = true;
+    const prev = previousRange(range);
+    api.home(range.from, range.to, prev?.from ?? null, prev?.to ?? null).then((x) => live && setH(x));
+    return () => {
+      live = false;
+    };
+  }, [range]);
 
-  const top = d?.topToCollect ?? [];
-  const nav = useRowNav(top, (p) => ui.go({ name: 'party', id: p.id }));
-  useKeys({
-    // Payment in for the selected party in the "to collect" list.
-    'ctrl+enter': () => nav.selected && ui.go({ name: 'payment', kind: 'in', partyId: nav.selected.id }),
-  });
+  const togglePrivacy = () =>
+    setPrivacy((p) => {
+      localStorage.setItem(PRIVACY_KEY, p ? '0' : '1');
+      return !p;
+    });
+
+  const open = (r: Route, rangeFor?: string) => {
+    if (rangeFor) shareRange(rangeFor, range);
+    ui.go(r);
+  };
+
+  useKeys({ 'ctrl+h': togglePrivacy });
+
+  const period = rangeText(range);
+  const fill = (s: HomeSummary['sales']['series'], byMonth: boolean) => fillSeries(s, range.from, range.to, byMonth);
+  const change = h?.sales.changePct;
 
   return (
-    <div className="screen home-screen">
-      <PageHeader title="Today" sub={d && formatDate(d.today)} />
-
-      <section className="tiles">
-        <div className="tile">
-          <span>Sales today</span>
-          <b>{d ? <Money paise={d.salesTotalPaise} /> : '…'}</b>
-          <small>{d?.salesCount ?? 0} bills</small>
+    <div className={`screen home-screen ${privacy ? 'privacy-on' : ''}`}>
+      <header className="home-head">
+        <h1>Home</h1>
+        <div className="today-strip" aria-label="Today">
+          <span>Today {h && formatDate(h.today.date)}</span>
+          <span>
+            Sales <Money paise={h?.today.salesPaise ?? 0} />
+          </span>
+          <span>{h?.today.bills ?? 0} bills</span>
+          <span>
+            Received <Money paise={h?.today.receivedPaise ?? 0} />
+          </span>
         </div>
-        <div className="tile">
-          <span>Received today</span>
-          <b>{d ? <Money paise={d.receivedTodayPaise} /> : '…'}</b>
-          <small>cash and bank, bills and payments</small>
+        <div className="home-actions">
+          <DateRange value={range} onChange={setRange} />
+          <button type="button" className={`btn privacy-btn ${privacy ? 'on' : ''}`} onClick={togglePrivacy} aria-pressed={privacy} title="Hide amounts (customers at the counter)">
+            <EyeIcon off={privacy} /> {privacy ? 'Hidden' : 'Privacy'} <kbd>Ctrl+H</kbd>
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'sale' })}>
+            New sale <kbd>Alt+S</kbd>
+          </button>
         </div>
-        <div className="tile tile-accent">
-          <span>Still to collect</span>
-          <b>{d ? <Money paise={d.toCollectPaise} /> : '…'}</b>
-          <small>all parties</small>
-        </div>
-      </section>
+      </header>
 
-      <section className="quick">
-        <button type="button" className="btn btn-primary btn-big" onClick={() => ui.go({ name: 'sale' })}>
-          New sale <kbd>Alt+S</kbd>
-        </button>
-        <button type="button" className="btn btn-big" onClick={() => ui.go({ name: 'payment', kind: 'in' })}>
-          Payment in <kbd>Alt+P</kbd>
-        </button>
-        <button type="button" className="btn btn-big" onClick={() => ui.go({ name: 'payment', kind: 'out' })}>
-          Payment out <kbd>Alt+O</kbd>
-        </button>
-        <button type="button" className="btn btn-big" onClick={() => ui.go({ name: 'parties' })}>
-          Parties <kbd>Alt+N</kbd>
-        </button>
-        <button type="button" className="btn btn-big" onClick={() => ui.go({ name: 'items' })}>
-          Items <kbd>Alt+I</kbd>
-        </button>
-        <button type="button" className="btn btn-big" onClick={() => ui.go({ name: 'reports' })}>
-          Reports <kbd>Alt+R</kbd>
-        </button>
-      </section>
-
-      <section className="home-grid">
-        <div className="card">
-          <h2>To collect — top 10</h2>
-          <div className="table-wrap">
-            <table className="list" tabIndex={0} onKeyDown={nav.onKeyDown} aria-label="Parties to collect from">
-              <thead>
-                <tr>
-                  <th>Party</th>
-                  <th>Phone</th>
-                  <th className="c-num">Balance</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody ref={nav.tableRef}>
-                {top.map((p, i) => (
-                  <tr key={p.id} className={i === nav.sel ? 'sel' : ''} onClick={() => nav.setSel(i)} onDoubleClick={() => ui.go({ name: 'party', id: p.id })}>
-                    <td>{p.name}</td>
-                    <td>{p.phone ?? ''}</td>
-                    <td className="c-num">
-                      <Money paise={p.balancePaise} />
-                    </td>
-                    <td className="c-act">
-                      <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'payment', kind: 'in', partyId: p.id })}>
-                        Payment in
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {d && top.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="empty">
-                      Nobody owes money.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+      <div className="home-cards">
+        <Card className="hc-sales" title="Sales" note={period} onOpen={() => open({ name: 'bills', tab: 'sale' }, 'bills')}>
+          <div className="hc-split">
+            <div>
+              <div className="hc-big">
+                <Money paise={h?.sales.totalPaise ?? 0} />
+              </div>
+              <div className="muted">{h?.sales.count ?? 0} bills</div>
+              <div className={`hc-change ${change == null ? '' : change >= 0 ? 'up' : 'down'}`}>
+                {change == null ? 'No earlier period to compare' : `${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(1)}% vs the period before`}
+              </div>
+            </div>
+            <Spark points={h ? fill(h.sales.series, h.sales.byMonth) : []} label="Sales by day" />
           </div>
-        </div>
-        <div className="card">
-          <h2>Low stock</h2>
-          <div className="table-wrap">
-            <table className="list">
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th className="c-num">Stock</th>
-                  <th className="c-num">Minimum</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d?.lowStock.map((i) => (
-                  <tr key={i.id} onDoubleClick={() => ui.go({ name: 'item', id: i.id })}>
-                    <td>{i.name}</td>
-                    <td className="c-num low">
-                      {formatQty(i.stockMilli)} {i.unitShort ?? ''}
-                    </td>
-                    <td className="c-num">{formatQty(i.minStockMilli)}</td>
-                  </tr>
-                ))}
-                {d && d.lowStock.length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="empty">
-                      No item is below its minimum.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+        </Card>
+
+        <Card title="Expenses" note={period} onOpen={() => open({ name: 'records', kinds: ['expense'] }, 'records')}>
+          <div className="hc-big">
+            <Money paise={h?.expenses.totalPaise ?? 0} />
           </div>
+          <Spark points={h ? fill(h.expenses.series, h.expenses.byMonth) : []} label="Expenses by day" color="var(--amber)" />
+        </Card>
+
+        <Card title="Purchases" note={period} onOpen={() => open({ name: 'bills', tab: 'purchase' }, 'bills')}>
+          {h && h.purchases.count === 0 ? (
+            <p className="muted hc-empty">No purchases in this period</p>
+          ) : (
+            <>
+              <div className="hc-big">
+                <Money paise={h?.purchases.totalPaise ?? 0} />
+              </div>
+              <div className="muted">{h?.purchases.count ?? 0} bills</div>
+            </>
+          )}
+        </Card>
+
+        <PartiesCard title="You'll receive" side="receive" data={h?.receive} onOpen={(r) => open(r)} />
+        <PartiesCard title="You'll pay" side="pay" data={h?.pay} onOpen={(r) => open(r)} />
+
+        <Card title="Low stock" note="at or below minimum" onOpen={() => open({ name: 'items', low: true })}>
+          <div className="hc-big">{h?.lowStock.count ?? 0} items</div>
+          <ul className="hc-list">
+            {h?.lowStock.top.map((i) => (
+              <li key={i.id}>
+                <span>{i.name}</span>
+                <b className="low">
+                  {formatQty(i.stockMilli)} {i.unitShort ?? ''}
+                </b>
+              </li>
+            ))}
+          </ul>
+          {h && h.lowStock.count > h.lowStock.top.length && <span className="hc-more">{h.lowStock.count - h.lowStock.top.length} more</span>}
+        </Card>
+
+        <div className="hc-stack">
+          <Card title="Stock value" note="at purchase price" onOpen={() => open({ name: 'reports', tab: 'stock' })}>
+            <div className="hc-big">
+              <Money paise={h?.stockValuePaise ?? 0} />
+            </div>
+          </Card>
+          <Card title="Cash in hand" note="all dates" onOpen={() => {
+              shareRange('records', { preset: 'all', from: null, to: null });
+              ui.go({ name: 'records' });
+            }}>
+            <div className="hc-big">
+              <Money paise={h?.cashInHandPaise ?? 0} className={(h?.cashInHandPaise ?? 0) < 0 ? 'neg' : ''} />
+            </div>
+            <ul className="hc-list">
+              {h?.money
+                .filter((m) => m.kind !== 'cash')
+                .map((m) => (
+                  <li key={m.id}>
+                    <span>{m.name}</span>
+                    <Money paise={m.amountPaise} />
+                  </li>
+                ))}
+            </ul>
+          </Card>
         </div>
-      </section>
+      </div>
 
       <ShortcutBar
         items={[
+          { keys: 'Alt+D', label: 'period' },
+          { keys: 'Ctrl+H', label: 'hide amounts' },
           { keys: 'Alt+S', label: 'new sale' },
           { keys: 'Alt+P', label: 'payment in' },
-          { keys: 'Alt+O', label: 'payment out' },
           { keys: 'Alt+B', label: 'bills' },
-          { keys: 'Tab ↑ ↓', label: 'to collect list' },
-          { keys: 'Enter', label: 'open party' },
-          { keys: 'Ctrl+Enter', label: 'payment in for selected' },
+          { keys: 'Alt+N', label: 'parties' },
+          { keys: 'Alt+I', label: 'items' },
         ]}
       />
     </div>
+  );
+}
+
+function Card({
+  title,
+  note,
+  className,
+  onOpen,
+  children,
+}: {
+  title: string;
+  note?: string;
+  className?: string;
+  onOpen: () => void;
+  children: ReactNode;
+}) {
+  const go = onOpen;
+  return (
+    <section
+      className={`card home-card ${className ?? ''}`}
+      role="button"
+      tabIndex={0}
+      onClick={go}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target === e.currentTarget) {
+          e.preventDefault();
+          go();
+        }
+      }}
+    >
+      <div className="hc-title">
+        <h2>{title}</h2>
+        {note && <small>{note}</small>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function PartiesCard({ title, side, data, onOpen }: { title: string; side: 'receive' | 'pay'; data?: HomeParties; onOpen: (r: Route) => void }) {
+  const toBalances: Route = { name: 'reports', tab: 'parties' };
+  return (
+    <Card title={title} note={side === 'receive' ? 'parties owe the shop' : 'the shop owes'} onOpen={() => onOpen(toBalances)}>
+      <div className={`hc-big ${side === 'receive' ? 'collect' : 'pay'}`}>
+        <Money paise={data?.totalPaise ?? 0} />
+      </div>
+      <ul className="hc-list">
+        {data?.top.map((p) => (
+          <li
+            key={p.id}
+            className="hc-link"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen({ name: 'parties', id: p.id });
+            }}
+          >
+            <span>{p.name}</span>
+            <Money paise={p.amountPaise} className={side === 'receive' ? 'collect' : 'pay'} />
+          </li>
+        ))}
+        {data && data.count === 0 && <li className="muted">Nobody</li>}
+      </ul>
+      {data && data.more > 0 && <span className="hc-more">{data.more} more</span>}
+    </Card>
+  );
+}
+
+function EyeIcon({ off }: { off: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {off && <line x1="3" y1="3" x2="21" y2="21" />}
+    </svg>
   );
 }

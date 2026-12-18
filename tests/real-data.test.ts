@@ -168,3 +168,95 @@ run('real imported data (copy)', () => {
     expect(r.refNumber).toBe('3614');
   });
 });
+
+// Task 008: what the shop's old Home and Sale list showed on 2026-12-18 (checked by hand), in paise.
+const OLD_SCREEN = {
+  saleThisMonth: 51229000, // Rs 5,12,290
+  receive: 2384599068, // Rs 2,38,45,990.68
+  pay: 18235000, // Rs 1,82,350
+  stockValue: 647723245, // Rs 64,77,232.45
+  cashInHand: 1916375113, // Rs 1,91,63,751.13
+  lowStock: 57,
+  decemberPaid: 20353200, // Rs 2,03,532.00
+  decemberUnpaid: 30875800, // Rs 3,08,758.00
+  bill3613Balance: 2520000, // Rs 25,200
+};
+
+run('real imported data (copy): Home and bill balances as the shop knows them', () => {
+  let db: Db;
+  let ds: DataService;
+  let cleanup: () => void;
+  let api: ReturnType<typeof createApi>;
+  const DEC = ['2026-12-01', '2026-12-31'] as const;
+
+  beforeAll(() => {
+    const t = tempDir();
+    cleanup = t.cleanup;
+    const copy = join(t.dir, 'copy-008.db');
+    copyFileSync(source!, copy);
+    db = openDatabase(copy);
+    ds = new DataService(db);
+    api = createApi(db, ds, () => '2026-12-18');
+  });
+  afterAll(() => {
+    db?.close();
+    cleanup?.();
+  });
+
+  const december = () => api.listBills({ txnType: 'sale', from: DEC[0], to: DEC[1], limit: 1 });
+  const bill3613 = () => {
+    const id = (db.prepare(`SELECT id FROM transactions WHERE txn_type = 'sale' AND ref_number = '3613' AND deleted_at IS NULL`).get() as { id: string }).id;
+    return api.bill(id)!;
+  };
+  const expectOldBillValues = () => {
+    expect(december()).toMatchObject({ receivedPaise: OLD_SCREEN.decemberPaid, duePaise: OLD_SCREEN.decemberUnpaid, totalPaise: OLD_SCREEN.saleThisMonth });
+    expect(bill3613()).toMatchObject({ duePaise: OLD_SCREEN.bill3613Balance, status: 'unpaid' });
+  };
+
+  it('Home: the five numbers of the old Home screen, exactly, and 57 low stock items; fast', () => {
+    const t0 = performance.now();
+    const h = api.home(DEC[0], DEC[1], '2026-11-01', '2026-11-30');
+    const ms = performance.now() - t0;
+    console.log(`[real data] Home in ${ms.toFixed(0)} ms; sales change vs November ${h.sales.changePct}%`);
+    expect(h.sales.totalPaise).toBe(OLD_SCREEN.saleThisMonth);
+    expect(h.receive.totalPaise).toBe(OLD_SCREEN.receive);
+    expect(h.pay.totalPaise).toBe(OLD_SCREEN.pay);
+    expect(h.stockValuePaise).toBe(OLD_SCREEN.stockValue);
+    expect(h.cashInHandPaise).toBe(OLD_SCREEN.cashInHand);
+    expect(h.lowStock.count).toBe(OLD_SCREEN.lowStock);
+    expect(api.listItems(undefined, true)).toHaveLength(OLD_SCREEN.lowStock);
+    expect(h.expenses.totalPaise).toBe(0);
+    expect(h.purchases.count).toBe(0);
+    // cash in hand = Records "Net" for all dates (everything here is cash)
+    expect(api.records({ limit: 1 }).totals.netPaise).toBe(OLD_SCREEN.cashInHand);
+    expect(h.money.map((m) => m.name)).toEqual(['Cash', 'Cheque']);
+    expect(ms).toBeLessThan(300);
+  });
+
+  it('December: Paid 2,03,532 + Unpaid 3,08,758; bill 3613 balance 25,200 (start-up restore has nothing to undo)', async () => {
+    const { restoreOldBillValuesOnce } = await import('../src/db/flows/old-payments');
+    expectOldBillValues();
+    let copies = 0;
+    restoreOldBillValuesOnce(db, ds, () => void copies++);
+    expect(copies).toBe(0);
+    expectOldBillValues();
+  });
+
+  it('a database linked by the old rule (the live laptop) is put back once at start-up; party balances do not move', async () => {
+    const { restoreOldBillValuesOnce } = await import('../src/db/flows/old-payments');
+    db.prepare(`DELETE FROM settings WHERE key = 'data.old_bills_restored_at'`).run(); // as on the laptop: never restored
+    const balances = api.listParties().map((p) => [p.id, p.balancePaise]);
+    const linked = api.linkOldPayments(); // what v0.1.0 did at start-up
+    expect(linked.billsChanged).toBeGreaterThan(0);
+    expect(bill3613().duePaise).not.toBe(OLD_SCREEN.bill3613Balance);
+    let copies = 0;
+    const r = restoreOldBillValuesOnce(db, ds, () => void copies++)!;
+    console.log(`[real data] restore: ${r.linksRemoved} links removed, ${r.billsChanged} bills changed status`);
+    expect(copies).toBe(1);
+    expect(r.linksRemoved).toBe(linked.linksAdded);
+    expectOldBillValues();
+    expect(api.listParties().map((p) => [p.id, p.balancePaise])).toEqual(balances);
+    expect(api.home(DEC[0], DEC[1], null, null).receive.totalPaise).toBe(OLD_SCREEN.receive);
+    expect(restoreOldBillValuesOnce(db, ds)).toBeNull();
+  });
+});

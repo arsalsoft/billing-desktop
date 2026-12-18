@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { AppInfo, AppSettings, Lookups } from '../../shared/api-types';
 import type { ReceiptSettings } from '../../shared/receipt/types';
 import { api } from './api';
+import { saleTabs } from './sale-tabs';
+import type { RecordKind } from '../../db/queries/records';
 
 // ------------------------------------------------------------------- routes
 
@@ -10,18 +12,19 @@ export type Route =
   | { name: 'sale'; id?: string }
   | { name: 'purchase'; id?: string }
   | { name: 'expense'; id?: string }
-  | { name: 'records' }
+  | { name: 'records'; kinds?: RecordKind[] }
   | { name: 'payment'; kind: 'in' | 'out'; id?: string; partyId?: string }
-  | { name: 'parties' }
+  | { name: 'parties'; id?: string }
   | { name: 'party'; id: string }
   | { name: 'partyForm'; id?: string }
-  | { name: 'items' }
+  | { name: 'items'; low?: boolean; id?: string }
   | { name: 'item'; id: string }
   | { name: 'itemForm'; id?: string }
   | { name: 'bills'; tab?: BillsTab }
-  | { name: 'reports' }
+  | { name: 'reports'; tab?: ReportTab }
   | { name: 'settings' };
 
+export type ReportTab = 'sales' | 'purchases' | 'expenses' | 'parties' | 'stock' | 'day';
 export type BillsTab = 'sale' | 'purchase' | 'payment_in' | 'payment_out' | 'deleted';
 
 // -------------------------------------------------------------- app context
@@ -152,7 +155,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
     go: (r) => leave(() => setStack((s) => [...s, r].slice(-30))),
     replace: (r) => leave(() => setStack((s) => [...s.slice(0, -1), r])),
     back: () => leave(() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s))),
-    hasUnsavedWork: () => !!guard.current?.(),
+    // the open form, or a sale bill left unsaved in another tab
+    hasUnsavedWork: () => !!guard.current?.() || saleTabs.anyDirty(),
     setLeaveGuard: (fn) => {
       guard.current = fn;
     },

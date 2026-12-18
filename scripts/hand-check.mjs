@@ -30,7 +30,7 @@ const app = await electron.launch({ args: ['.'], env: { ...process.env, ARSALSOF
 const page = await app.firstWindow();
 await page.setViewportSize({ width: 1366, height: 768 }).catch(() => undefined);
 await page.waitForSelector('.sidebar');
-await page.waitForSelector('.tiles');
+await page.waitForSelector('.home-cards');
 
 const call = (method, ...args) =>
   page.evaluate(
@@ -119,7 +119,11 @@ let t0 = Date.now();
 await key('Alt+s');
 await saleReady();
 const openMs = Date.now() - t0;
-await pickParty(creditParty.name);
+await key('Alt+c'); // Credit: the party pays later (the cursor goes to the party box)
+await page.waitForTimeout(150);
+await type(creditParty.name);
+await key('Enter');
+await page.waitForTimeout(300);
 await addItem(plainItem.name, '4');
 await key('Enter'); // empty item line -> discount %
 await type('6.666');

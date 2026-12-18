@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createApi, type ApiImpl, type ApiMethod } from '../db/api';
 import { DataService } from '../db/data-service';
 import { FlowError } from '../db/flows/common';
-import { linkOldPaymentsOnce } from '../db/flows/old-payments';
+import { restoreOldBillValuesOnce } from '../db/flows/old-payments';
 import { MigrationError, openDatabase, type Db } from '../db/open';
 import { appMadeSales, prepareImport, switchToImported } from '../db/import-switch';
 import { dialog } from 'electron';
@@ -57,9 +57,15 @@ function openShop(): void {
     return;
   }
   ds = new DataService(db);
-  // Databases imported before this step existed: set old payments against old bills once.
-  const linked = linkOldPaymentsOnce(db, ds);
-  if (linked) console.log(`Old payments linked: ${linked.linksAdded} links, ${linked.billsChanged} bills changed status`);
+  // Once: old bills back to the paid / balance the old program showed (undoes the earlier
+  // automatic linking of old payments to old bills). Safety copy first; one transaction.
+  try {
+    const shop = db;
+    const restored = restoreOldBillValuesOnce(shop, ds, () => safetyCopyBeforeMigrate(shop, path, safetyDir(), `before-old-bills-${app.getVersion()}`));
+    if (restored?.linksRemoved) console.log(`Old bills restored: ${restored.linksRemoved} links removed, ${restored.billsChanged} bills changed status`);
+  } catch (err) {
+    console.error('Old bills restore failed (nothing changed):', err);
+  }
   api = createApi(db, ds);
   // Google Drive backup and sync: starts only if this computer is set up and signed in.
   const shopDb = db;
