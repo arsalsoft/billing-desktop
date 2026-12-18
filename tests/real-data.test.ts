@@ -260,3 +260,57 @@ run('real imported data (copy): Home and bill balances as the shop knows them', 
     expect(restoreOldBillValuesOnce(db, ds)).toBeNull();
   });
 });
+
+run('real imported data (copy): reports', () => {
+  let db: Db;
+  let cleanup: () => void;
+  let api: ReturnType<typeof createApi>;
+  beforeAll(() => {
+    const t = tempDir();
+    cleanup = t.cleanup;
+    const copy = join(t.dir, 'copy-009.db');
+    copyFileSync(source!, copy);
+    db = openDatabase(copy);
+    api = createApi(db, new DataService(db), () => '2026-12-19');
+  });
+  afterAll(() => {
+    db?.close();
+    cleanup?.();
+  });
+  const DEC = { from: '2026-12-01', to: '2026-12-31' };
+  const line = (t: { rows: Record<string, unknown>[] }, key: string) => t.rows.find((r) => r._key === key)?.amount;
+
+  it('P&L sale for December 5,12,290; stock value 64,77,232.45; all-time money in - out 1,91,63,751.13', () => {
+    const pl = api.report('profitLoss', DEC);
+    expect(line(pl, 'sales')).toBe(51229000);
+    expect(line(pl, 'closingStock')).toBe(647723245);
+    expect(line(api.report('balanceSheet', { from: null, to: null }), 'stock')).toBe(647723245);
+    expect(api.report('stock', { from: null, to: null }).totals!.value).toBe(647723245);
+    const flow = api.report('cashFlow', { from: null, to: null });
+    expect(Number(flow.totals!.moneyIn) - Number(flow.totals!.moneyOut)).toBe(1916375113);
+    expect(flow.totals!.closing).toBe(1916375113);
+    expect(line(api.report('balanceSheet', { from: null, to: null }), 'cash')).toBe(1916375113);
+    console.log(`[real data] P&L December: gross ${line(pl, 'grossProfit')}, net ${line(pl, 'netProfit')} (paise)`);
+  });
+
+  it('every report runs on all dates, fast; bill and item profit agree; balance sheet parties = Home', async () => {
+    const { REPORTS } = await import('../src/shared/report-catalog');
+    const anyParty = api.listParties('', 'balance')[0].id;
+    const anyItem = api.listItems()[0].id;
+    const times: string[] = [];
+    for (const r of REPORTS) {
+      const t0 = performance.now();
+      const t = api.report(r.id, { from: null, to: null, partyId: anyParty, itemId: anyItem, date: '2026-12-10' });
+      const ms = performance.now() - t0;
+      times.push(`${r.id} ${t.rows.length} rows ${ms.toFixed(0)} ms`);
+      expect(ms, r.id).toBeLessThan(2000);
+    }
+    console.log(`[real data] reports, all dates: ${times.join('; ')}`);
+    expect(api.report('itemProfit', DEC).totals!.sale).toBe(api.report('billProfit', DEC).totals!.sale);
+    expect(api.report('billProfit', DEC).totals!.sale).toBe(51229000);
+    const bs = api.report('balanceSheet', { from: null, to: null });
+    const home = api.home(null, null, null, null);
+    expect([line(bs, 'receivable'), line(bs, 'payable')]).toEqual([home.receive.totalPaise, home.pay.totalPaise]);
+    expect(api.report('lowStock', { from: null, to: null }).rows).toHaveLength(57);
+  });
+});

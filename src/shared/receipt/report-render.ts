@@ -16,6 +16,8 @@ export function cellText(c: ExportColumn, v: Cell): string {
       return formatAmount(Number(v));
     case 'qty':
       return formatQty(Number(v));
+    case 'percent':
+      return `${Number(v).toFixed(2)}%`;
     case 'date':
       return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? formatDate(String(v)) : String(v);
     case 'time':
@@ -25,13 +27,13 @@ export function cellText(c: ExportColumn, v: Cell): string {
   }
 }
 
-const numeric = (c: ExportColumn) => c.type === 'money' || c.type === 'qty' || c.type === 'number';
+export const numeric = (c: ExportColumn) => c.type === 'money' || c.type === 'qty' || c.type === 'number' || c.type === 'percent';
 
 export function renderReportHtml(t: ExportTable, shop: ReceiptShop, fonts: { regular: string; bold: string }): string {
   const label = `${t.title} · ${t.rangeText}`.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/</g, '\\3C ');
   const head = `<tr>${t.columns.map((c) => `<th class="${numeric(c) ? 'num' : ''}">${esc(c.header)}</th>`).join('')}</tr>`;
   const body = t.rows
-    .map((r) => `<tr>${t.columns.map((c) => `<td class="${numeric(c) ? 'num' : ''}"><span class="tx" dir="auto">${esc(cellText(c, r[c.key] ?? null))}</span></td>`).join('')}</tr>`)
+    .map((r) => `<tr class="${typeof r._style === 'string' ? esc(r._style) : ''}">${t.columns.map((c) => `<td class="${numeric(c) ? 'num' : ''}"><span class="tx" dir="auto">${esc(cellText(c, r[c.key] ?? null))}</span></td>`).join('')}</tr>`)
     .join('\n');
   const totals = t.totals
     ? `<tfoot><tr>${t.columns.map((c) => `<td class="${numeric(c) ? 'num' : ''}">${esc(cellText(c, t.totals![c.key] ?? null))}</td>`).join('')}</tr></tfoot>`
@@ -62,6 +64,9 @@ tr { break-inside: avoid; }
 tfoot td { font-weight: 700; border-top: 1.5px solid #000; border-bottom: 0; }
 .notes { margin-top: 3mm; display: flex; flex-wrap: wrap; gap: 2mm 6mm; font-weight: 600; }
 .empty { text-align: center; color: #555; padding: 6mm; }
+tr.section td { font-weight: 700; background: #f4f4f4; }
+tr.total td { font-weight: 700; border-top: 1px solid #000; }
+tr.indent td:first-child { padding-left: 6mm; }
 </style></head><body>
 <header class="ph">
   ${shop.logoDataUrl ? `<img src="${esc(shop.logoDataUrl)}" alt="">` : ''}

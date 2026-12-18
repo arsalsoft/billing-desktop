@@ -4,6 +4,8 @@ import { TXN_LABELS, type BillFilter } from '../shared/api-types';
 import { rangeForFileName } from '../shared/date-presets';
 import { formatDate, formatMoney } from '../shared/format';
 import type { Db } from './open';
+import { buildBusinessReport, stockSummaryTable } from './reports/business';
+import { reportDef, type ReportId, type ReportParams } from '../shared/report-catalog';
 import { listBills } from './queries/bills';
 import { expensesByCategory } from './queries/expenses';
 import { itemHistory, listItems } from './queries/items';
@@ -11,7 +13,14 @@ import { listParties, partyStatement } from './queries/parties';
 import { RECORD_KIND_LABELS, listRecords, type RecordFilter } from './queries/records';
 import { dayBook, partyBalances, salesByDay, stockSummary, dateRange } from './queries/reports';
 
-export type ColumnType = 'text' | 'money' | 'qty' | 'date' | 'time' | 'number';
+export type ColumnType = 'text' | 'money' | 'qty' | 'date' | 'time' | 'number' | 'percent';
+
+/**
+ * Optional keys a row may carry besides its columns (never shown as columns):
+ * _style 'section' | 'total' | 'indent' for statements like Profit and loss;
+ * _open 'sale:<id>' | 'purchase:<id>' | 'party:<id>' | 'item:<id>' for opening the entry on screen.
+ */
+export type RowStyle = 'section' | 'total' | 'indent';
 
 export interface ExportColumn {
   key: string;
@@ -53,7 +62,8 @@ export type ExportRequest =
   | { kind: 'expensesByCategory'; from: string | null; to: string | null }
   | { kind: 'partyBalances' }
   | { kind: 'stock' }
-  | { kind: 'dayBook'; date: string };
+  | { kind: 'dayBook'; date: string }
+  | { kind: 'report'; id: ReportId; params: ReportParams };
 
 const rangeTextOf = (from: string | null, to: string | null) =>
   !from && !to ? 'All dates' : from === to ? formatDate(from) : `${formatDate(from) || '…'} – ${formatDate(to) || '…'}`;
@@ -78,6 +88,8 @@ export function buildExportTable(db: Db, req: ExportRequest): ExportTable {
   });
 
   switch (req.kind) {
+    case 'report':
+      return buildReport(db, req.id, req.params);
     case 'records': {
       const r = listRecords(db, req.filter);
       const t = r.totals;
@@ -305,23 +317,8 @@ export function buildExportTable(db: Db, req: ExportRequest): ExportTable {
         notes: [`To collect: ${rs(r.toCollectPaise)}`, `To pay: ${rs(r.toPayPaise)}`, `Net: ${rs(r.netPaise)}`],
       };
     }
-    case 'stock': {
-      const r = stockSummary(db);
-      return {
-        ...base('Stock summary', null, null),
-        rangeName: 'today',
-        rangeText: 'Today',
-        columns: [
-          { key: 'name', header: 'Item', type: 'text', width: 30 },
-          { key: 'stock', header: 'Stock', type: 'qty', width: 10 },
-          { key: 'unit', header: 'Unit', type: 'text', width: 8 },
-          { key: 'price', header: 'Purchase price', type: 'money', width: 14 },
-          { key: 'value', header: 'Value', type: 'money', width: 16 },
-        ],
-        rows: r.rows.map((i) => ({ name: i.name, stock: i.stockMilli, unit: i.unitShort, price: i.purchasePricePaise, value: i.valuePaise })),
-        totals: { name: `${r.rows.length} items`, stock: r.totalQtyMilli, value: r.totalValuePaise },
-      };
-    }
+    case 'stock':
+      return stockSummaryTable(db);
     case 'dayBook': {
       const r = dayBook(db, req.date);
       return {
@@ -351,4 +348,25 @@ const rs = (paise: number) => formatMoney(paise);
 /** "Sales 2026-12-01 to 2026-12-18" (no extension), safe for Windows. */
 export function exportFileBase(t: ExportTable): string {
   return `${t.title} ${t.rangeName}`.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
+/** A report of the Reports screen as a table (the same for screen, Excel, PDF and print). */
+export function buildReport(db: Db, id: ReportId, p: ReportParams): ExportTable {
+  const named = (t: ExportTable) => ({ ...t, title: t.title.startsWith('Statement') ? t.title : reportDef(id).title });
+  switch (id) {
+    case 'sale':
+    case 'purchase':
+      return named(buildExportTable(db, { kind: 'salesByDay', from: p.from, to: p.to, type: id }));
+    case 'dayBook':
+      return named(buildExportTable(db, { kind: 'dayBook', date: p.date ?? p.to ?? p.from ?? '' }));
+    case 'statement':
+      if (!p.partyId) throw new Error('Pick a party.');
+      return buildExportTable(db, { kind: 'statement', partyId: p.partyId, from: p.from, to: p.to });
+    case 'expenseCategory':
+      return named(buildExportTable(db, { kind: 'expensesByCategory', from: p.from, to: p.to }));
+    case 'allTransactions':
+      return buildExportTable(db, { kind: 'records', filter: { from: p.from, to: p.to } });
+    default:
+      return buildBusinessReport(db, id, p);
+  }
 }

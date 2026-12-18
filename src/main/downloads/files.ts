@@ -14,6 +14,8 @@ export function excelValue(c: ExportColumn, v: Cell): string | number | Date | n
       return Number(v) / 1000;
     case 'number':
       return Number(v);
+    case 'percent':
+      return Number(v) / 100;
     case 'date': {
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v));
       return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : String(v);
@@ -36,6 +38,7 @@ const FORMATS: Partial<Record<ExportColumn['type'], string>> = {
   money: INDIAN_MONEY_FORMAT,
   qty: INDIAN_QTY_FORMAT,
   number: '0',
+  percent: '0.00%',
   date: 'dd/mm/yyyy',
 };
 
@@ -67,7 +70,8 @@ export async function tableToXlsx(t: ExportTable, shopName: string, progress?: (
   const total = t.rows.length;
   for (let i = 0; i < total; i++) {
     const r = t.rows[i];
-    ws.addRow(t.columns.map((c) => excelValue(c, r[c.key] ?? null)));
+    const row = ws.addRow(t.columns.map((c) => excelValue(c, r[c.key] ?? null)));
+    if (r._style === 'section' || r._style === 'total') row.font = { bold: true };
     if (i % 1000 === 999) {
       progress?.(i + 1, total);
       await new Promise((res) => setImmediate(res)); // keep the app answering

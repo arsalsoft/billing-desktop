@@ -3,6 +3,7 @@ import type { AppInfo, AppSettings, Lookups } from '../../shared/api-types';
 import type { ReceiptSettings } from '../../shared/receipt/types';
 import { api } from './api';
 import { saleTabs } from './sale-tabs';
+import type { ReportId } from '../../shared/report-catalog';
 import type { RecordKind } from '../../db/queries/records';
 
 // ------------------------------------------------------------------- routes
@@ -21,10 +22,9 @@ export type Route =
   | { name: 'item'; id: string }
   | { name: 'itemForm'; id?: string }
   | { name: 'bills'; tab?: BillsTab }
-  | { name: 'reports'; tab?: ReportTab }
+  | { name: 'reports'; tab?: ReportId }
   | { name: 'settings' };
 
-export type ReportTab = 'sales' | 'purchases' | 'expenses' | 'parties' | 'stock' | 'day';
 export type BillsTab = 'sale' | 'purchase' | 'payment_in' | 'payment_out' | 'deleted';
 
 // -------------------------------------------------------------- app context

@@ -210,7 +210,7 @@ function Card({
 }
 
 function PartiesCard({ title, side, data, onOpen }: { title: string; side: 'receive' | 'pay'; data?: HomeParties; onOpen: (r: Route) => void }) {
-  const toBalances: Route = { name: 'reports', tab: 'parties' };
+  const toBalances: Route = { name: 'reports', tab: 'allParties' };
   return (
     <Card title={title} note={side === 'receive' ? 'parties owe the shop' : 'the shop owes'} onOpen={() => onOpen(toBalances)}>
       <div className={`hc-big ${side === 'receive' ? 'collect' : 'pay'}`}>

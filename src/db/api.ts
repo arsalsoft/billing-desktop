@@ -34,6 +34,8 @@ import { addExpenseCategory, deleteExpense, restoreExpense, saveExpense, type Ex
 import { expenseCategories, expensesByCategory, getExpense } from './queries/expenses';
 import { listRecords, type RecordFilter } from './queries/records';
 import { homeSummary } from './queries/home';
+import { buildReport } from './exports';
+import type { ReportId, ReportParams } from '../shared/report-catalog';
 import { listCategories, listUnits, saveCategory, saveUnit } from './flows/catalog';
 
 export function createApi(db: Db, ds: DataService = new DataService(db), today: () => string = () => isoDate()) {
@@ -64,6 +66,7 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     partyBalances: () => partyBalances(db),
     stockSummary: () => stockSummary(db),
     dayBook: (date: string) => dayBook(db, date),
+    report: (id: ReportId, params: ReportParams) => buildReport(db, id, params),
 
     // parties
     searchParties: (text: string) => searchParties(db, text),

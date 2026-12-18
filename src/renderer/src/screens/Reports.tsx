@@ -1,350 +1,333 @@
-import { useEffect, useState } from 'react';
-import type { DayBook, PartyBalances, SalesByDay, StockSummary } from '../../../shared/api-types';
-import { TXN_LABELS } from '../../../shared/api-types';
-import { formatAmount, formatDate, formatQty, formatTime, isoDate } from '../../../shared/format';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ExportTable } from '../../../db/exports';
+import type { ItemOption, PartyOption } from '../../../shared/api-types';
+import { formatDate, isoDate } from '../../../shared/format';
+import { cellText, numeric } from '../../../shared/receipt/report-render';
+import { REPORTS, REPORT_GROUPS, reportDef, searchReports, type BalanceFilter, type ReportDef, type ReportId, type ReportParams } from '../../../shared/report-catalog';
 import { api } from '../api';
-import { Balance, Money, PageHeader, ShortcutBar } from '../components/common';
+import { ShortcutBar } from '../components/common';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { DateField } from '../components/fields';
+import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
-import { useUi } from '../ui';
+import { useUi, type Route } from '../ui';
 
-type Tab = 'sales' | 'purchases' | 'expenses' | 'parties' | 'stock' | 'day';
-const TABS: { tab: Tab; label: string; key: string }[] = [
-  { tab: 'sales', label: 'Sales by day', key: '1' },
-  { tab: 'purchases', label: 'Purchases by day', key: '2' },
-  { tab: 'expenses', label: 'Expenses by category', key: '3' },
-  { tab: 'parties', label: 'Party balances', key: '4' },
-  { tab: 'stock', label: 'Stock summary', key: '5' },
-  { tab: 'day', label: 'Day book', key: '6' },
-];
+const LAST_KEY = 'reports.last';
+const SHOW = 1500;
 
-export function ReportsScreen({ tab: initial }: { tab?: Tab } = {}) {
-  const [tab, setTab] = useState<Tab>(initial ?? 'sales');
-  useKeys(Object.fromEntries(TABS.map((t) => [`alt+${t.key}`, () => setTab(t.tab)])));
+/** Reports: the list on the left (grouped, with a search box), the chosen report on the right. */
+export function ReportsScreen({ tab }: { tab?: ReportId } = {}) {
+  const ui = useUi();
+  const [search, setSearch] = useState('');
+  const [id, setId] = useState<ReportId>(() => {
+    // the report asked for (e.g. from Home), else the last one used on this computer
+    const saved = localStorage.getItem(LAST_KEY);
+    return tab ?? (REPORTS.some((r) => r.id === saved && !r.opens) ? (saved as ReportId) : 'sale');
+  });
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const found = useMemo(() => searchReports(search), [search]);
+
+  const pick = (r: ReportDef) => {
+    if (r.opens === 'records') {
+      ui.go({ name: 'records' });
+      return;
+    }
+    setId(r.id);
+    localStorage.setItem(LAST_KEY, r.id);
+  };
+  const move = (step: 1 | -1) => {
+    const list = found.filter((r) => !r.opens);
+    if (list.length === 0) return;
+    const i = list.findIndex((r) => r.id === id);
+    pick(list[Math.max(0, Math.min(list.length - 1, (i < 0 ? -1 : i) + step))]);
+  };
+
+  useKeys({ 'ctrl+f': () => searchRef.current?.focus() });
+
   return (
     <div className="screen list-screen">
-      <PageHeader title="Reports" sub="Download any report as Excel or PDF (Ctrl+Shift+D)." />
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
-            {t.label} <kbd>Alt+{t.key}</kbd>
-          </button>
-        ))}
+      <div className="panes reports-panes">
+        <section className="card pane-left">
+          <input
+            ref={searchRef}
+            className="search"
+            placeholder="Find a report"
+            value={search}
+            autoFocus
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                move(e.key === 'ArrowDown' ? 1 : -1);
+              } else if (e.key === 'Enter' && found[0]) {
+                e.preventDefault();
+                pick(found.find((r) => r.id === id) ?? found[0]);
+                listRef.current?.focus();
+              }
+            }}
+          />
+          <ul
+            className="report-list"
+            ref={listRef}
+            tabIndex={0}
+            aria-label="Reports"
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                move(e.key === 'ArrowDown' ? 1 : -1);
+              }
+            }}
+          >
+            {REPORT_GROUPS.map((g) => {
+              const items = found.filter((r) => r.group === g);
+              if (items.length === 0) return null;
+              return (
+                <li key={g}>
+                  <div className="report-group">{g}</div>
+                  <ul>
+                    {items.map((r) => (
+                      <li key={r.id} className={r.id === id ? 'active' : ''} onClick={() => pick(r)}>
+                        {r.title}
+                        {r.opens && <small className="muted"> (opens Records)</small>}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
+            {found.length === 0 && <li className="muted empty">No report found.</li>}
+          </ul>
+        </section>
+        <ReportView key={id} id={id} />
       </div>
-      {tab === 'sales' && <ByDayReport type="sale" />}
-      {tab === 'purchases' && <ByDayReport type="purchase" />}
-      {tab === 'expenses' && <ExpensesReport />}
-      {tab === 'parties' && <PartyReport />}
-      {tab === 'stock' && <StockReport />}
-      {tab === 'day' && <DayBookReport />}
-      <ShortcutBar items={[{ keys: 'Alt+1..6', label: 'reports' }, { keys: 'Alt+D', label: 'dates' }, { keys: 'Ctrl+Shift+D', label: 'download' }, { keys: 'Esc', label: 'back' }]} />
+      <ShortcutBar
+        items={[
+          { keys: 'Ctrl+F', label: 'find a report' },
+          { keys: '↑ ↓', label: 'next report' },
+          { keys: 'Alt+D', label: 'dates' },
+          { keys: 'Ctrl+Shift+D', label: 'download' },
+          { keys: 'Ctrl+Shift+P', label: 'print' },
+          { keys: 'double-click', label: 'open the entry' },
+          { keys: 'Esc', label: 'back' },
+        ]}
+      />
     </div>
   );
 }
 
-/** A range for reports that need real dates: "All dates" = first entry to today. */
-async function realRange(from: string | null, to: string | null): Promise<{ from: string; to: string }> {
-  if (from && to) return { from, to };
-  const r = await api.dateRange();
-  const today = isoDate();
-  return { from: from ?? r.from ?? today, to: to ?? (r.to && r.to > today ? r.to : today) };
-}
+/** One report: its inputs, Download / Print, and the table. */
+function ReportView({ id }: { id: ReportId }) {
+  const ui = useUi();
+  const def = reportDef(id);
+  const [range, setRange] = useDateRange('reports', 'this_month');
+  const [date, setDate] = useState(isoDate);
+  const [party, setParty] = useState<PartyOption | null>(null);
+  const [partyText, setPartyText] = useState('');
+  const [item, setItem] = useState<ItemOption | null>(null);
+  const [itemText, setItemText] = useState('');
+  const [balanceFilter, setBalanceFilter] = useState<BalanceFilter>('all');
+  const [t, setT] = useState<ExportTable | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
-function ByDayReport({ type }: { type: 'sale' | 'purchase' }) {
-  const [range, setRange] = useDateRange(type === 'sale' ? 'report-sales' : 'report-purchases', 'this_month');
-  const [r, setR] = useState<SalesByDay | null>(null);
+  const needs = (x: string) => def.inputs.includes(x as never);
+  const params: ReportParams = {
+    from: needs('range') ? range.from : null,
+    to: needs('range') ? range.to : null,
+    date: needs('date') || needs('asOf') ? date : null,
+    partyId: party?.id ?? null,
+    itemId: item?.id ?? null,
+    balanceFilter,
+  };
+  const waitingFor = needs('party') && !party ? 'Pick a party above.' : needs('item') && !item ? 'Pick an item above.' : null;
+
   useEffect(() => {
+    if (waitingFor) {
+      setT(null);
+      return;
+    }
     let live = true;
-    realRange(range.from, range.to).then(({ from, to }) => api.salesByDay(from, to, type).then((x) => live && setR(x)));
+    setProblem(null);
+    api.report(id, params).then(
+      (x) => live && setT(x),
+      (err: Error) => live && setProblem(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')),
+    );
     return () => {
       live = false;
     };
-  }, [range, type]);
-  const word = type === 'sale' ? 'Received' : 'Paid';
-  return (
-    <>
-      <div className="filters">
-        <DateRange value={range} onChange={setRange} />
-        <DownloadButton request={() => ({ kind: 'salesByDay', from: range.from, to: range.to, type })} />
-      </div>
-      <div className="card table-card">
-        <div className="table-wrap">
-          <table className="list">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th className="c-num">Bills</th>
-                <th className="c-num">Total</th>
-                <th className="c-num">{word}</th>
-                <th className="c-num">Unpaid</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r?.rows.map((d) => (
-                <tr key={d.date}>
-                  <td>{formatDate(d.date)}</td>
-                  <td className="c-num">{d.count}</td>
-                  <td className="c-num">{formatAmount(d.totalPaise)}</td>
-                  <td className="c-num">{formatAmount(d.receivedPaise)}</td>
-                  <td className="c-num">{formatAmount(d.unpaidPaise)}</td>
-                </tr>
-              ))}
-              {r && r.rows.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="empty">No {type === 'sale' ? 'sales' : 'purchases'} in this range.</td>
-                </tr>
-              )}
-            </tbody>
-            {r && (
-              <tfoot>
-                <tr>
-                  <td>{r.rows.length} days</td>
-                  <td className="c-num">{r.totals.count}</td>
-                  <td className="c-num"><Money paise={r.totals.totalPaise} /></td>
-                  <td className="c-num"><Money paise={r.totals.receivedPaise} /></td>
-                  <td className="c-num"><Money paise={r.totals.unpaidPaise} /></td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      </div>
-    </>
-  );
-}
+  }, [id, range.from, range.to, date, party?.id, item?.id, balanceFilter, waitingFor]); // eslint-disable-line react-hooks/exhaustive-deps
 
-function ExpensesReport() {
-  const [range, setRange] = useDateRange('report-expenses', 'this_month');
-  const [r, setR] = useState<{ rows: { category: string; count: number; totalPaise: number }[]; totalPaise: number; count: number } | null>(null);
-  useEffect(() => {
-    api.expensesByCategory(range.from, range.to).then(setR);
-  }, [range]);
-  return (
-    <>
-      <div className="filters">
-        <DateRange value={range} onChange={setRange} />
-        <DownloadButton request={() => ({ kind: 'expensesByCategory', from: range.from, to: range.to })} />
-      </div>
-      <div className="card table-card">
-        <div className="table-wrap">
-          <table className="list">
-            <thead>
-              <tr>
-                <th>Category</th>
-                <th className="c-num">Entries</th>
-                <th className="c-num">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r?.rows.map((x) => (
-                <tr key={x.category}>
-                  <td>{x.category}</td>
-                  <td className="c-num">{x.count}</td>
-                  <td className="c-num">{formatAmount(x.totalPaise)}</td>
-                </tr>
-              ))}
-              {r && r.rows.length === 0 && (
-                <tr>
-                  <td colSpan={3} className="empty">No expenses in this range.</td>
-                </tr>
-              )}
-            </tbody>
-            {r && (
-              <tfoot>
-                <tr>
-                  <td>Total</td>
-                  <td className="c-num">{r.count}</td>
-                  <td className="c-num"><Money paise={r.totalPaise} /></td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function PartyReport() {
-  const ui = useUi();
-  const [r, setR] = useState<PartyBalances | null>(null);
-  useEffect(() => {
-    api.partyBalances().then(setR);
-  }, []);
-  return (
-    <>
-      <div className="filters">
-        {r && (
-          <span className="filter-sum big">
-            To collect <Money paise={r.toCollectPaise} /> · To pay <Money paise={r.toPayPaise} /> · Net <Money paise={r.netPaise} />
-          </span>
-        )}
-        <DownloadButton request={() => ({ kind: 'partyBalances' })} />
-      </div>
-      <div className="card table-card">
-        <div className="table-wrap">
-          <table className="list">
-            <thead>
-              <tr>
-                <th>Party</th>
-                <th>Phone</th>
-                <th>Last bill</th>
-                <th className="c-num">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r?.rows.map((p) => (
-                <tr key={p.id} onDoubleClick={() => ui.go({ name: 'party', id: p.id })}>
-                  <td>{p.name}</td>
-                  <td>{p.phone ?? ''}</td>
-                  <td>{formatDate(p.lastBillDate)}</td>
-                  <td className="c-num"><Balance paise={p.balancePaise} /></td>
-                </tr>
-              ))}
-            </tbody>
-            {r && (
-              <tfoot>
-                <tr>
-                  <td colSpan={3}>{r.rows.length} parties with a balance</td>
-                  <td className="c-num"><Money paise={r.netPaise} /></td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function StockReport() {
-  const [r, setR] = useState<StockSummary | null>(null);
-  useEffect(() => {
-    api.stockSummary().then(setR);
-  }, []);
-  return (
-    <>
-      <div className="filters">
-        <DownloadButton request={() => ({ kind: 'stock' })} />
-      </div>
-      <div className="card table-card">
-        <div className="table-wrap">
-          <table className="list">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th className="c-num">Stock</th>
-                <th>Unit</th>
-                <th className="c-num">Purchase price</th>
-                <th className="c-num">Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r?.rows.map((i) => (
-                <tr key={i.id}>
-                  <td>{i.name}</td>
-                  <td className={`c-num ${i.stockMilli < 0 ? 'low' : ''}`}>{formatQty(i.stockMilli)}</td>
-                  <td>{i.unitShort ?? ''}</td>
-                  <td className="c-num">{formatAmount(i.purchasePricePaise)}</td>
-                  <td className="c-num">{formatAmount(i.valuePaise)}</td>
-                </tr>
-              ))}
-            </tbody>
-            {r && (
-              <tfoot>
-                <tr>
-                  <td>{r.rows.length} items</td>
-                  <td className="c-num">{formatQty(r.totalQtyMilli)}</td>
-                  <td colSpan={2} />
-                  <td className="c-num"><Money paise={r.totalValuePaise} /></td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      </div>
-    </>
-  );
-}
-
-const ADJ: Record<string, string> = { opening_stock: 'Opening stock', add: 'Stock added', reduce: 'Stock removed' };
-
-function DayBookReport() {
-  const ui = useUi();
-  const [date, setDate] = useState(isoDate);
-  const [r, setR] = useState<DayBook | null>(null);
-  useEffect(() => {
-    api.dayBook(date).then(setR);
-  }, [date]);
-  const open = (type: string, id: string) => {
-    if (type === 'sale') ui.go({ name: 'sale', id });
-    else if (type === 'purchase') ui.go({ name: 'purchase', id });
-    else if (type === 'expense') ui.go({ name: 'expense', id });
-    else if (type === 'payment_in' || type === 'payment_out') ui.go({ name: 'payment', kind: type === 'payment_in' ? 'in' : 'out', id });
+  const request = () => ({ kind: 'report', id, params });
+  const print = async () => {
+    if (waitingFor) return;
+    const r = await window.shop.download.print(request());
+    if (r.error) ui.toast(r.error, 'error');
   };
+  useKeys({ 'ctrl+shift+p': () => print(), 'ctrl+p': () => print() });
+
+  const open = (target: unknown) => {
+    if (typeof target !== 'string') return;
+    const [kind, entryId] = target.split(':');
+    const routes: Record<string, Route> = {
+      sale: { name: 'sale', id: entryId },
+      purchase: { name: 'purchase', id: entryId },
+      expense: { name: 'expense', id: entryId },
+      party: { name: 'parties', id: entryId },
+      item: { name: 'items', id: entryId },
+    };
+    if (routes[kind]) ui.go(routes[kind]);
+  };
+
+  const rows = t ? (showAll ? t.rows : t.rows.slice(0, SHOW)) : [];
   return (
-    <>
-      <div className="filters">
-        <label className="field inline">
-          <span>Date</span>
-          <DateField value={date} onValue={setDate} />
-        </label>
-        {r &&
-          Object.entries(r.totalsByType).map(([type, t]) => (
-            <span key={type} className="filter-sum">
-              {TXN_LABELS[type] ?? type}: {t.count} · <Money paise={t.totalPaise} />
-            </span>
-          ))}
-        <DownloadButton request={() => ({ kind: 'dayBook', date })} />
-      </div>
-      <div className="card table-card">
-        <div className="table-wrap">
-          <table className="list">
-            <thead>
-              <tr>
-                <th>Time</th>
-                <th>Entry</th>
-                <th>No.</th>
-                <th>Party</th>
-                <th className="c-num">Total</th>
-                <th className="c-num">Paid</th>
-                <th className="c-num">Unpaid</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r?.rows.map((x) => (
-                <tr key={x.id} onDoubleClick={() => open(x.txnType, x.id)}>
-                  <td>{formatTime(x.timeSeconds)}</td>
-                  <td>{TXN_LABELS[x.txnType] ?? x.txnType}</td>
-                  <td>{x.refNumber ?? ''}</td>
-                  <td>{x.partyName}</td>
-                  <td className="c-num">{formatAmount(x.totalPaise)}</td>
-                  <td className="c-num">{formatAmount(x.paidPaise)}</td>
-                  <td className="c-num">{formatAmount(x.balancePaise)}</td>
-                </tr>
-              ))}
-              {r?.adjustments.map((a) => (
-                <tr key={a.id}>
-                  <td />
-                  <td>{ADJ[a.type] ?? a.type}</td>
-                  <td />
-                  <td>
-                    {a.itemName} · {formatQty(a.quantityMilli)} {a.description ? `· ${a.description}` : ''}
-                  </td>
-                  <td colSpan={3} />
-                </tr>
-              ))}
-              {r && r.rows.length + r.adjustments.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="empty">Nothing on {formatDate(date)}.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+    <section className="pane-right">
+      <div className="card report-head">
+        <div className="report-title">
+          <h1>{t?.title ?? def.title}</h1>
+          <small className="muted">{t?.rangeText}</small>
+        </div>
+        <div className="report-inputs">
+          {needs('range') && <DateRange value={range} onChange={setRange} />}
+          {needs('asOf') && (
+            <label className="field inline">
+              <span>As of</span>
+              <DateField value={date} onValue={setDate} />
+            </label>
+          )}
+          {needs('date') && (
+            <label className="field inline">
+              <span>Day</span>
+              <DateField value={date} onValue={setDate} />
+            </label>
+          )}
+          {needs('party') && (
+            <label className="field inline party-filter">
+              <span>Party</span>
+              <SearchSelect<PartyOption>
+                value={partyText}
+                onChange={(x) => {
+                  setPartyText(x);
+                  if (!x.trim()) setParty(null);
+                }}
+                search={(x) => api.searchParties(x)}
+                onPick={(p) => {
+                  setParty(p);
+                  setPartyText(p.name);
+                }}
+                optionKey={(p) => p.id}
+                renderOption={(p) => <b>{p.name}</b>}
+                placeholder="Type a party name"
+              />
+            </label>
+          )}
+          {needs('item') && (
+            <label className="field inline party-filter">
+              <span>Item</span>
+              <SearchSelect<ItemOption>
+                value={itemText}
+                onChange={(x) => {
+                  setItemText(x);
+                  if (!x.trim()) setItem(null);
+                }}
+                search={(x) => api.searchItems(x)}
+                onPick={(i) => {
+                  setItem(i);
+                  setItemText(i.name);
+                }}
+                optionKey={(i) => i.id}
+                renderOption={(i) => <b>{i.name}</b>}
+                placeholder="Type an item name"
+              />
+            </label>
+          )}
+          {needs('balanceFilter') && (
+            <label className="field inline">
+              <span>Show</span>
+              <select value={balanceFilter} onChange={(e) => setBalanceFilter(e.target.value as BalanceFilter)}>
+                <option value="all">All parties</option>
+                <option value="collect">To collect</option>
+                <option value="pay">To pay</option>
+              </select>
+            </label>
+          )}
+          <span className="report-actions">
+            {!waitingFor && <DownloadButton request={request} />}
+            <button type="button" className="btn" disabled={!!waitingFor} onClick={print} title="Print on A4 (pick the printer)">
+              Print <kbd>Ctrl+P</kbd>
+            </button>
+          </span>
         </div>
       </div>
-    </>
+      <div className="card pane-table">
+        {waitingFor && <p className="muted empty">{waitingFor}</p>}
+        {problem && <p className="warn-text">{problem}</p>}
+        {t && !waitingFor && (
+          <>
+            <div className="table-wrap">
+              <table className="list report-table">
+                <thead>
+                  <tr>
+                    {t.columns.map((c) => (
+                      <th key={c.key} className={numeric(c) ? 'c-num' : ''}>
+                        {c.header}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr
+                      key={i}
+                      className={`${typeof r._style === 'string' ? `r-${r._style}` : ''} ${r._open ? 'r-open' : ''}`}
+                      onDoubleClick={() => open(r._open)}
+                      title={r._open ? 'Double-click to open' : undefined}
+                    >
+                      {t.columns.map((c) => (
+                        <td key={c.key} className={`${numeric(c) ? 'c-num' : ''} ${c.type === 'money' && typeof r[c.key] === 'number' && (r[c.key] as number) < 0 ? 'neg' : ''}`}>
+                          {cellText(c, r[c.key] ?? null)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                  {t.rows.length === 0 && (
+                    <tr>
+                      <td colSpan={t.columns.length} className="empty">
+                        Nothing in this period.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+                {t.totals && (
+                  <tfoot>
+                    <tr>
+                      {t.columns.map((c) => (
+                        <td key={c.key} className={numeric(c) ? 'c-num' : ''}>
+                          {cellText(c, t.totals![c.key] ?? null)}
+                        </td>
+                      ))}
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+            {t.rows.length > rows.length && (
+              <button type="button" className="btn btn-link" onClick={() => setShowAll(true)}>
+                Showing {rows.length} of {t.rows.length} rows: show all (the download always has all)
+              </button>
+            )}
+            {(t.notes.length > 0 || t.filters.length > 0) && (
+              <div className="report-notes muted small">
+                {[...t.filters, ...t.notes].map((n) => (
+                  <span key={n}>{n}</span>
+                ))}
+                {needs('asOf') && <span>As of {formatDate(date)}</span>}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
   );
 }
