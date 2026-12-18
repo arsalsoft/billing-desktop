@@ -20,7 +20,7 @@ const LAST_KEY = 'reports.last';
 const SHOW = 1500;
 
 /** Reports: the list on the left (grouped, with a search box), the chosen report on the right. */
-export function ReportsScreen({ tab }: { tab?: ReportId } = {}) {
+export function ReportsScreen({ tab, dueFilter }: { tab?: ReportId; dueFilter?: 'overdue' | 'today' | 'both' } = {}) {
   const ui = useUi();
   const [search, setSearch] = useState('');
   const [id, setId] = useState<ReportId>(() => {
@@ -103,7 +103,7 @@ export function ReportsScreen({ tab }: { tab?: ReportId } = {}) {
             {found.length === 0 && <li className="muted empty">No report found.</li>}
           </ul>
         </section>
-        <ReportView key={id} id={id} />
+        <ReportView key={id} id={id} dueFilter={id === tab ? dueFilter : undefined} />
       </div>
       <ShortcutBar
         items={[
@@ -121,7 +121,7 @@ export function ReportsScreen({ tab }: { tab?: ReportId } = {}) {
 }
 
 /** One report: its inputs, Download / Print, and the table. */
-function ReportView({ id }: { id: ReportId }) {
+function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: 'overdue' | 'today' | 'both' }) {
   const ui = useUi();
   const def = reportDef(id);
   const [range, setRange] = useDateRange('reports', 'this_month');
@@ -133,6 +133,7 @@ function ReportView({ id }: { id: ReportId }) {
   const [balanceFilter, setBalanceFilter] = useState<BalanceFilter>('all');
   const [accountId, setAccountId] = useState('');
   const [chequeFilter, setChequeFilter] = useState<'all' | 'open' | 'deposited' | 'cleared'>('all');
+  const [dueFilter, setDueFilter] = useState<'overdue' | 'today' | 'both'>(initialDue ?? 'overdue');
   const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
     if (def.inputs.includes('account')) api.accounts().then((a) => {
@@ -154,6 +155,7 @@ function ReportView({ id }: { id: ReportId }) {
     balanceFilter,
     accountId: accountId || null,
     chequeFilter,
+    dueFilter,
   };
   const waitingFor =
     needs('party') && !party ? 'Pick a party above.' : needs('item') && !item ? 'Pick an item above.' : needs('account') && !accountId ? 'Pick an account above.' : null;
@@ -172,7 +174,7 @@ function ReportView({ id }: { id: ReportId }) {
     return () => {
       live = false;
     };
-  }, [id, range.from, range.to, date, party?.id, item?.id, balanceFilter, accountId, chequeFilter, waitingFor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, range.from, range.to, date, party?.id, item?.id, balanceFilter, accountId, chequeFilter, dueFilter, waitingFor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const request = () => ({ kind: 'report', id, params });
   const print = async () => {
@@ -267,6 +269,16 @@ function ReportView({ id }: { id: ReportId }) {
                     {a.name}
                   </option>
                 ))}
+              </select>
+            </label>
+          )}
+          {needs('dueFilter') && (
+            <label className="field inline">
+              <span>Show</span>
+              <select value={dueFilter} onChange={(e) => setDueFilter(e.target.value as typeof dueFilter)}>
+                <option value="overdue">Overdue</option>
+                <option value="today">Due today</option>
+                <option value="both">Both</option>
               </select>
             </label>
           )}

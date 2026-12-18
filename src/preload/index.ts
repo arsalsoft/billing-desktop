@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('shop', {
   appInfo: () => ipcRenderer.invoke('app:info'),
   problem: () => ipcRenderer.invoke('app:problem'),
   importOld: () => ipcRenderer.invoke('data:importOld'),
+  makeReminders: (partyIds: string[]) => ipcRenderer.invoke('reminder:make', partyIds),
   update: {
     status: () => ipcRenderer.invoke('update:status'),
     check: () => ipcRenderer.invoke('update:check'),

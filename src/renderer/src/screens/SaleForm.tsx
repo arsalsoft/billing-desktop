@@ -879,6 +879,11 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
                       {' '}· after this bill <Balance paise={balanceAfter} />
                     </>
                   )}
+                  {isSale && f.party.creditLimitPaise !== null && balanceAfter > f.party.creditLimitPaise && (
+                    <div className="warn-text">
+                      Over the credit limit of Rs {formatAmount(f.party.creditLimitPaise)} by Rs {formatAmount(balanceAfter - f.party.creditLimitPaise)} (you can still save).
+                    </div>
+                  )}
                 </>
               ) : (
                 <span className="muted">

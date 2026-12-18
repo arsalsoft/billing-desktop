@@ -114,7 +114,7 @@ export function HomeScreen() {
           )}
         </Card>
 
-        <PartiesCard title="You'll receive" side="receive" data={h?.receive} onOpen={(r) => open(r)} />
+        <PartiesCard title="You'll receive" side="receive" data={h?.receive} onOpen={(r) => open(r)} due={h?.due} />
         <PartiesCard title="You'll pay" side="pay" data={h?.pay} onOpen={(r) => open(r)} />
 
         <Card title="Low stock" note="at or below minimum" onOpen={() => open({ name: 'items', low: true })}>
@@ -210,13 +210,36 @@ function Card({
   );
 }
 
-function PartiesCard({ title, side, data, onOpen }: { title: string; side: 'receive' | 'pay'; data?: HomeParties; onOpen: (r: Route) => void }) {
+function PartiesCard({ title, side, data, onOpen, due }: { title: string; side: 'receive' | 'pay'; data?: HomeParties; onOpen: (r: Route) => void; due?: HomeSummary['due'] }) {
   const toBalances: Route = { name: 'reports', tab: 'allParties' };
   return (
     <Card title={title} note={side === 'receive' ? 'parties owe the shop' : 'the shop owes'} onOpen={() => onOpen(toBalances)}>
       <div className={`hc-big ${side === 'receive' ? 'collect' : 'pay'}`}>
         <Money paise={data?.totalPaise ?? 0} />
       </div>
+      {due && (
+        <div className="hc-due">
+          <span
+            className="hc-link"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen({ name: 'reports', tab: 'dueList', dueFilter: 'overdue' });
+            }}
+            title="Bills whose due date has passed"
+          >
+            Overdue <b className="pay"><Money paise={due.overdue.amountPaise} /></b> · {due.overdue.count} bills
+          </span>
+          <span
+            className="hc-link"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen({ name: 'reports', tab: 'dueList', dueFilter: 'today' });
+            }}
+          >
+            Due today <b><Money paise={due.dueToday.amountPaise} /></b> · {due.dueToday.count}
+          </span>
+        </div>
+      )}
       <ul className="hc-list">
         {data?.top.map((p) => (
           <li

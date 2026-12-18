@@ -34,6 +34,9 @@ import { addExpenseCategory, deleteExpense, restoreExpense, saveExpense, type Ex
 import { expenseCategories, expensesByCategory, getExpense } from './queries/expenses';
 import { listRecords, type RecordFilter } from './queries/records';
 import { homeSummary } from './queries/home';
+import { DEFAULT_REMINDER, reminderMessage } from '../shared/reminder';
+import { setSetting } from './flows/settings';
+import { partiesOwed } from './reports/business';
 import { buildReport } from './exports';
 import { chequeRows, moneyByType } from './reports/business';
 import { deleteMoneyMove, saveBankAccount, saveMoneyMove, setChequeStatus, type BankAccountInput, type ChequeStatusInput, type MoneyMoveInput } from './flows/money';
@@ -66,6 +69,10 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     restoreOldBillValues: () => restoreOldBillValues(db, ds),
     oldBillsRestoredAt: () => getSetting(db, SETTING_KEYS.oldBillsRestoredAt),
     receiptSettings: () => getReceiptSettings(db),
+    reminderTemplate: () => getSetting(db, SETTING_KEYS.reminderMessage) ?? DEFAULT_REMINDER,
+    saveReminderTemplate: (text: string) => ds.transaction(() => setSetting(db, ds, SETTING_KEYS.reminderMessage, text.slice(0, 1000))),
+    /** The reminder message for each party (amount owed, overdue part), in the shop's words. */
+    reminderMessages: (partyIds: string[]) => reminderMessages(db, partyIds, today()),
     saveReceiptSettings: (r: ReceiptSettings) => saveReceiptSettings(db, ds, r),
     receiptDoc: (req: ReceiptRequest) => buildReceipt(db, req) ?? null,
     oldPaymentsLinkedAt: () => getSetting(db, SETTING_KEYS.oldPaymentsLinkedAt),
@@ -81,7 +88,7 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     partyBalances: () => partyBalances(db),
     stockSummary: () => stockSummary(db),
     dayBook: (date: string) => dayBook(db, date),
-    report: (id: ReportId, params: ReportParams) => buildReport(db, id, params),
+    report: (id: ReportId, params: ReportParams) => buildReport(db, id, { today: today(), ...params }),
 
     // parties
     searchParties: (text: string) => searchParties(db, text),
@@ -140,3 +147,16 @@ export type ApiMethod = keyof ApiImpl;
 export type ShopApi = {
   [K in ApiMethod]: (...args: Parameters<ApiImpl[K]>) => Promise<ReturnType<ApiImpl[K]>>;
 };
+
+export function reminderMessages(db: Db, partyIds: string[], today: string): { partyId: string; name: string; phone: string | null; amountPaise: number; message: string }[] {
+  const template = getSetting(db, SETTING_KEYS.reminderMessage) ?? DEFAULT_REMINDER;
+  const shop = getBusinessProfile(db);
+  const owed = new Map(partiesOwed(db, today).map((p) => [p.partyId, p]));
+  return partyIds.flatMap((id) => {
+    const party = getParty(db, id);
+    if (!party || party.balancePaise <= 0) return [];
+    const overdue = (owed.get(id)?.bills ?? []).filter((b) => b.billId && b.dueDate < today).reduce((a, b) => a + b.amount, 0);
+    const message = reminderMessage(template, { party: party.name, amountPaise: party.balancePaise, overduePaise: overdue, shop: shop.name, phone: shop.phone });
+    return [{ partyId: id, name: party.name, phone: party.phone, amountPaise: party.balancePaise, message }];
+  });
+}

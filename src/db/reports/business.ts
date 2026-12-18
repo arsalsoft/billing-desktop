@@ -10,7 +10,7 @@
 // - Cash = the Cash payment type; entries without a payment type count as cash.
 import type { BalanceFilter, ReportId, ReportParams } from '../../shared/report-catalog';
 import { reportDef } from '../../shared/report-catalog';
-import { addDays, formatDate, formatMoney } from '../../shared/format';
+import { addDays, formatDate, formatMoney, isoDate } from '../../shared/format';
 import { rangeForFileName } from '../../shared/date-presets';
 import type { Cell, ExportColumn, ExportTable } from '../exports';
 import { balanceEffectSql, baseQtySql, stockEffectSql } from '../ledger';
@@ -912,6 +912,10 @@ export function buildBusinessReport(db: Db, id: ReportId, p: ReportParams): Expo
       return accountStatement(db, p);
     case 'cheques':
       return chequesTable(db, p);
+    case 'ageing':
+      return ageing(db, p);
+    case 'dueList':
+      return dueList(db, p);
     default:
       throw new Error(`Report ${id} is built elsewhere.`);
   }
@@ -1078,5 +1082,168 @@ function chequesTable(db: Db, p: ReportParams): ExportTable {
       totals: { party: `${rows.length} cheques`, inn: sum(rows.filter((r) => r.direction === 'in'), (r) => r.amount), out: sum(rows.filter((r) => r.direction === 'out'), (r) => r.amount) },
       notes: [`Open: ${rows.filter((r) => r.status === 'open').length}`],
     },
+  );
+}
+
+// ------------------------------------------------------------ money owed
+
+export interface OwedBill {
+  billId: string | null;
+  type: string;
+  number: string | null;
+  date: string;
+  dueDate: string;
+  /** what of this bill is still counted as owed */
+  amount: number;
+}
+
+export interface PartyOwed {
+  partyId: string;
+  name: string;
+  phone: string | null;
+  balance: number;
+  bills: OwedBill[];
+}
+
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+
+/**
+ * What each party owes (balance > 0), placed on its bills: payments clear the oldest bills first,
+ * so the balance sits on the newest unpaid bills (sale bills and the opening balance), each up
+ * to its balance as shown. A balance larger than all its bills (e.g. after money paid out to the
+ * party) keeps the rest as one line dated today. The amounts add up to "You'll receive".
+ */
+export function partiesOwed(db: Db, today: string): PartyOwed[] {
+  const parties = db
+    .prepare(`SELECT id, name, phone, current_balance_paise AS balance FROM parties WHERE deleted_at IS NULL AND current_balance_paise > 0 ORDER BY name COLLATE NOCASE`)
+    .all() as { id: string; name: string; phone: string | null; balance: number }[];
+  const dues = db
+    .prepare(
+      `SELECT * FROM (
+         SELECT t.id, t.party_id AS partyId, t.txn_type AS type, t.ref_number AS number, t.txn_date AS date,
+                COALESCE(t.due_date, t.txn_date) AS dueDate, COALESCE(t.txn_time_seconds, 0) AS secs, t.created_at AS created,
+                t.total_paise - t.paid_paise - ${'(SELECT COALESCE(SUM(pl.amount_paise), 0) FROM payment_links pl WHERE pl.bill_id = t.id AND pl.deleted_at IS NULL)'} AS due
+         FROM transactions t
+         WHERE t.deleted_at IS NULL AND t.party_id IS NOT NULL AND t.txn_type IN ('sale', 'party_opening_balance'))
+       WHERE due > 0 ORDER BY date DESC, secs DESC, created DESC`,
+    )
+    .all() as { id: string; partyId: string; type: string; number: string | null; date: string; dueDate: string; due: number }[];
+  const byParty = new Map<string, typeof dues>();
+  for (const d of dues) {
+    const list = byParty.get(d.partyId) ?? [];
+    list.push(d);
+    byParty.set(d.partyId, list);
+  }
+  return parties.map((p) => {
+    let left = p.balance;
+    const bills: OwedBill[] = [];
+    for (const d of byParty.get(p.id) ?? []) {
+      if (left <= 0) break;
+      const amount = Math.min(left, d.due);
+      bills.push({ billId: d.id, type: d.type, number: d.number, date: d.date, dueDate: d.dueDate, amount });
+      left -= amount;
+    }
+    if (left > 0) bills.push({ billId: null, type: 'other', number: null, date: today, dueDate: today, amount: left });
+    return { partyId: p.id, name: p.name, phone: p.phone, balance: p.balance, bills: bills.reverse() }; // oldest first
+  });
+}
+
+/** Due today and overdue (due date before today), from what parties owe. */
+export function dueSummary(db: Db, today: string) {
+  const out = { dueToday: { count: 0, amountPaise: 0 }, overdue: { count: 0, amountPaise: 0, parties: 0 } };
+  for (const p of partiesOwed(db, today)) {
+    let late = false;
+    for (const b of p.bills) {
+      if (!b.billId) continue;
+      if (b.dueDate === today) {
+        out.dueToday.count++;
+        out.dueToday.amountPaise += b.amount;
+      } else if (b.dueDate < today) {
+        out.overdue.count++;
+        out.overdue.amountPaise += b.amount;
+        late = true;
+      }
+    }
+    if (late) out.overdue.parties++;
+  }
+  return out;
+}
+
+function ageing(db: Db, p: ReportParams): ExportTable {
+  const today = p.today ?? isoDate();
+  const rows = partiesOwed(db, today).map((o) => {
+    const b = { b30: 0, b60: 0, b90: 0, bOld: 0 };
+    for (const bill of o.bills) {
+      const age = daysBetween(bill.date, today);
+      if (age <= 30) b.b30 += bill.amount;
+      else if (age <= 60) b.b60 += bill.amount;
+      else if (age <= 90) b.b90 += bill.amount;
+      else b.bOld += bill.amount;
+    }
+    return { party: o.name, phone: o.phone, oldest: o.bills[0]?.date ?? null, ...b, total: o.balance, _open: `party:${o.partyId}` };
+  });
+  rows.sort((a, b) => b.bOld - a.bOld || b.b90 - a.b90 || b.total - a.total);
+  return table(
+    'ageing',
+    { from: null, to: null },
+    [
+      { key: 'party', header: 'Party', type: 'text', width: 28 },
+      { key: 'phone', header: 'Phone', type: 'text', width: 14 },
+      { key: 'oldest', header: 'Oldest unpaid', type: 'date', width: 12 },
+      { key: 'b30', header: '0–30 days', type: 'money', width: 14 },
+      { key: 'b60', header: '31–60 days', type: 'money', width: 14 },
+      { key: 'b90', header: '61–90 days', type: 'money', width: 14 },
+      { key: 'bOld', header: 'Over 90 days', type: 'money', width: 15 },
+      { key: 'total', header: 'Total', type: 'money', width: 15 },
+    ],
+    rows,
+    {
+      landscape: true,
+      rangeText: `As of ${formatDate(today)}`,
+      rangeName: `as of ${today}`,
+      totals: { party: `${rows.length} parties`, b30: sum(rows, (r) => r.b30), b60: sum(rows, (r) => r.b60), b90: sum(rows, (r) => r.b90), bOld: sum(rows, (r) => r.bOld), total: sum(rows, (r) => r.total) },
+      notes: ['Age from the bill date. Each balance sits on the party\'s newest unpaid bills (payments clear the oldest first).'],
+    },
+  );
+}
+
+function dueList(db: Db, p: ReportParams): ExportTable {
+  const today = p.today ?? isoDate();
+  const filter = p.dueFilter ?? 'overdue';
+  const rows: Row[] = [];
+  for (const o of partiesOwed(db, today)) {
+    for (const b of o.bills) {
+      if (!b.billId) continue;
+      const late = b.dueDate < today;
+      const isToday = b.dueDate === today;
+      if ((filter === 'overdue' && !late) || (filter === 'today' && !isToday) || (filter === 'both' && !late && !isToday)) continue;
+      rows.push({
+        party: o.name,
+        phone: o.phone,
+        number: b.type === 'party_opening_balance' ? 'Opening balance' : b.number,
+        date: b.date,
+        dueDate: b.dueDate,
+        days: Math.max(0, daysBetween(b.dueDate, today)),
+        amount: b.amount,
+        _open: b.type === 'sale' ? `sale:${b.billId}` : `party:${o.partyId}`,
+      });
+    }
+  }
+  rows.sort((a, b) => Number(b.days) - Number(a.days));
+  const title = filter === 'today' ? 'Due today' : filter === 'overdue' ? 'Overdue' : 'Due today and overdue';
+  return table(
+    'dueList',
+    { from: null, to: null },
+    [
+      { key: 'party', header: 'Party', type: 'text', width: 28 },
+      { key: 'phone', header: 'Phone', type: 'text', width: 14 },
+      { key: 'number', header: 'Bill no.', type: 'text', width: 12 },
+      { key: 'date', header: 'Bill date', type: 'date', width: 12 },
+      { key: 'dueDate', header: 'Due date', type: 'date', width: 12 },
+      { key: 'days', header: 'Days late', type: 'number', width: 10 },
+      { key: 'amount', header: 'Still owed', type: 'money', width: 15 },
+    ],
+    rows,
+    { title, rangeText: `As of ${formatDate(today)}`, rangeName: `${title.toLowerCase()} ${today}`, totals: { party: `${rows.length} bills`, amount: sum(rows, (r) => Number(r.amount)) } },
   );
 }

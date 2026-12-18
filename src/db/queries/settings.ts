@@ -8,6 +8,7 @@ export const SETTING_KEYS = {
   oldPaymentsLinkedAt: 'data.old_payments_linked_at',
   oldPaymentsRule: 'data.old_payments_rule',
   oldBillsRestoredAt: 'data.old_bills_restored_at',
+  reminderMessage: 'reminder.message',
 } as const;
 
 /** Name of the counter party used when none is set: the shop's existing one. */

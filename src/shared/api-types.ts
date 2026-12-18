@@ -93,6 +93,8 @@ export interface PartyOption {
   phone: string | null;
   balancePaise: number;
   paymentTermDays: number | null;
+  /** Credit limit when one is set (the sale screen warns above it, never blocks) */
+  creditLimitPaise: number | null;
 }
 
 export interface PartyRow extends PartyOption {
@@ -117,6 +119,7 @@ export interface PartyDetail {
   openingBalancePaise: number;
   openingBalanceDate: string | null;
   balancePaise: number;
+  creditLimitPaise: number | null;
   deleted: boolean;
   rates: PartyRate[];
 }
@@ -133,6 +136,8 @@ export interface PartyInput {
   openingBalancePaise: number;
   openingBalanceDate: string;
   rates: { itemId: string; salePricePaise: number }[];
+  /** Credit limit: a number sets it, null removes it, left out keeps it as it is. */
+  creditLimitPaise?: number | null;
 }
 
 export interface StatementRow {
@@ -556,6 +561,8 @@ export interface HomeSummary {
   pay: HomeParties;
   stockValuePaise: number;
   lowStock: { count: number; top: { id: string; name: string; stockMilli: number; minStockMilli: number; unitShort: string | null }[] };
+  /** Bills still owed whose due date is today / already passed (see partiesOwed) */
+  due: { dueToday: { count: number; amountPaise: number }; overdue: { count: number; amountPaise: number; parties: number } };
   /** Cash payment type(s) only */
   cashInHandPaise: number;
   /** Every payment type (cash, cheque, bank accounts), all dates */

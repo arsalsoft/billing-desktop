@@ -7,7 +7,7 @@ import { Balance, Money, PageHeader, ShortcutBar, useRowNav } from '../component
 import { DateField, MoneyField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
-import { useUi } from '../ui';
+import { Modal, useUi } from '../ui';
 import { FORM_KEYS } from '../../../shared/shortcuts';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
@@ -75,11 +75,15 @@ export function PartiesScreen({ id: initialId }: { id?: string } = {}) {
 
   const toCollect = rows.filter((r) => r.balancePaise > 0).reduce((a, r) => a + r.balancePaise, 0);
   const toPay = rows.filter((r) => r.balancePaise < 0).reduce((a, r) => a - r.balancePaise, 0);
+  const [reminding, setReminding] = useState(false);
 
   return (
     <div className="screen list-screen">
       <PageHeader title="Parties" sub={`${rows.length} parties`}>
         <DownloadButton request={() => ({ kind: 'parties', search, sort })} />
+        <button type="button" className="btn" onClick={() => setReminding(true)} title="Statement PDFs and a message for WhatsApp, for the parties you pick">
+          Reminders…
+        </button>
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'partyForm' })}>
           New party <Kbd>Ctrl+N</Kbd>
         </button>
@@ -146,6 +150,7 @@ export function PartiesScreen({ id: initialId }: { id?: string } = {}) {
         </section>
         {selected ? <PartyPane key={selected.id} partyId={selected.id} onChanged={() => setSearch((s) => s)} /> : <section className="card pane-right empty">Pick a party on the left.</section>}
       </div>
+      {reminding && <RemindersDialog onClose={() => setReminding(false)} />}
       <ShortcutBar
         items={[
           { keys: 'Ctrl+F', label: 'search' },
@@ -193,7 +198,9 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
     'alt+p': () => ui.go({ name: 'payment', kind: 'in', partyId }),
     'alt+o': () => ui.go({ name: 'payment', kind: 'out', partyId }),
     'alt+w': () => receipts.share(statement()),
+    'alt+m': () => party && party.balancePaise > 0 && remind([partyId]),
   });
+  const remind = useReminders();
 
   const open = (r: RecordRow) => {
     const route = routeForRecord(r);
@@ -222,6 +229,11 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
           <button type="button" className="btn btn-small" onClick={() => receipts.share(statement())} title="Saves the statement as a PDF and opens its folder, to send on WhatsApp">
             Share statement <Kbd>Alt+W</Kbd>
           </button>
+          {party.balancePaise > 0 && (
+            <button type="button" className="btn btn-small" onClick={() => remind([partyId])} title="Statement PDF and the reminder message (copied) for WhatsApp">
+              Reminder <Kbd>Alt+M</Kbd>
+            </button>
+          )}
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'party', id: partyId })}>
             Statement <Kbd>Enter</Kbd>
           </button>
@@ -490,6 +502,8 @@ export function PartyForm({ id }: { id?: string }) {
   const [termId, setTermId] = useState<string>('');
   const [opening, setOpening] = useState(0);
   const [openingDate, setOpeningDate] = useState(isoDate);
+  /** null = no credit limit */
+  const [limit, setLimit] = useState<number | null>(null);
   const [rates, setRates] = useState<RateRow[]>([]);
   const [rateText, setRateText] = useState('');
   const [loading, setLoading] = useState(!!id);
@@ -520,6 +534,7 @@ export function PartyForm({ id }: { id?: string }) {
         setTermId(p.paymentTermId ?? '');
         setOpening(p.openingBalancePaise);
         setOpeningDate(p.openingBalanceDate ?? isoDate());
+        setLimit(p.creditLimitPaise);
         setRates(p.rates.map((r) => ({ key: newId(), ...r })));
       }
       setLoading(false);
@@ -547,6 +562,7 @@ export function PartyForm({ id }: { id?: string }) {
         openingBalancePaise: opening,
         openingBalanceDate: openingDate,
         rates: rates.map((r) => ({ itemId: r.itemId, salePricePaise: r.salePricePaise })),
+        creditLimitPaise: limit,
       }),
     );
     saving.current = false;
@@ -612,6 +628,13 @@ export function PartyForm({ id }: { id?: string }) {
               <span>As of date</span>
               <DateField value={openingDate} onValue={touch(setOpeningDate)} />
             </label>
+          </div>
+          <div className="row">
+            <label className="field">
+              <span>Credit limit (optional)</span>
+              <MoneyField value={limit ?? 0} blankZero onValue={(v) => touch(setLimit)(v > 0 ? v : null)} aria-label="Credit limit" />
+            </label>
+            <p className="muted small grow">The sale screen warns when a bill takes this party above the limit. It never stops the sale. Empty = no limit.</p>
           </div>
         </section>
         <section className="card">
@@ -685,5 +708,94 @@ export function PartyForm({ id }: { id?: string }) {
       </div>
       <ShortcutBar items={[{ keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
     </div>
+  );
+}
+
+/** Makes the reminder PDFs and copies the message(s); says what happened. */
+function useReminders() {
+  const ui = useUi();
+  return async (ids: string[]): Promise<boolean> => {
+    const r = await window.shop.makeReminders(ids);
+    if (!r.ok) {
+      ui.toast(r.error, 'error');
+      return false;
+    }
+    ui.toast(
+      r.count === 1
+        ? 'Reminder ready: the message is copied (paste it in WhatsApp) and the statement PDF folder is open.'
+        : `${r.count} reminders ready: the messages are copied and the PDFs are in the folder that opened.`,
+    );
+    return true;
+  };
+}
+
+/** Pick the parties to remind (those who owe, most owed first). */
+function RemindersDialog({ onClose }: { onClose: () => void }) {
+  const [rows, setRows] = useState<PartyRow[]>([]);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const remind = useReminders();
+  useEffect(() => {
+    api.listParties('', 'balance').then((r) => setRows(r.filter((p) => p.balancePaise > 0)));
+  }, []);
+  const toggle = (id: string) =>
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const make = async () => {
+    if (picked.size === 0 || busy) return;
+    setBusy(true);
+    const ok = await remind([...picked]);
+    setBusy(false);
+    if (ok) onClose();
+  };
+  const total = rows.filter((r) => picked.has(r.id)).reduce((a, r) => a + r.balancePaise, 0);
+  return (
+    <Modal title="WhatsApp reminders" onClose={onClose} wide>
+      <div className="modal-body">
+        <p className="muted small">
+          For each party picked: its statement as a PDF and the reminder message (Settings &gt; General). The messages are copied; paste them in
+          WhatsApp and attach the PDFs from the folder that opens.
+        </p>
+        <div className="row">
+          <button type="button" className="btn btn-small" onClick={() => setPicked(new Set(rows.slice(0, 20).map((r) => r.id)))}>
+            Pick the 20 who owe most
+          </button>
+          <button type="button" className="btn btn-small" onClick={() => setPicked(new Set())}>
+            Pick none
+          </button>
+          <span className="muted small grow">
+            {picked.size} picked · <Money paise={total} />
+          </span>
+        </div>
+        <div className="table-wrap reminder-list">
+          <table className="list">
+            <tbody>
+              {rows.map((p) => (
+                <tr key={p.id} onClick={() => toggle(p.id)} className={picked.has(p.id) ? 'sel' : ''}>
+                  <td className="c-x">
+                    <input type="checkbox" checked={picked.has(p.id)} onChange={() => toggle(p.id)} onClick={(e) => e.stopPropagation()} aria-label={`Remind ${p.name}`} />
+                  </td>
+                  <td>{p.name}</td>
+                  <td>{p.phone ?? ''}</td>
+                  <td className="c-num collect">{formatAmount(p.balancePaise)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn" onClick={onClose}>
+          Cancel <Kbd>Esc</Kbd>
+        </button>
+        <button type="button" className="btn btn-primary" disabled={picked.size === 0 || busy} onClick={make}>
+          {busy ? 'Making…' : `Make ${picked.size} reminder${picked.size === 1 ? '' : 's'}`}
+        </button>
+      </div>
+    </Modal>
   );
 }

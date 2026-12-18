@@ -49,6 +49,8 @@ export interface ShopBridge {
   problem(): Promise<string | null>;
   /** Settings > Data > Import old data (setup day). error '' = cancelled. */
   importOld(): Promise<ImportOldResult>;
+  /** Statement PDFs + reminder messages (copied) for these parties; opens the folder. */
+  makeReminders(partyIds: string[]): Promise<{ ok: true; folder: string; count: number; text: string } | { ok: false; error: string }>;
   update: {
     status(): Promise<UpdateView>;
     check(): Promise<UpdateView>;

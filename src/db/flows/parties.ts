@@ -21,6 +21,9 @@ export function saveParty(db: Db, ds: DataService, input: PartyInput): SaveResul
     if (!['customer', 'supplier', 'both'].includes(input.partyType)) throw new FlowError('Pick customer, supplier or both.');
     if (input.paymentTermId && !ds.get('payment_terms', input.paymentTermId)) throw new FlowError('Payment term not found.');
     if (input.openingBalancePaise !== 0) requireDate(input.openingBalanceDate, 'opening balance date');
+    if (input.creditLimitPaise !== undefined && input.creditLimitPaise !== null && !(input.creditLimitPaise >= 0)) {
+      throw new FlowError('The credit limit cannot be negative.');
+    }
 
     const fields = {
       name,
@@ -29,6 +32,9 @@ export function saveParty(db: Db, ds: DataService, input: PartyInput): SaveResul
       party_type: input.partyType,
       payment_term_id: input.paymentTermId,
       opening_balance_paise: input.openingBalancePaise,
+      ...(input.creditLimitPaise === undefined
+        ? {}
+        : { credit_limit_paise: input.creditLimitPaise, credit_limit_enabled: input.creditLimitPaise === null ? 0 : 1 }),
     };
     const party = existing ? ds.update('parties', existing.id, fields) : ds.insert('parties', { id: input.id, ...fields });
 

@@ -4,7 +4,8 @@ import type { Db } from '../open';
 import { likeArg } from './common';
 
 const OPTION_COLS = `p.id, p.name, p.phone, p.current_balance_paise AS balancePaise,
-  (SELECT days FROM payment_terms pt WHERE pt.id = p.payment_term_id) AS paymentTermDays`;
+  (SELECT days FROM payment_terms pt WHERE pt.id = p.payment_term_id) AS paymentTermDays,
+  CASE WHEN p.credit_limit_enabled = 1 THEN p.credit_limit_paise END AS creditLimitPaise`;
 
 /** Party search for the bill screens: name or phone, best matches first. */
 export function searchParties(db: Db, text: string, limit = 20): PartyOption[] {
@@ -65,6 +66,7 @@ export function getParty(db: Db, id: string): PartyDetail | undefined {
     openingBalancePaise: p.opening_balance_paise,
     openingBalanceDate: opening?.txn_date ?? null,
     balancePaise: p.current_balance_paise,
+    creditLimitPaise: p.credit_limit_enabled === 1 ? p.credit_limit_paise : null,
     deleted: p.deleted_at !== null,
     rates,
   };

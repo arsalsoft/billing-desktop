@@ -345,3 +345,41 @@ run('real imported data (copy): documents, cash and bank (task 010)', () => {
     expect(api.records({}).totals.netPaise).toBe(1916375113);
   });
 });
+
+run('real imported data (copy): task 011', () => {
+  let db: Db;
+  let cleanup: () => void;
+  let api: ReturnType<typeof createApi>;
+  let ds: DataService;
+  let copyPath: string;
+  beforeAll(() => {
+    const t = tempDir();
+    cleanup = t.cleanup;
+    copyPath = join(t.dir, 'copy-011.db');
+    copyFileSync(source!, copyPath);
+    db = openDatabase(copyPath);
+    ds = new DataService(db);
+    api = createApi(db, ds, () => '2026-12-19');
+  });
+  afterAll(() => {
+    db?.close();
+    cleanup?.();
+  });
+
+  it('ageing total = You\u2019ll receive (2,38,45,990.68); overdue fits inside it; Home stays fast', () => {
+    const t0 = performance.now();
+    const t = api.report('ageing', { from: null, to: null });
+    const ms = performance.now() - t0;
+    expect(t.totals!.total).toBe(2384599068);
+    const sumBuckets = ['b30', 'b60', 'b90', 'bOld'].reduce((a, k) => a + Number(t.totals![k]), 0);
+    expect(sumBuckets).toBe(2384599068);
+    const h0 = performance.now();
+    const h = api.home('2026-12-01', '2026-12-31', '2026-11-01', '2026-11-30');
+    const homeMs = performance.now() - h0;
+    expect(h.receive.totalPaise).toBe(2384599068);
+    expect(h.due.overdue.amountPaise + h.due.dueToday.amountPaise).toBeLessThanOrEqual(2384599068);
+    expect(api.report('dueList', { from: null, to: null, dueFilter: 'both' }).totals!.amount).toBe(h.due.overdue.amountPaise + h.due.dueToday.amountPaise);
+    console.log(`[real data] ageing ${t.rows.length} parties in ${ms.toFixed(0)} ms: 0-30 ${t.totals!.b30}, 31-60 ${t.totals!.b60}, 61-90 ${t.totals!.b90}, 90+ ${t.totals!.bOld}; overdue ${h.due.overdue.count} bills Rs ${h.due.overdue.amountPaise / 100} (${h.due.overdue.parties} parties); Home ${homeMs.toFixed(0)} ms`);
+    expect(homeMs).toBeLessThan(300);
+  });
+});

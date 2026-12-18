@@ -1,13 +1,16 @@
 // IPC for receipts: printers list, print, save as PDF, share (PDF + open folder).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron';
 import type { Db } from '../db/open';
 import { buildReceipt, getReceiptSettings } from '../db/queries/receipt';
 import { renderReceiptHtml } from '../shared/receipt/render';
 import type { Paper, ReceiptDoc, ReceiptRequest, ReceiptSettings } from '../shared/receipt/types';
 import { isThermal, receiptFileName } from '../shared/receipt/types';
 import { WINDOW_TITLE } from '../shared/brand';
+import { reminderMessages } from '../db/api';
+import { partiesOwed } from '../db/reports/business';
+import { isoDate } from '../shared/format';
 import { fontUrls, htmlToPdf, listPrinters, PrintError, printHtml } from './printing';
 
 export type ReceiptResult = { ok: true; path?: string; warning?: string } | { ok: false; error: string; code?: string };
@@ -71,6 +74,34 @@ const fail = (err: unknown): ReceiptResult => {
 /** getDb returns null while the app is locked: then nothing prints. */
 export function registerReceiptHandlers(getDb: () => Db | null, mainWindow: () => BrowserWindow | null): void {
   ipcMain.handle('receipt:printers', () => listPrinters(mainWindow()));
+
+  // WhatsApp reminders (sent by hand): for each party a statement PDF from its oldest unpaid
+  // bill, and the shop's message with the amount due. The messages go to the clipboard (and a
+  // text file next to the PDFs), then the folder opens.
+  ipcMain.handle('reminder:make', async (_e, partyIds: string[]): Promise<{ ok: true; folder: string; count: number; text: string } | { ok: false; error: string }> => {
+    const db = getDb();
+    if (!db) return { ok: false, error: 'This computer is not activated.' };
+    try {
+      const today = isoDate();
+      const list = reminderMessages(db, Array.isArray(partyIds) ? partyIds : [], today);
+      if (list.length === 0) return { ok: false, error: 'Nobody picked owes money.' };
+      const oldest = new Map(partiesOwed(db, today).map((p) => [p.partyId, p.bills[0]?.date ?? today]));
+      const folder = join(receiptsDir(), '..', 'Reminders', today);
+      mkdirSync(folder, { recursive: true });
+      for (const r of list) {
+        const name = `${r.name.replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 60) || 'party'} statement.pdf`;
+        await savePdf(getDb, { kind: 'statement', partyId: r.partyId, from: oldest.get(r.partyId) ?? today, to: today }, { filePath: join(folder, name) }, false);
+      }
+      const text = list.length === 1 ? list[0].message : list.map((r) => `${r.name}${r.phone ? ` (${r.phone})` : ''}\n${r.message}`).join('\n\n----------\n\n');
+      writeFileSync(join(folder, 'messages.txt'), text, 'utf8');
+      clipboard.writeText(text);
+      void shell.openPath(folder);
+      return { ok: true, folder, count: list.length, text };
+    } catch (err) {
+      console.error(err);
+      return { ok: false, error: `Could not make the reminders: ${(err as Error).message}` };
+    }
+  });
 
   ipcMain.handle('receipt:print', async (_e, req: ReceiptRequest, opts: ReceiptCallOptions = {}): Promise<ReceiptResult> => {
     try {

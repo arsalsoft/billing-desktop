@@ -25,6 +25,8 @@ export type ReportId =
   | 'balanceSheet'
   | 'bankStatement'
   | 'cheques'
+  | 'ageing'
+  | 'dueList'
   | 'expenseCategory'
   | 'expenseList';
 
@@ -32,7 +34,7 @@ export type ReportGroup = 'Transactions' | 'Party' | 'Item / Stock' | 'Business 
 export const REPORT_GROUPS: ReportGroup[] = ['Transactions', 'Party', 'Item / Stock', 'Business status', 'Expenses'];
 
 /** What a report asks for above its table. */
-export type ReportInput = 'range' | 'asOf' | 'date' | 'party' | 'item' | 'balanceFilter' | 'account' | 'chequeFilter';
+export type ReportInput = 'range' | 'asOf' | 'date' | 'party' | 'item' | 'balanceFilter' | 'account' | 'chequeFilter' | 'dueFilter';
 
 export interface ReportDef {
   id: ReportId;
@@ -56,6 +58,8 @@ export const REPORTS: ReportDef[] = [
   { id: 'partyProfit', group: 'Party', title: 'Party wise profit and loss', keywords: 'profit party customer', inputs: ['range'] },
   { id: 'allParties', group: 'Party', title: 'All parties', keywords: 'balances to collect to pay receivable payable', inputs: ['balanceFilter'] },
   { id: 'partyItems', group: 'Party', title: 'Party report by item', keywords: 'items bought by party', inputs: ['party', 'range'] },
+  { id: 'ageing', group: 'Party', title: 'Ageing (who owes how long)', keywords: 'ageing aging overdue receivable days old 30 60 90', inputs: [] },
+  { id: 'dueList', group: 'Party', title: 'Due today and overdue', keywords: 'overdue due today late bills reminder', inputs: ['dueFilter'] },
   { id: 'byParty', group: 'Party', title: 'Sale / purchase by party', keywords: 'totals per party', inputs: ['range'] },
   { id: 'stock', group: 'Item / Stock', title: 'Stock summary', keywords: 'stock value quantity inventory', inputs: [] },
   { id: 'itemProfit', group: 'Item / Stock', title: 'Item wise profit and loss', keywords: 'profit item', inputs: ['range'] },
@@ -98,4 +102,8 @@ export interface ReportParams {
   accountId?: string | null;
   /** Cheques: which ones */
   chequeFilter?: 'all' | 'open' | 'deposited' | 'cleared';
+  /** Due list: overdue, due today, or both */
+  dueFilter?: 'overdue' | 'today' | 'both';
+  /** Today's date (filled in by the app) */
+  today?: string;
 }

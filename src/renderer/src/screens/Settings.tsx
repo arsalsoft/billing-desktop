@@ -9,6 +9,7 @@ import { useKeys } from '../keys';
 import { useUi } from '../ui';
 import type { LicenseView } from '../../../shared/ipc';
 import { ReceiptTab } from './ReceiptSettings';
+import { DEFAULT_REMINDER, REMINDER_WORDS } from '../../../shared/reminder';
 import { UpdatesAbout } from '../updates';
 import { BackupTab } from './BackupSettings';
 import { Kbd, setShowShortcutLabels, useShowShortcuts } from '../shortcut-labels';
@@ -408,11 +409,12 @@ function DataTab() {
   );
 }
 
-/** How the screens look on this computer. */
+/** How the screens look on this computer, and the reminder message. */
 function GeneralTab() {
   const show = useShowShortcuts();
   return (
     <div className="form-grid">
+      <ReminderSettings />
       <section className="card">
         <h2>Screen</h2>
         <label className="check">
@@ -424,5 +426,33 @@ function GeneralTab() {
         </p>
       </section>
     </div>
+  );
+}
+
+function ReminderSettings() {
+  const ui = useUi();
+  const [text, setText] = useState('');
+  useEffect(() => {
+    api.reminderTemplate().then(setText);
+  }, []);
+  const save = async () => {
+    if ((await ui.run(api.saveReminderTemplate(text).then(() => true))) === true) ui.toast('Reminder message saved');
+  };
+  return (
+    <section className="card">
+      <h2>WhatsApp reminder message</h2>
+      <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} aria-label="Reminder message" />
+      <p className="muted small">
+        Filled in for each party: {REMINDER_WORDS.join(' ')}. {'{overdue}'} adds “Of this, Rs … is overdue.” when part of it is late.
+      </p>
+      <div className="row">
+        <button type="button" className="btn btn-primary" onClick={save}>
+          Save message
+        </button>
+        <button type="button" className="btn" onClick={() => setText(DEFAULT_REMINDER)}>
+          Back to the standard message
+        </button>
+      </div>
+    </section>
   );
 }

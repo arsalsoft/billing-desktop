@@ -462,3 +462,6 @@ tr.deleted-row td { color: var(--muted); text-decoration: line-through; }
 .btn-big { min-height: 46px; }
 .sidebar li button { min-height: 38px; }
 .tabs button { min-height: 39px; }
+.hc-due { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); padding: 2px 0 4px; border-bottom: 1px solid var(--line); }
+.hc-due .money { font-size: 12px; }
+.reminder-list { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }

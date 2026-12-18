@@ -27,7 +27,7 @@ export type Route =
   | { name: 'item'; id: string }
   | { name: 'itemForm'; id?: string }
   | { name: 'bills'; tab?: BillsTab }
-  | { name: 'reports'; tab?: ReportId }
+  | { name: 'reports'; tab?: ReportId; dueFilter?: 'overdue' | 'today' | 'both' }
   | { name: 'settings' };
 
 export type BillsTab = 'sale' | 'purchase' | 'payment_in' | 'payment_out' | 'deleted';

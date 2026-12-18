@@ -1,7 +1,7 @@
 import type { HomeSummary } from '../../shared/api-types';
 import type { Db } from '../open';
 import { dateRange, stockSummary } from './reports';
-import { moneyByType } from '../reports/business';
+import { dueSummary, moneyByType } from '../reports/business';
 
 const TOP = 3;
 
@@ -115,6 +115,7 @@ export function homeSummary(
     pay: side('<'),
     stockValuePaise: stockSummary(db).totalValuePaise,
     lowStock: { count: low.n, top: lowTop },
+    due: dueSummary(db, p.today),
     cashInHandPaise: money.filter((m) => m.kind === 'cash').reduce((a, m) => a + m.amountPaise, 0),
     money,
   };

@@ -217,6 +217,16 @@ export function saveSale(db: Db, ds: DataService, input: SaleInput): SaveResult 
       }
     }
 
+    // Warn (never block) when a sale takes the party over its credit limit.
+    if (kind === 'sale' && partyId) {
+      const party = ds.get('parties', partyId)!;
+      const limit = party.credit_limit_enabled ? (party.credit_limit_paise as number | null) : null;
+      const now = party.current_balance_paise as number;
+      if (limit !== null && now > limit) {
+        warnings.push(`${party.name} now owes Rs ${formatAmount(now)}, Rs ${formatAmount(now - limit)} over the credit limit of Rs ${formatAmount(limit)}.`);
+      }
+    }
+
     // Warn (never block) when a sale took stock below zero.
     for (const id of kind === 'sale' ? new Set(input.lines.map((l) => l.itemId)) : []) {
       const item = ds.get('items', id)!;
