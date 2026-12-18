@@ -6,6 +6,7 @@ import { addShop, allowDesktop, blockShop, disallowDesktop, EMPTY_LIST, listText
 import { LicenseManager } from '../src/main/license/manager';
 import { afterCheck, decideFromList, parseShopList, readSignedList, scheduleChecks, SHOP_LIST_EVERY_MS, type Fetcher } from '../src/main/license/shop-list';
 import { tempDir } from './helpers';
+import { PUBLIC_KEY_PEM } from '../src/main/license/public-key';
 
 const pair = generateKeyPair();
 const stranger = generateKeyPair();
@@ -167,12 +168,14 @@ describe('the shop list decides (no keys to type)', () => {
     expect(await m.checkShopList()).toMatchObject({ unlocked: false, reason: 'blocked' }); // the key no longer decides
   });
 
-  it('the seeded list in the repo opens shop01 on the live laptop once signed', () => {
+  it('the published list in the repo is signed by ArsalSoft and opens shop01 on the live laptop', () => {
     const text = readFileSync('licenses/shops.json', 'utf8');
     const seeded = parseShopList(text)!;
     expect(seeded.shops.shop01).toMatchObject({ status: 'active', desktops: [LAPTOP], phones: 'any' });
     expect(decideFromList(seeded, 'shop01', LAPTOP)).toMatchObject({ unlocked: true, shopId: 'shop01' });
-    expect(existsSync('licenses/shops.json.sig')).toBe(false); // left unsigned: Arslan's side signs with the real key
+    // The list in the repo must carry ArsalSoft's real signature, or every shop would ignore it.
+    expect(existsSync('licenses/shops.json.sig')).toBe(true);
+    expect(verifyListText(text, readFileSync('licenses/shops.json.sig', 'utf8').trim(), PUBLIC_KEY_PEM)).toBe(true);
     const s = signList(seeded as ToolList, pair.privatePem);
     expect(verifyListText(s.text, s.sig, pair.publicPem)).toBe(true);
     expect(verifyListText(s.text, s.sig, stranger.publicPem)).toBe(false);
