@@ -16,13 +16,17 @@ export interface DaySummary {
   moves: { cashInPaise: number; cashOutPaise: number };
   cashInPaise: number;
   cashOutPaise: number;
-  /** cash in - cash out (cash expenses included in out): what the day should leave in the drawer */
+  /** Cash already in the drawer when the day started (typed when closing; 0 if none) */
+  openingPaise: number;
+  /** opening cash + cash in - cash out (cash expenses included in out): what the drawer should hold */
   expectedPaise: number;
-  closing: { countedPaise: number; differencePaise: number; note: string | null; userName: string; closedAt: string } | null;
+  /** The last count before this day, as a suggestion for the opening cash */
+  lastCountedPaise: number | null;
+  closing: { openingPaise: number; countedPaise: number; differencePaise: number; note: string | null; userName: string; closedAt: string } | null;
 }
 
 /** Everything the day did, and the cash it should have left (Cash payment type; none = cash). */
-export function daySummary(db: Db, date: string): DaySummary {
+export function daySummary(db: Db, date: string, openingPaise?: number): DaySummary {
   const types = db.prepare(`SELECT id, kind FROM payment_types WHERE deleted_at IS NULL`).all() as { id: string; kind: string }[];
   const isCash = (id: string | null) => {
     const t = id ? types.find((x) => x.id === id) : undefined;
@@ -61,30 +65,41 @@ export function daySummary(db: Db, date: string): DaySummary {
     },
     cashInPaise: 0,
     cashOutPaise: 0,
+    openingPaise: 0,
     expectedPaise: 0,
+    lastCountedPaise: null,
     closing: null,
   };
   s.cashInPaise = s.sales.cashPaise + s.paymentsIn.cashPaise + s.returns.cashInPaise + s.moves.cashInPaise;
   s.cashOutPaise = s.paymentsOut.cashPaise + s.purchases.cashPaise + s.expenses.cashPaise + s.returns.cashOutPaise + s.moves.cashOutPaise;
-  s.expectedPaise = s.cashInPaise - s.cashOutPaise;
   const c = db
     .prepare(
-      `SELECT counted_paise AS countedPaise, difference_paise AS differencePaise, note, user_name AS userName, closed_at AS closedAt
+      `SELECT opening_paise AS openingPaise, counted_paise AS countedPaise, difference_paise AS differencePaise, note, user_name AS userName, closed_at AS closedAt
        FROM day_closings WHERE closing_date = ? AND deleted_at IS NULL ORDER BY closed_at DESC LIMIT 1`,
     )
     .get(date) as DaySummary['closing'] | undefined;
   s.closing = c ?? null;
+  // the opening cash: as typed now, else as saved with this day's count, else none
+  s.openingPaise = openingPaise ?? c?.openingPaise ?? 0;
+  s.expectedPaise = s.openingPaise + s.cashInPaise - s.cashOutPaise;
+  s.lastCountedPaise =
+    (db.prepare(`SELECT counted_paise AS n FROM day_closings WHERE closing_date < ? AND deleted_at IS NULL ORDER BY closing_date DESC, closed_at DESC LIMIT 1`).get(date) as
+      | { n: number }
+      | undefined)?.n ?? null;
   return s;
 }
 
 /** Saves the count for a day (closing again replaces the earlier count; the audit log keeps it). */
-export function closeDay(db: Db, ds: DataService, input: { date: string; countedPaise: number; note?: string | null }): DaySummary {
+export function closeDay(db: Db, ds: DataService, input: { date: string; countedPaise: number; openingPaise?: number; note?: string | null }): DaySummary {
   return ds.transaction(() => {
     requireDate(input.date);
     if (!Number.isSafeInteger(input.countedPaise) || input.countedPaise < 0) throw new FlowError('Enter the cash counted.');
-    const s = daySummary(db, input.date);
+    const opening = input.openingPaise ?? 0;
+    if (!Number.isSafeInteger(opening) || opening < 0) throw new FlowError('Enter the opening cash (0 if none).');
+    const s = daySummary(db, input.date, opening);
     const values = {
       closing_date: input.date,
+      opening_paise: opening,
       expected_paise: s.expectedPaise,
       counted_paise: input.countedPaise,
       difference_paise: input.countedPaise - s.expectedPaise,

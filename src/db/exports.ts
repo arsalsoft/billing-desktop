@@ -391,6 +391,7 @@ export function daySummaryTable(d: DaySummary): ExportTable {
     row('Purchases', d.purchases.totalPaise, 'indent', d.purchases.count),
     row('Expenses', d.expenses.totalPaise, 'indent', d.expenses.count),
     row('Cash', null, 'section'),
+    row('Opening cash in drawer', d.openingPaise, 'indent'),
     row('Cash in', d.cashInPaise, 'indent'),
     row('Cash out (cash expenses included)', d.cashOutPaise, 'indent'),
     row('Cash expected in the drawer', d.expectedPaise, 'total'),

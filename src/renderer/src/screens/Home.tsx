@@ -289,6 +289,7 @@ function CloseDayDialog({ onClose }: { onClose: () => void }) {
   const ui = useUi();
   const [d, setD] = useState<DaySummary | null>(null);
   const [counted, setCounted] = useState(0);
+  const [opening, setOpening] = useState(0);
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState(false);
   const doneRef = useRef<HTMLButtonElement>(null);
@@ -300,14 +301,17 @@ function CloseDayDialog({ onClose }: { onClose: () => void }) {
     api.daySummary().then((x) => {
       setD(x);
       if (x.closing) {
+        setOpening(x.closing.openingPaise);
         setCounted(x.closing.countedPaise);
         setNote(x.closing.note ?? '');
       }
     });
   }, []);
-  const diff = d ? counted - d.expectedPaise : 0;
+  // expected = opening cash + today's cash in - cash out (cash expenses included)
+  const expected = d ? opening + d.cashInPaise - d.cashOutPaise : 0;
+  const diff = d ? counted - expected : 0;
   const save = async () => {
-    const r = await ui.run(api.closeDay({ countedPaise: counted, note }));
+    const r = await ui.run(api.closeDay({ countedPaise: counted, openingPaise: opening, note }));
     if (!r) return;
     setD(r);
     setSaved(true);
@@ -336,10 +340,22 @@ function CloseDayDialog({ onClose }: { onClose: () => void }) {
               {line(`Expenses (${d.expenses.count})`, d.expenses.totalPaise)}
             </div>
             <div>
+              {line('Opening cash in drawer', opening)}
               {line('Cash in', d.cashInPaise)}
               {line('Cash out (with cash expenses)', d.cashOutPaise)}
-              {line('Cash expected', d.expectedPaise, 'total-row')}
+              {line('Cash expected', expected, 'total-row')}
             </div>
+          </div>
+          <div className="row">
+            <label className="field">
+              <span>Opening cash in drawer (optional)</span>
+              <MoneyField value={opening} blankZero onValue={setOpening} aria-label="Opening cash in drawer" />
+            </label>
+            {d.lastCountedPaise !== null && d.lastCountedPaise !== opening && (
+              <button type="button" className="btn btn-link" onClick={() => setOpening(d.lastCountedPaise!)}>
+                Use the last count: Rs {formatAmount(d.lastCountedPaise)}
+              </button>
+            )}
           </div>
           <div className="row">
             <label className="field">
@@ -354,7 +370,7 @@ function CloseDayDialog({ onClose }: { onClose: () => void }) {
             <span>Note {diff !== 0 && '(needed when the count differs)'}</span>
             <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Rs 500 given as change from my pocket" />
           </label>
-          <p className="muted small">Expected = today's cash taken in, minus cash paid out and cash expenses (the morning float is not counted).</p>
+          <p className="muted small">Expected = opening cash in the drawer + today's cash taken in, minus cash paid out and cash expenses.</p>
           {d.closing && !saved && <p className="muted small">Already closed by {d.closing.userName}; saving again replaces that count.</p>}
         </div>
       )}

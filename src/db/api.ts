@@ -95,8 +95,8 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     partyBalances: () => partyBalances(db),
     stockSummary: () => stockSummary(db),
     dayBook: (date: string) => dayBook(db, date),
-    daySummary: (date?: string) => daySummary(db, date ?? today()),
-    closeDay: (c: { date?: string; countedPaise: number; note?: string | null }) => closeDay(db, ds, { ...c, date: c.date ?? today() }),
+    daySummary: (date?: string, openingPaise?: number) => daySummary(db, date ?? today(), openingPaise),
+    closeDay: (c: { date?: string; countedPaise: number; openingPaise?: number; note?: string | null }) => closeDay(db, ds, { ...c, date: c.date ?? today() }),
     report: (id: ReportId, params: ReportParams) => buildReport(db, id, { today: today(), ...params }),
 
     // parties

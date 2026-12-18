@@ -62,4 +62,18 @@ describe('close the day', () => {
     expect(t.rows.find((r) => r.label === 'Difference')).toBeTruthy();
     expect(t.notes[0]).toMatch(/^Closed by Owner at /);
   });
+
+  it('opening cash in the drawer (optional) is added to the expected cash; the last count is offered', () => {
+    expect(s.api.daySummary().lastCountedPaise).toBeNull();
+    expect(s.api.daySummary(undefined, 5000).expectedPaise).toBe(40500 + 5000);
+    const d = s.api.closeDay({ countedPaise: 45500, openingPaise: 5000 });
+    expect(d).toMatchObject({ openingPaise: 5000, expectedPaise: 45500 });
+    expect(d.closing).toMatchObject({ openingPaise: 5000, differencePaise: 0 });
+    // the next day offers today's count as its opening cash; the saved day keeps its opening
+    expect(s.api.daySummary('2026-06-16').lastCountedPaise).toBe(45500);
+    expect(s.api.daySummary().expectedPaise).toBe(45500);
+    expect(() => s.api.closeDay({ countedPaise: 1, openingPaise: -1, note: 'x' })).toThrow(/opening cash/);
+    const t = s.api.report('daySummary', { from: null, to: null, date: '2026-06-15' });
+    expect(t.rows.find((r) => r.label === 'Opening cash in drawer')?.amount).toBe(5000);
+  });
 });
