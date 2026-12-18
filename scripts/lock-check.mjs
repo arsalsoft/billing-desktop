@@ -1,7 +1,8 @@
 // Checks the activation lock in the built app with a MADE-UP shop and made-up machine codes,
 // and takes screenshots. Usage:
 //   node scripts/lock-check.mjs <screenshot folder> <test private.pem (outside the repo)>
-// The private key must match the TEST public key in src/main/license/public-key.ts.
+// The private key must match the public key in src/main/license/public-key.ts (the real one
+// is Arslan's; to run this without it, put a test public key there temporarily and do not commit it).
 // Run `npx electron-vite build` first. Never contacts the revocation list (dev switch).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

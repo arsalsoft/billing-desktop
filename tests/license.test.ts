@@ -72,6 +72,16 @@ describe('activation keys', () => {
   });
 });
 
+describe('the public key in the app', () => {
+  it('is a real Ed25519 key, not marked as test, and keys made by the tests do not open it', async () => {
+    const { PUBLIC_KEY_PEM, PUBLIC_KEY_IS_TEST } = await import('../src/main/license/public-key');
+    const { createPublicKey } = await import('node:crypto');
+    expect(createPublicKey(PUBLIC_KEY_PEM).asymmetricKeyType).toBe('ed25519');
+    expect(PUBLIC_KEY_IS_TEST).toBe(false);
+    expect(decodeLicense(key(), PUBLIC_KEY_PEM)).toEqual({ ok: false, reason: 'signature' });
+  });
+});
+
 describe('development switches', () => {
   it('ARSALSOFT_DEV_UNLOCK works only when running from source; a packaged build ignores it', () => {
     expect(devUnlockAllowed(false, { ARSALSOFT_DEV_UNLOCK: '1' })).toBe(true);

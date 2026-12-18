@@ -76,7 +76,13 @@ export function LockScreen({ status, onActivated }: { status: LicenseView; onAct
         </div>
 
         <p className="lock-call">
-          Call {COMPANY}: <b>{status.phone || '(phone number to be added)'}</b> and give them this machine code.
+          {status.phone ? (
+            <>
+              Call {COMPANY}: <b>{status.phone}</b> and give them this machine code.
+            </>
+          ) : (
+            <>Call {COMPANY} and give them this machine code.</>
+          )}
         </p>
 
         <label className="field">

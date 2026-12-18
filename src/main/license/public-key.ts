@@ -1,14 +1,13 @@
 // Public key the app uses to check activation keys (Ed25519, SPKI PEM).
+// This is ArsalSoft's real public key. The matching private key stays with Arslan,
+// outside this repo. Only the public key belongs here. Never put a private key in this repo.
 //
-// THIS IS A TEST KEY. Before giving the app to a shop, replace it with the real one:
-//   npm run license:keygen -- <folder outside this repo>
-// then paste the printed public key below and set PUBLIC_KEY_IS_TEST to false.
-// Only the public key belongs here. Never put a private key in this repo.
+// To change it: npm run license:keygen -- <folder outside this repo>, paste the printed key.
 
 export const PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEA9tHvgh7sb3jorxwF7+zyNkPp6F+sCwtL6TBiDcPSEDM=
+MCowBQYDK2VwAyEApnYvjI9TBblcO+7K5JT+Cnv3BEqjeI16uS87S0N7t64=
 -----END PUBLIC KEY-----
 `;
 
-/** True while the key above is the test key. The lock screen shows a warning then. */
-export const PUBLIC_KEY_IS_TEST = true;
+/** True only while a test key is in place. The lock screen shows a warning then. */
+export const PUBLIC_KEY_IS_TEST = false;
