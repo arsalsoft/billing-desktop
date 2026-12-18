@@ -15,7 +15,9 @@ What it does (`install/install.ps1` in this repo):
 2. Downloads `latest.yml` and the setup file to `%TEMP%`.
 3. Checks the setup file's SHA-512 against `latest.yml`; a wrong file is deleted and the
    install stops.
-4. Runs the setup silently (`/S`), waits, deletes the setup file, starts the app.
+4. Runs the setup silently (`/S`), waits, deletes the setup file, and starts the app. It finds
+   the installed app from the desktop or start menu shortcut, else from the uninstall entry in
+   the registry, else in the usual folder (see below), so it does not depend on a fixed path.
 5. Never touches the shop's data in `%APPDATA%\ArsalSoft Billing\`.
 
 Any problem (no internet, download failed, checksum wrong, setup failed) gives a plain
@@ -33,7 +35,7 @@ internet", so SmartScreen does not stop them.
 
 | What | Where |
 |---|---|
-| The app | `%LOCALAPPDATA%\Programs\ArsalSoft Billing\` |
+| The app | `%LOCALAPPDATA%\Programs\shop-billing\ArsalSoft Billing.exe` |
 | Shortcuts | Desktop and Start menu: "ArsalSoft Billing" |
 | Shop data (database) | `%APPDATA%\ArsalSoft Billing\shop-billing.db` |
 | Activation key | `%APPDATA%\ArsalSoft Billing\license\` |
@@ -41,6 +43,9 @@ internet", so SmartScreen does not stop them.
 | Google client file (setup day) | `%APPDATA%\ArsalSoft Billing\google-client.json` |
 | Safety copies (before updates) | `%APPDATA%\ArsalSoft Billing\safety\` (last 5 kept) |
 | Downloads | `Documents\ArsalSoft Billing\Downloads\` (changeable) |
+
+The program folder is named `shop-billing` (the package name the first version was built
+with). It stays that way: changing it would make updates install a second copy.
 
 `%APPDATA%` is `C:\Users\<user>\AppData\Roaming`. Installing, updating or uninstalling the
 app never deletes this folder.
@@ -89,8 +94,10 @@ does not start syncing.
    commits "Release vX.Y.Z" and tags `vX.Y.Z`. Nothing is pushed. Make the CHANGELOG
    entry plain words for shop owners if needed.
 2. `git push origin main --follow-tags`.
-3. GitHub Actions (`.github/workflows/release.yml`) tests, builds on Windows and publishes
-   the installer, `latest.yml` and the blockmap to the release. Installed apps update
+3. GitHub Actions (`.github/workflows/release.yml`) tests and builds on Windows
+   (electron-builder never publishes by itself), then makes ONE GitHub release for the tag
+   with `gh` and checks it has exactly the installer, its blockmap and `latest.yml`; the
+   run fails if there is more than one release for the tag or any file is missing or extra. Installed apps update
    within 4 hours (or at their next start).
 
 To try the build without releasing: Actions > Release > Run workflow, keep **dry_run** on;

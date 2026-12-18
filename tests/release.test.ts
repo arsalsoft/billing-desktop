@@ -8,7 +8,8 @@ import { appMadeSales, prepareImport, switchToImported } from '../src/db/import-
 import { MIGRATIONS, MigrationError, openDatabase, schemaVersion } from '../src/db/open';
 import { rotateSafetyCopies, safetyCopyBeforeMigrate, safetyCopyPath } from '../src/main/update/safety';
 import { dueForCheck, initialUpdateState, notesForVersion, updateBanner, updateReducer } from '../src/main/update/state';
-import { checkSha512, hexToBase64, parseLatestYml, setupUrl } from '../install/install-logic.mjs';
+import { checkSha512, findAppExe, hexToBase64, parseLatestYml, setupUrl } from '../install/install-logic.mjs';
+import { expectedFiles, releaseProblems } from '../scripts/release-files.mjs';
 import { addChangelogEntry, bumpVersion, noteLines } from '../scripts/release-lib.mjs';
 import { buildFakeSource } from './fake-source';
 import { tempDir } from './helpers';
@@ -214,6 +215,66 @@ releaseDate: '2026-12-20T10:00:00.000Z'
     expect(ps).not.toMatch(/\$env:APPDATA/i);
     expect(ps).not.toMatch(/Remove-Item[^\n]*AppData/i);
     expect(ps).not.toMatch(/\?\.|\?\?|-Parallel|ForEach-Object -Parallel/); // PowerShell 7 only
+  });
+});
+
+describe('install.ps1 finds the installed app (Node twin)', () => {
+  const real = 'C:\\Users\\shop\\AppData\\Local\\Programs\\shop-billing\\ArsalSoft Billing.exe';
+  const local = 'C:\\Users\\shop\\AppData\\Local';
+  const only = (...paths: string[]) => (p: string) => paths.includes(p);
+  it('from the shortcut target first', () => {
+    expect(findAppExe({ shortcutTargets: ['C:\\gone.exe', real], localAppData: local, exists: only(real) })).toBe(real);
+  });
+  it('then the uninstall entry: install folder, or the icon path without ",0"', () => {
+    const entries = [
+      { DisplayName: 'Other App 1.0', InstallLocation: 'C:\\Other' },
+      { DisplayName: 'ArsalSoft Billing 0.1.0', InstallLocation: 'C:\\Users\\shop\\AppData\\Local\\Programs\\shop-billing' },
+    ];
+    expect(findAppExe({ uninstallEntries: entries, localAppData: 'X:', exists: only(real) })).toBe(real);
+    const iconOnly = [{ DisplayName: 'ArsalSoft Billing 0.1.0', DisplayIcon: `"${real}",0` }];
+    expect(findAppExe({ uninstallEntries: iconOnly, localAppData: 'X:', exists: only(real) })).toBe(real);
+  });
+  it('then Programs\\shop-billing (where 0.1.0 really is), then Programs\\ArsalSoft Billing; null when nowhere', () => {
+    expect(findAppExe({ localAppData: local, exists: only(real) })).toBe(real);
+    const other = `${local}\\Programs\\ArsalSoft Billing\\ArsalSoft Billing.exe`;
+    expect(findAppExe({ localAppData: local, exists: only(other) })).toBe(other);
+    expect(findAppExe({ localAppData: local, exists: () => false })).toBeNull();
+  });
+  it('the script looks in the same places, in the same order, with no fixed install path', () => {
+    const ps = readFileSync('install/install.ps1', 'utf8');
+    const order = ['CreateShortcut', 'CurrentVersion\\Uninstall', 'InstallLocation', 'DisplayIcon', "@('shop-billing', $AppName)"].map((t) => ps.indexOf(t));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(ps).not.toMatch(/\$Exe = Join-Path \$env:LOCALAPPDATA "Programs\\\$AppName/);
+    expect(readFileSync('docs/install.md', 'utf8')).toContain('Programs\\shop-billing\\ArsalSoft Billing.exe');
+  });
+});
+
+describe('release publishes once', () => {
+  const v = '0.1.1';
+  const asset = (name: string) => ({ name });
+  const good = { id: 1, tag_name: 'v0.1.1', assets: expectedFiles(v).map(asset) };
+  it('one release with exactly the installer, blockmap and latest.yml is fine', () => {
+    expect(expectedFiles(v)).toEqual(['ArsalSoft-Billing-Setup-0.1.1.exe', 'ArsalSoft-Billing-Setup-0.1.1.exe.blockmap', 'latest.yml']);
+    expect(releaseProblems([good, { id: 9, tag_name: 'v0.1.0', assets: [] }], 'v0.1.1', v)).toEqual([]);
+  });
+  it('two releases for one tag (the v0.1.0 problem), missing or extra files, drafts: all fail', () => {
+    const split = [
+      { id: 1, tag_name: 'v0.1.1', assets: [asset('ArsalSoft-Billing-Setup-0.1.1.exe')] },
+      { id: 2, tag_name: 'v0.1.1', assets: [asset('ArsalSoft-Billing-Setup-0.1.1.exe.blockmap'), asset('latest.yml')] },
+    ];
+    expect(releaseProblems(split, 'v0.1.1', v).join('\n')).toMatch(/2 releases for v0\.1\.1/);
+    expect(releaseProblems([{ ...good, assets: [...good.assets, asset('extra.zip')] }], 'v0.1.1', v)).toHaveLength(1);
+    expect(releaseProblems([{ ...good, draft: true }], 'v0.1.1', v).join()).toMatch(/draft/);
+    expect(releaseProblems([], 'v0.1.1', v)).toEqual(['No release for v0.1.1.']);
+  });
+  it('the workflow: electron-builder never publishes; one gh release; then the check', () => {
+    const wf = readFileSync('.github/workflows/release.yml', 'utf8');
+    expect(wf).not.toMatch(/--publish (always|onTag|onTagOrDraft)/);
+    expect(wf.match(/npx electron-builder /g)).toHaveLength(1);
+    expect(wf).toContain('--publish never');
+    expect(wf.match(/gh release create/g)).toHaveLength(1);
+    expect(wf.indexOf('gh release create')).toBeLessThan(wf.indexOf('--check-release'));
   });
 });
 

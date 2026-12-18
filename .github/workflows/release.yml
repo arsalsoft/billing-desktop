@@ -54,17 +54,40 @@ jobs:
         run: node scripts/release-notes.mjs > release-notes.md
 
       # electron-builder rebuilds better-sqlite3 for Electron on Windows and runs the pack guard.
-      - name: Build installer (dry run, no release)
-        if: env.DRY_RUN == 'true'
+      # It never publishes (--publish never): in the v0.1.0 build it published twice and made two
+      # releases for one tag. The release is made once, by the step below, with gh.
+      - name: Build installer
         shell: bash
-        run: npx electron-builder --win --x64 --publish never -c.releaseInfo.releaseNotesFile=release-notes.md
+        run: npx electron-builder --win --x64 --publish never
 
-      - name: Build installer and publish the release
+      - name: The three files are there
+        shell: bash
+        run: node scripts/release-files.mjs release
+
+      - name: Publish the release (once)
         if: env.DRY_RUN != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder --win --x64 --publish always -c.releaseInfo.releaseNotesFile=release-notes.md
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          files=$(node scripts/release-files.mjs release --list)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag exists: replacing its files"
+            gh release upload "$tag" $files --clobber
+          else
+            gh release create "$tag" $files --title "$tag" --notes-file release-notes.md --verify-tag
+          fi
+
+      - name: Check the release has exactly the installer, its blockmap and latest.yml
+        if: env.DRY_RUN != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" > releases.json
+          node scripts/release-files.mjs release --check-release releases.json "$tag"
 
       - name: Installer size
         shell: pwsh

@@ -31,3 +31,31 @@ export function checkSha512(fileBytes, expectedBase64) {
   const hex = createHash('sha512').update(fileBytes).digest('hex').toUpperCase();
   return hexToBase64(hex) === expectedBase64;
 }
+
+/**
+ * Where the installed app is, the way install.ps1 looks for it:
+ * a) desktop / start menu shortcut target, b) the uninstall entry (InstallLocation, then
+ * DisplayIcon without ",0"), c) Programs\shop-billing, then Programs\ArsalSoft Billing.
+ * exists(path) tells whether a file is there. Paths are Windows paths.
+ */
+export function findAppExe({ appName = 'ArsalSoft Billing', shortcutTargets = [], uninstallEntries = [], localAppData, exists }) {
+  const exe = `${appName}.exe`;
+  const join = (a, b) => `${a.replace(/[\\/]+$/, '')}\\${b}`;
+  for (const t of shortcutTargets) if (t && exists(t)) return t;
+  for (const e of uninstallEntries) {
+    if (!e?.DisplayName || !e.DisplayName.startsWith(appName)) continue;
+    if (e.InstallLocation) {
+      const p = join(e.InstallLocation, exe);
+      if (exists(p)) return p;
+    }
+    if (e.DisplayIcon) {
+      const p = e.DisplayIcon.replace(/,\s*-?\d+$/, '').replace(/^"|"$/g, '');
+      if (p && exists(p)) return p;
+    }
+  }
+  for (const folder of ['shop-billing', appName]) {
+    const p = join(localAppData, `Programs\\${folder}\\${exe}`);
+    if (exists(p)) return p;
+  }
+  return null;
+}

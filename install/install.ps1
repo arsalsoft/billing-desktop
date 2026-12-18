@@ -79,10 +79,47 @@ $Proc = Start-Process -FilePath $Setup -ArgumentList '/S' -PassThru -Wait
 Remove-Item -Force $Setup -ErrorAction SilentlyContinue
 if ($Proc.ExitCode -ne 0) { Fail "the setup ended with code $($Proc.ExitCode)." }
 
-# 6. Start the app
-$Exe = Join-Path $env:LOCALAPPDATA "Programs\$AppName\$AppName.exe"
-if (Test-Path $Exe) {
-    Start-Process -FilePath $Exe
+# 6. Start the app. The install folder comes from the shortcut or the uninstall entry, not a
+#    fixed path (version 0.1.0 installs into Programs\shop-billing, and that must not change).
+function Find-AppExe {
+    $Exe = "$AppName.exe"
+    # a) the desktop or start menu shortcut
+    $Shell = New-Object -ComObject WScript.Shell
+    $Links = @(
+        (Join-Path ([Environment]::GetFolderPath('Desktop')) "$AppName.lnk"),
+        (Join-Path ([Environment]::GetFolderPath('Programs')) "$AppName.lnk")
+    )
+    foreach ($Link in $Links) {
+        if (Test-Path -LiteralPath $Link) {
+            $Target = $Shell.CreateShortcut($Link).TargetPath
+            if ($Target -and (Test-Path -LiteralPath $Target)) { return $Target }
+        }
+    }
+    # b) the uninstall entry the setup wrote for this user
+    $Keys = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue
+    foreach ($Key in $Keys) {
+        $Entry = Get-ItemProperty -LiteralPath $Key.PSPath -ErrorAction SilentlyContinue
+        if (-not $Entry -or -not $Entry.DisplayName -or -not $Entry.DisplayName.StartsWith($AppName)) { continue }
+        if ($Entry.InstallLocation) {
+            $Path = Join-Path $Entry.InstallLocation $Exe
+            if (Test-Path -LiteralPath $Path) { return $Path }
+        }
+        if ($Entry.DisplayIcon) {
+            $Path = ($Entry.DisplayIcon -replace ',\s*-?\d+$', '').Trim('"')
+            if ($Path -and (Test-Path -LiteralPath $Path)) { return $Path }
+        }
+    }
+    # c) the usual folders
+    foreach ($Folder in @('shop-billing', $AppName)) {
+        $Path = Join-Path $env:LOCALAPPDATA "Programs\$Folder\$Exe"
+        if (Test-Path -LiteralPath $Path) { return $Path }
+    }
+    return $null
+}
+
+$AppExe = Find-AppExe
+if ($AppExe) {
+    Start-Process -FilePath $AppExe
     Say "$AppName $Version is installed and starting."
 } else {
     Say "$AppName $Version is installed. Start it from the desktop shortcut."
