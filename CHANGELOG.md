@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.3 (2026-12-19)
+
+- Google Drive sign-in and backup now work on slow internet, such as a phone hotspot
+
 ## 0.2.2 (2026-12-19)
 
 - Phone: one tap opens a bill, and the keyboard only comes up when you tap a box
