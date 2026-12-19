@@ -2,9 +2,12 @@
 import type { Paper, ReceiptRequest } from '../../shared/receipt/types';
 import { api } from './api';
 import { useUi } from './ui';
-import { IS_PHONE } from './platform';
+import { CAN } from './platform';
 
 export type ReceiptAction = 'print' | 'pdf' | 'share';
+
+/** Whether this device can print, or make / share a PDF. */
+export const canReceipt = (action: ReceiptAction): boolean => (action === 'print' ? CAN.print : CAN.pdfShare);
 
 /** The "no printer" message for automatic printing is shown once per app run. */
 let noPrinterShownThisRun = false;
@@ -35,6 +38,7 @@ export function useReceipts() {
    * is said only once per run, with a button to turn automatic printing off.
    */
   const run = async (action: ReceiptAction, req: ReceiptRequest, paper?: Paper, auto = false): Promise<boolean> => {
+    if (!canReceipt(action)) return false; // not on this device (a key pressed on a phone keyboard)
     const r = await window.shop.receipt[action](req, paper ? { paper } : {});
     if (!r.ok) {
       if (!r.error) return false; // the save dialog was cancelled
@@ -59,7 +63,7 @@ export function useReceipts() {
     /** Printing right after a save. */
     // The phone has no printer: the shop computer's "print right after save" is not for it
     // (and must not offer to turn that setting off, which would reach the computer too).
-    autoPrint: (req: ReceiptRequest) => (IS_PHONE ? Promise.resolve(false) : run('print', req, undefined, true)),
+    autoPrint: (req: ReceiptRequest) => (CAN.print ? run('print', req, undefined, true) : Promise.resolve(false)),
     run,
   };
 }

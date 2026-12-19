@@ -41,7 +41,6 @@ html.phone .tiles { grid-template-columns: 1fr 1fr; }
 html.phone .home-grid, html.phone .home-cards, html.phone .panes, html.phone .reports-panes,
 html.phone .form-screen .form-grid, html.phone .payment-body, html.phone .sale-bottom,
 html.phone .close-day-grid, html.phone .pay-grid { display: flex; flex-direction: column; }
-html.phone .pane-left { max-height: 48vh; }
 html.phone .table-wrap { overflow: visible; }
 html.phone .tabs { overflow-x: auto; white-space: nowrap; }
 html.phone .modal { width: 96vw; max-height: 90vh; overflow: auto; padding: 14px; }
@@ -90,3 +89,36 @@ html.phone .today-strip { flex-wrap: wrap; }
 /* the desktop's table ellipsis trick (max-width: 1px) has no table on a card */
 html.phone table.list td.ellipsis { max-width: none; width: auto; white-space: normal; overflow: visible; }
 html.phone table.list tr.sel { border-color: var(--blue); }
+
+/* Home header (360–412 wide): the date range and Privacy (an eye only) on one row, the buttons below */
+html.phone .home-actions { margin-left: 0; width: 100%; flex-wrap: wrap; }
+html.phone .home-actions .date-range { flex: 1 1 calc(100% - 64px); min-width: 0; }
+html.phone .home-actions .date-range-btn { width: 100%; white-space: normal; text-align: left; justify-content: flex-start; }
+html.phone .privacy-label { display: none; }
+html.phone .privacy-btn { padding: 0 13px; flex: none; }
+html.phone .home-actions > .btn:not(.privacy-btn) { flex: 1 1 40%; }
+
+/* drop-downs never wider than the screen */
+html.phone .search-list { min-width: 0; }
+html.phone .opt { flex-wrap: wrap; gap: 2px 10px; }
+html.phone .date-range-panel { flex-direction: column; max-width: calc(100vw - 20px); max-height: 70vh; overflow: auto; }
+html.phone .date-range-custom { border-left: 0; border-top: 1px solid var(--line); }
+
+/* Bills: paid + unpaid on one row, the total under them */
+html.phone .sum-boxes { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; }
+html.phone .sum-boxes > b:nth-of-type(2) { display: none; }
+html.phone .sum-box { min-width: 0; padding: 6px 10px; }
+html.phone .sum-box.sum-total { grid-column: 1 / -1; }
+html.phone .sum-box .money { font-size: 16px; }
+
+/* Parties / Items: the list keeps to its own box (it scrolls inside it), the card follows below */
+html.phone .pane-left { max-height: none; }
+html.phone .pane-left .table-wrap { flex: none; height: 44vh; min-height: 160px; overflow: auto; }
+html.phone .party-card .item-facts { grid-row: auto; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+
+/* cards that hold a list or the bill lines grow with them (the page scrolls, not the card), so
+   nothing after them (totals, the note) is drawn over their last rows */
+html.phone .table-card, html.phone .pane-table, html.phone .lines-card { flex: none; min-height: auto; overflow: visible; }
+html.phone .table-card > .table-wrap, html.phone .pane-table > .table-wrap { flex: none; }
+/* screens in parts (tabs, two panes): every part keeps its full height, one under the other */
+html.phone .screen-part, html.phone .panes, html.phone .panes > .pane-left, html.phone .panes > .pane-right { flex: none; min-height: auto; }

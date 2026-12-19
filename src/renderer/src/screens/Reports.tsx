@@ -15,6 +15,7 @@ import { useUi, type Route } from '../ui';
 import { billRoute } from '../bill-routes';
 import { isBillKind } from '../../../shared/bill-kinds';
 import { Kbd } from '../shortcut-labels';
+import { CAN } from '../platform';
 
 const LAST_KEY = 'reports.last';
 const SHOW = 1500;
@@ -182,7 +183,7 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
 
   const request = () => ({ kind: 'report', id, params });
   const print = async () => {
-    if (waitingFor) return;
+    if (waitingFor || !CAN.print) return;
     const r = await window.shop.download.print(request());
     if (r.error) ui.toast(r.error, 'error');
   };
@@ -324,9 +325,11 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
           )}
           <span className="report-actions">
             {!waitingFor && <DownloadButton request={request} />}
-            <button type="button" className="btn" disabled={!!waitingFor} onClick={print} title="Print on A4 (pick the printer)">
-              Print <Kbd>Ctrl+P</Kbd>
-            </button>
+            {CAN.print && (
+              <button type="button" className="btn" disabled={!!waitingFor} onClick={print} title="Print on A4 (pick the printer)">
+                Print <Kbd>Ctrl+P</Kbd>
+              </button>
+            )}
           </span>
         </div>
       </div>

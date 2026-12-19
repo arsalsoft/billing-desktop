@@ -11,7 +11,7 @@ import { currentLang, setLang } from '../i18n';
 import { DateRange, useDateRange } from '../components/DateRange';
 import type { AuditRow } from '../../../db/queries/audit';
 import { useUi } from '../ui';
-import { IS_PHONE } from '../platform';
+import { CAN } from '../platform';
 import type { LicenseView } from '../../../shared/ipc';
 import { ReceiptTab } from './ReceiptSettings';
 import { DEFAULT_REMINDER, REMINDER_WORDS } from '../../../shared/reminder';
@@ -32,11 +32,13 @@ const TABS: { tab: Tab; label: string; key: string }[] = [
   { tab: 'phones', label: 'Phones', key: '9' },
 ];
 
-/** On the phone: printers, old-data import, Drive sign-in and phone passes stay on the shop computer. */
-const PHONE_HIDDEN_TABS: Tab[] = ['receipt', 'data', 'backup', 'phones'];
+/** Printers, old-data import, Drive sign-in and phone passes: only where CAN.computerSettings. */
+const COMPUTER_TABS: Tab[] = ['receipt', 'data', 'backup', 'phones'];
+const shownTab = (t: Tab) => CAN.computerSettings || !COMPUTER_TABS.includes(t);
 
 export function SettingsScreen() {
-  const [tab, setTab] = useState<Tab>('business');
+  const [tab, setTabNow] = useState<Tab>('business');
+  const setTab = (t: Tab) => shownTab(t) && setTabNow(t);
   useKeys({
     'alt+1': () => setTab('business'),
     'alt+2': () => setTab('bills'),
@@ -52,7 +54,7 @@ export function SettingsScreen() {
     <div className="screen form-screen">
       <PageHeader title="Settings" />
       <div className="tabs" role="tablist">
-        {TABS.filter((t) => !(IS_PHONE && PHONE_HIDDEN_TABS.includes(t.tab))).map((t) => (
+        {TABS.filter((t) => shownTab(t.tab)).map((t) => (
           <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
             {t.label} <Kbd>Alt+{t.key}</Kbd>
           </button>

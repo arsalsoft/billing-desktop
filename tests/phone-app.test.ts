@@ -255,3 +255,24 @@ describe('phone turn-off switch', () => {
     expect(await lic('shop42', 'phone-device-1').check()).toMatchObject({ unlocked: false, reason: 'unknown-shop' });
   });
 });
+
+describe('desktop-only actions', () => {
+  it('the phone has no download, printing, PDF / share, reminders or computer-only settings; the desktop has them all', async () => {
+    const { capabilitiesFor } = await import('../src/renderer/src/platform');
+    const desktop = capabilitiesFor(false);
+    const phone = capabilitiesFor(true);
+    expect(Object.values(desktop).every((v) => v === true)).toBe(true);
+    expect(Object.values(phone).every((v) => v === false)).toBe(true);
+    expect(Object.keys(phone).sort()).toEqual(['computerSettings', 'download', 'pdfShare', 'print', 'reminders']);
+  });
+
+  it('screens ask the capability list (CAN), never the platform itself', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const dirs = ['src/renderer/src/screens', 'src/renderer/src/components'];
+    const offenders = dirs.flatMap((d) =>
+      readdirSync(d).filter((f) => f.endsWith('.tsx') && /\bIS_PHONE\b/.test(readFileSync(join(d, f), 'utf8'))).map((f) => `${d}/${f}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+});

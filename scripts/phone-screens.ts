@@ -2,7 +2,9 @@
 //   1. a made-up shop (scripts/fake-shop.ts, "big": 10,000 more sales) is sent to the fake Google
 //      server by the desktop's sync engine, as the shop laptop would send it to Drive;
 //   2. the phone build (vite --mode screens) opens in a 390 x 844 window with a made-up phone
-//      pass, joins as a phone, reads the whole history (progress bar), and is used;
+//      pass, joins as a phone, reads the whole history (progress bar), and is used; then every
+//      screen at 360 and 412 wide (<folder>/360, <folder>/412) is checked for anything cut off,
+//      off the edge or overlapping (scripts/phone-layout.ts);
 //   3. ArsalSoft's list (signed here with a throwaway test key) turns the shop off: the phone locks;
 //   4. a phone that never reached the list and is offline asks to connect once.
 // Usage: npm run native:node && npx tsx scripts/phone-screens.ts <screens folder>
@@ -12,7 +14,7 @@ import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync,
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
-import { _electron as electron, type Page } from 'playwright-core';
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core';
 import { DataService } from '../src/db/data-service';
 import { openDatabase } from '../src/db/open';
 import { SyncEngine } from '../src/main/sync/engine';
@@ -22,6 +24,7 @@ import { SyncStore } from '../src/main/sync/sync-store';
 import { TokenManager } from '../src/main/sync/tokens';
 import { phonePassText } from '../src/shared/phone-pass';
 import { FakeGoogle } from '../tests/fake-google';
+import { widthTour } from './phone-layout';
 import { addShop, EMPTY_LIST, signList, blockShop } from '../tools/license/shops-lib.mjs';
 
 const outArg = process.argv[2];
@@ -107,9 +110,11 @@ async function openPhone(name: string, params: Record<string, string>) {
   page.on('console', (m) => note(`  [phone ${name} ${m.type()}] ${m.text()}`));
   page.on('pageerror', (e) => note(`  [phone ${name} error] ${e.message}`));
   current = page;
+  opened.push(app);
   return { app, page };
 }
 let current: Page | null = null;
+const opened: ElectronApplication[] = [];
 let shotNo = 0;
 const shot = async (page: Page, name: string) => {
   await page.waitForTimeout(300);
@@ -178,6 +183,11 @@ try {
   await desktop.syncOnce();
   const onDesktop = db.prepare('SELECT ref_number FROM transactions WHERE id = ?').get(bill?.id) as { ref_number: string } | undefined;
   note(`  on the desktop after its next sync: ${onDesktop ? onDesktop.ref_number : 'not there'}`);
+  const billDate = (db.prepare('SELECT txn_date FROM transactions WHERE id = ?').get(bill?.id) as { txn_date: string } | undefined)?.txn_date;
+  const daySheet = billDate ? store.fileId(`daysheet:${billDate}`) : null;
+  const onDaySheet = daySheet ? fake.tab(daySheet, 'Sales').filter((r) => r[3] === bill?.refNumber).length : 0;
+  note(`  on the desktop's Drive day sheet for ${billDate}: ${onDaySheet === 1 ? 'yes, once' : `${onDaySheet} rows`}`);
+  if (onDaySheet !== 1) process.exitCode = 1;
 
   await tap(page, 'Parties', '.tabbar');
   await page.waitForSelector('table.list');
@@ -202,6 +212,11 @@ try {
   await page.waitForTimeout(500);
   await shot(page, 'settings');
 
+  // every screen at 360 and 412 wide: anything cut off, off the edge or overlapping
+  const problems = await widthTour(app, page, out, note);
+  note(problems ? `Layout: ${problems} problem(s) at 360 / 412 wide (listed above)` : 'Layout: nothing cut off or overlapping at 360 and 412 wide');
+  if (problems) process.exitCode = 1;
+
   // 3. ArsalSoft turns the shop off
   list = publish(blockShop(list, 'shop99'));
   await tap(page, 'Home', '.tabbar');
@@ -220,6 +235,7 @@ try {
   note(`FAILED: ${(err as Error).message.split('\n')[0]}`);
   process.exitCode = 1;
 } finally {
+  for (const a of opened) await a.close().catch(() => undefined);
   server.close();
   db.close();
   await fake.stop();

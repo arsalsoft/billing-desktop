@@ -10,7 +10,8 @@ import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
-import { useReceipts, type ReceiptAction } from '../printing';
+import { canReceipt, useReceipts, type ReceiptAction } from '../printing';
+import { CAN } from '../platform';
 import { saleTabs } from '../sale-tabs';
 import { BILL_KINDS, type BillKind } from '../../../shared/bill-kinds';
 import { billRoute } from '../bill-routes';
@@ -537,7 +538,7 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
 
   /** Print / PDF / share this bill: straight away if it is saved and unchanged, else save first. */
   const receiptAction = (action: ReceiptAction) => {
-    if (loading) return;
+    if (loading || !canReceipt(action)) return;
     if (!isNew && (!dirty || f.deleted)) {
       receipts.run(action, { kind: 'sale', id: f.id });
       return;
@@ -783,7 +784,7 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
           </>
         }
       >
-        {!isNew && (
+        {!isNew && CAN.pdfShare && (
           <>
             <button type="button" className="btn" onClick={() => receiptAction('share')} title="Saves a PDF and opens its folder">
               Share <Kbd>Alt+W</Kbd>
@@ -795,9 +796,11 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
         )}
         {f.deleted ? (
           <>
-            <button type="button" className="btn" onClick={() => receiptAction('print')}>
-              Print <Kbd>Ctrl+P</Kbd>
-            </button>
+            {CAN.print && (
+              <button type="button" className="btn" onClick={() => receiptAction('print')}>
+                Print <Kbd>Ctrl+P</Kbd>
+              </button>
+            )}
             <button type="button" className="btn btn-primary" onClick={restore}>
               Restore <Kbd>Ctrl+R</Kbd>
             </button>
@@ -814,9 +817,11 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
                 Delete <Kbd>Alt+Del</Kbd>
               </button>
             )}
-            <button type="button" className="btn" disabled={saving} onClick={() => receiptAction('print')}>
-              {isNew || dirty ? 'Save and print' : 'Print'} <Kbd>Ctrl+P</Kbd>
-            </button>
+            {CAN.print && (
+              <button type="button" className="btn" disabled={saving} onClick={() => receiptAction('print')}>
+                {isNew || dirty ? 'Save and print' : 'Print'} <Kbd>Ctrl+P</Kbd>
+              </button>
+            )}
             <button type="button" className="btn" disabled={saving} onClick={() => save(true)}>
               Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
             </button>

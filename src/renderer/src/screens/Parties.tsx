@@ -16,6 +16,7 @@ import { useReceipts } from '../printing';
 import type { RecordKind, RecordList, RecordRow } from '../../../db/queries/records';
 import { routeForRecord } from './Records';
 import { Kbd } from '../shortcut-labels';
+import { CAN } from '../platform';
 import { useAuth } from '../auth';
 
 const TYPE_LABEL: Record<PartyType, string> = { customer: 'Customer', supplier: 'Supplier', both: 'Both' };
@@ -82,9 +83,11 @@ export function PartiesScreen({ id: initialId }: { id?: string } = {}) {
     <div className="screen list-screen">
       <PageHeader title="Parties" sub={`${rows.length} parties`}>
         <DownloadButton request={() => ({ kind: 'parties', search, sort })} />
-        <button type="button" className="btn" onClick={() => setReminding(true)} title="Statement PDFs and a message for WhatsApp, for the parties you pick">
-          Reminders…
-        </button>
+        {CAN.reminders && (
+          <button type="button" className="btn" onClick={() => setReminding(true)} title="Statement PDFs and a message for WhatsApp, for the parties you pick">
+            Reminders…
+          </button>
+        )}
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'partyForm' })}>
           New party <Kbd>Ctrl+N</Kbd>
         </button>
@@ -200,7 +203,7 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
     'alt+p': () => ui.go({ name: 'payment', kind: 'in', partyId }),
     'alt+o': () => ui.go({ name: 'payment', kind: 'out', partyId }),
     'alt+w': () => receipts.share(statement()),
-    'alt+m': () => party && party.balancePaise > 0 && remind([partyId]),
+    'alt+m': () => CAN.reminders && party && party.balancePaise > 0 && remind([partyId]),
   });
   const remind = useReminders();
 
@@ -228,10 +231,12 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
           </b>
         </div>
         <div className="pc-actions">
-          <button type="button" className="btn btn-small" onClick={() => receipts.share(statement())} title="Saves the statement as a PDF and opens its folder, to send on WhatsApp">
-            Share statement <Kbd>Alt+W</Kbd>
-          </button>
-          {party.balancePaise > 0 && (
+          {CAN.pdfShare && (
+            <button type="button" className="btn btn-small" onClick={() => receipts.share(statement())} title="Saves the statement as a PDF and opens its folder, to send on WhatsApp">
+              Share statement <Kbd>Alt+W</Kbd>
+            </button>
+          )}
+          {CAN.reminders && party.balancePaise > 0 && (
             <button type="button" className="btn btn-small" onClick={() => remind([partyId])} title="Statement PDF and the reminder message (copied) for WhatsApp">
               Reminder <Kbd>Alt+M</Kbd>
             </button>
@@ -417,15 +422,21 @@ export function PartyScreen({ id }: { id: string }) {
         </span>
         <span className="statement-actions">
           <DownloadButton request={() => ({ kind: 'statement', partyId: id, from: range.from, to: range.to })} />
-          <button type="button" className="btn btn-small" onClick={() => receipts.print(statementReq())}>
-            Print statement <Kbd>Ctrl+P</Kbd>
-          </button>
-          <button type="button" className="btn btn-small" onClick={() => receipts.pdf(statementReq())}>
-            PDF <Kbd>Alt+F</Kbd>
-          </button>
-          <button type="button" className="btn btn-small" onClick={() => receipts.share(statementReq())}>
-            Share <Kbd>Alt+W</Kbd>
-          </button>
+          {CAN.print && (
+            <button type="button" className="btn btn-small" onClick={() => receipts.print(statementReq())}>
+              Print statement <Kbd>Ctrl+P</Kbd>
+            </button>
+          )}
+          {CAN.pdfShare && (
+            <>
+              <button type="button" className="btn btn-small" onClick={() => receipts.pdf(statementReq())}>
+                PDF <Kbd>Alt+F</Kbd>
+              </button>
+              <button type="button" className="btn btn-small" onClick={() => receipts.share(statementReq())}>
+                Share <Kbd>Alt+W</Kbd>
+              </button>
+            </>
+          )}
         </span>
       </div>
       <div className="card table-card">

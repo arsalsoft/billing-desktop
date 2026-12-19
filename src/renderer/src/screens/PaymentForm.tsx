@@ -8,7 +8,8 @@ import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
-import { useReceipts, type ReceiptAction } from '../printing';
+import { canReceipt, useReceipts, type ReceiptAction } from '../printing';
+import { CAN } from '../platform';
 import { Kbd } from '../shortcut-labels';
 import { useAuth } from '../auth';
 
@@ -161,7 +162,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
   const receipts = useReceipts();
   const isNew = f.version === undefined;
   const receiptAction = (action: ReceiptAction) => {
-    if (loading) return;
+    if (loading || !canReceipt(action)) return;
     if (!isNew && (!dirty || f.deleted)) {
       receipts.run(action, { kind: 'payment', id: f.id });
       return;
@@ -265,7 +266,7 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
   return (
     <div className="screen payment-screen">
       <PageHeader title={f.version === undefined ? title : `${title} ${f.refNumber ?? ''}`} sub={f.deleted && <span className="tag tag-deleted">Deleted</span>}>
-        {!isNew && (
+        {!isNew && CAN.pdfShare && (
           <>
             <button type="button" className="btn" onClick={() => receiptAction('share')} title="Saves a PDF and opens its folder">
               Share <Kbd>Alt+W</Kbd>
@@ -277,9 +278,11 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
         )}
         {f.deleted ? (
           <>
-            <button type="button" className="btn" onClick={() => receiptAction('print')}>
-              Print <Kbd>Ctrl+P</Kbd>
-            </button>
+            {CAN.print && (
+              <button type="button" className="btn" onClick={() => receiptAction('print')}>
+                Print <Kbd>Ctrl+P</Kbd>
+              </button>
+            )}
             <button type="button" className="btn btn-primary" onClick={restore}>
               Restore <Kbd>Ctrl+R</Kbd>
             </button>
@@ -291,9 +294,11 @@ export function PaymentForm({ kind, id, partyId }: { kind: 'in' | 'out'; id?: st
                 Delete <Kbd>Alt+Del</Kbd>
               </button>
             )}
-            <button type="button" className="btn" onClick={() => receiptAction('print')}>
-              {isNew || dirty ? 'Save and print' : 'Print'} <Kbd>Ctrl+P</Kbd>
-            </button>
+            {CAN.print && (
+              <button type="button" className="btn" onClick={() => receiptAction('print')}>
+                {isNew || dirty ? 'Save and print' : 'Print'} <Kbd>Ctrl+P</Kbd>
+              </button>
+            )}
             <button type="button" className="btn" onClick={() => save(true)}>
               Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
             </button>

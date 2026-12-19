@@ -12,6 +12,7 @@ import { Modal, useUi, type BillsTab } from '../ui';
 import { useReceipts, type ReceiptAction } from '../printing';
 import { Kbd } from '../shortcut-labels';
 import { useAuth } from '../auth';
+import { CAN } from '../platform';
 
 const TABS: { tab: BillsTab; label: string; key: string }[] = [
   { tab: 'sale', label: 'Sales', key: '1' },
@@ -78,6 +79,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
     filterText: [party ? `Party: ${party.name}` : '', status ? `Status: ${status}` : ''].filter(Boolean),
   });
   const printList = async () => {
+    if (!CAN.print) return;
     const r = await window.shop.download.print(listRequest());
     if (r.error) ui.toast(r.error, 'error');
   };
@@ -111,9 +113,11 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
           </button>
         )}
         <DownloadButton request={listRequest} />
-        <button type="button" className="btn" onClick={printList} title="Prints this list on A4 (pick the printer)">
-          Print list <Kbd>Ctrl+Shift+P</Kbd>
-        </button>
+        {CAN.print && (
+          <button type="button" className="btn" onClick={printList} title="Prints this list on A4 (pick the printer)">
+            Print list <Kbd>Ctrl+Shift+P</Kbd>
+          </button>
+        )}
         <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'sale' })}>
           New sale <Kbd>Alt+S</Kbd>
         </button>
@@ -214,7 +218,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
                 <th className="c-num">{isPayment ? 'Advance' : 'Due'}</th>
                 {!isPayment && <th>Status</th>}
                 {tab === 'deleted' && <th>Deleted on</th>}
-                <th className="c-icons" />
+                {(CAN.print || CAN.pdfShare) && <th className="c-icons" />}
               </tr>
             </thead>
             <tbody ref={nav.tableRef}>
@@ -233,14 +237,20 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
                     </td>
                   )}
                   {tab === 'deleted' && <td>{r.deletedAt ? new Date(r.deletedAt).toLocaleDateString('en-GB') : ''}</td>}
-                  <td className="c-icons">
-                    <button type="button" className="icon-btn row-icon" title="Print" tabIndex={-1} onClick={(e) => { e.stopPropagation(); act('print', r); }}>
-                      <PrintIcon />
-                    </button>
-                    <button type="button" className="icon-btn row-icon" title="Share (PDF)" tabIndex={-1} onClick={(e) => { e.stopPropagation(); act('share', r); }}>
-                      <ShareIcon />
-                    </button>
-                  </td>
+                  {(CAN.print || CAN.pdfShare) && (
+                    <td className="c-icons">
+                      {CAN.print && (
+                        <button type="button" className="icon-btn row-icon" title="Print" tabIndex={-1} onClick={(e) => { e.stopPropagation(); act('print', r); }}>
+                          <PrintIcon />
+                        </button>
+                      )}
+                      {CAN.pdfShare && (
+                        <button type="button" className="icon-btn row-icon" title="Share (PDF)" tabIndex={-1} onClick={(e) => { e.stopPropagation(); act('share', r); }}>
+                          <ShareIcon />
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -266,7 +276,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
                   </td>
                   {!isPayment && <td />}
                   {tab === 'deleted' && <td />}
-                  <td />
+                  {(CAN.print || CAN.pdfShare) && <td />}
                 </tr>
               </tfoot>
             )}

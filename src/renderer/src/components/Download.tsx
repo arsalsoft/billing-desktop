@@ -3,6 +3,7 @@ import type { DownloadFormat, DownloadProgress } from '../../../shared/ipc';
 import { useKeys } from '../keys';
 import { Modal, useUi } from '../ui';
 import { Kbd } from '../shortcut-labels';
+import { CAN } from '../platform';
 
 const LABELS: Record<DownloadFormat, string> = { xlsx: 'Excel (.xlsx)', pdf: 'PDF (A4)', csv: 'CSV' };
 
@@ -10,7 +11,11 @@ const LABELS: Record<DownloadFormat, string> = { xlsx: 'Excel (.xlsx)', pdf: 'PD
  * Download button for a list or report (Ctrl+Shift+D). request() gives the export request for
  * what the screen shows now; the file is made in the main process with progress.
  */
-export function DownloadButton({ request, formats = ['xlsx', 'pdf'] }: { request: () => unknown; formats?: DownloadFormat[] }) {
+export function DownloadButton(props: { request: () => unknown; formats?: DownloadFormat[] }) {
+  return CAN.download ? <DownloadButtonHere {...props} /> : null;
+}
+
+function DownloadButtonHere({ request, formats = ['xlsx', 'pdf'] }: { request: () => unknown; formats?: DownloadFormat[] }) {
   const ui = useUi();
   const [open, setOpen] = useState(false);
   const [folder, setFolder] = useState('');

@@ -12,6 +12,7 @@ import { useKeys } from '../keys';
 import { Modal, useUi, type Route } from '../ui';
 import { useAuth } from '../auth';
 import { Kbd } from '../shortcut-labels';
+import { CAN } from '../platform';
 
 const PRIVACY_KEY = 'home.privacy';
 
@@ -75,7 +76,7 @@ export function HomeScreen() {
         <div className="home-actions">
           <DateRange value={range} onChange={setRange} />
           <button type="button" className={`btn privacy-btn ${privacy ? 'on' : ''}`} onClick={togglePrivacy} aria-pressed={privacy} title="Hide amounts (customers at the counter)">
-            <EyeIcon off={privacy} /> {privacy ? 'Hidden' : 'Privacy'} <Kbd>Ctrl+H</Kbd>
+            <EyeIcon off={privacy} /> <span className="privacy-label">{privacy ? 'Hidden' : 'Privacy'}</span> <Kbd>Ctrl+H</Kbd>
           </button>
           <button type="button" className="btn" onClick={() => setClosing(true)} title="Count the cash drawer against what the day should have left">
             Close the day
@@ -375,9 +376,11 @@ function CloseDayDialog({ onClose }: { onClose: () => void }) {
         </div>
       )}
       <div className="modal-actions">
-        <button type="button" className="btn" onClick={print} disabled={!d}>
-          Print day summary
-        </button>
+        {CAN.print && (
+          <button type="button" className="btn" onClick={print} disabled={!d}>
+            Print day summary
+          </button>
+        )}
         <button type="button" className="btn" ref={doneRef} onClick={onClose}>
           {saved ? 'Done' : 'Cancel'} <Kbd>Esc</Kbd>
         </button>
