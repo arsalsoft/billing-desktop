@@ -1,6 +1,6 @@
 // The phone pass: what a shop's phone app needs to reach the shop's Google Drive without a
-// Google sign-in on the phone. Made by the desktop (Settings > Phones > Make phone pass), saved
-// only to a file the owner picks, built into that shop's APK by ArsalSoft. It holds a refresh
+// Google sign-in on the phone. Made by the desktop by itself into its own data folder
+// (src/main/sync/phone-pass-file.ts), built into that shop's APK by ArsalSoft. It holds a refresh
 // token and the client secret: never put one in the repo, a log, Drive or a public release.
 
 export const PHONE_PASS_KIND = 'arsalsoft-phone-pass';

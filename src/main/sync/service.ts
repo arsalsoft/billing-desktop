@@ -14,7 +14,7 @@ import { SyncStore } from './sync-store';
 import { downloadDaySheets, DriveDownloadError } from './drive-download';
 import { saveDownload } from '../downloads/service';
 import { rangeForFileName } from '../../shared/date-presets';
-import { buildPhonePass } from '../../shared/phone-pass';
+import { PHONE_PASS_FOLDER, PhonePassKeeper, type PhonePassStatus } from './phone-pass-file';
 
 const SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000;
 const realFetch: FetchLike = (url, init) => fetch(url, init);
@@ -26,6 +26,8 @@ export interface BackupServiceOptions {
   isPackaged: boolean;
   env: NodeJS.ProcessEnv;
   shopName: () => string;
+  /** The shop code (for the phone pass); null while this computer has none. */
+  shopId?: () => string | null;
   onStatus: () => void;
   log?: (m: string) => void;
 }
@@ -39,12 +41,27 @@ export class BackupService {
   private readonly devFake: boolean;
   private stopListening: (() => void) | null = null;
   private connecting = false;
+  private readonly passFile: PhonePassKeeper;
 
   constructor(private readonly o: BackupServiceOptions) {
     this.store = new SyncStore(o.db);
     const devBase = !o.isPackaged ? o.env.ARSALSOFT_DEV_GOOGLE_BASE : undefined;
     this.devFake = !!devBase;
     this.endpoints = devBase ? endpointsAt(devBase) : GOOGLE_ENDPOINTS;
+    this.passFile = new PhonePassKeeper({
+      dir: join(o.userData, PHONE_PASS_FOLDER),
+      inputs: () => {
+        const client = this.client();
+        return {
+          shopId: o.shopId?.() ?? null,
+          shopName: o.shopName(),
+          client,
+          refreshToken: client ? (this.readToken()?.refreshToken ?? null) : null,
+          folderId: this.store.fileId('root'),
+          spreadsheetId: this.store.fileId('sync_sheet'),
+        };
+      },
+    });
   }
 
   private get log() {
@@ -98,6 +115,7 @@ export class BackupService {
 
   /** Starts syncing if this computer is set up and signed in. Safe to call more than once. */
   start(): void {
+    this.updatePhonePass(); // a computer connected before this version gets its pass now; a disconnected one loses it
     if (this.engine) return;
     const client = this.client();
     const token = this.readToken();
@@ -107,7 +125,12 @@ export class BackupService {
     this.api = api;
     const layout = new DriveLayout(api, this.store, this.o.shopName);
     this.engine = new SyncEngine({
-      db: this.o.db, ds: this.o.ds, api, store: this.store, layout, log: this.log, onStatus: this.o.onStatus,
+      db: this.o.db, ds: this.o.ds, api, store: this.store, layout, log: this.log,
+      // after each round: the first upload may just have made the Drive folder and Sync sheet
+      onStatus: () => {
+        this.updatePhonePass();
+        this.o.onStatus();
+      },
       deviceName: () => this.deviceName(),
     });
     this.stopListening = this.o.ds.onOutboxWrite(() => this.engine?.kick());
@@ -171,6 +194,7 @@ export class BackupService {
     this.stopEngine();
     rmSync(this.tokenFile(), { force: true });
     this.store.forgetDrive();
+    this.updatePhonePass();
     this.o.onStatus();
     return this.status();
   }
@@ -224,18 +248,25 @@ export class BackupService {
     return { path, days: r.days, missing: r.missing };
   }
 
-  /** Settings > Phones: the pass this shop's phone app is built with (see src/shared/phone-pass.ts). */
-  phonePass(shopId: string | null) {
-    const token = this.client() ? this.readToken() : null;
-    return buildPhonePass({
-      shopId,
-      shopName: this.o.shopName(),
-      client: this.client(),
-      refreshToken: token?.refreshToken ?? null,
-      folderId: this.store.fileId('root'),
-      spreadsheetId: this.store.fileId('sync_sheet'),
-      now: new Date().toISOString(),
-    });
+  /** Settings > Phones > Save a copy…: the pass this shop's phone app is built with (src/shared/phone-pass.ts). */
+  phonePass() {
+    return this.passFile.make();
+  }
+
+  /** Settings > Phones: whether the pass in the app's data folder is ready. Never the pass itself. */
+  phonePassStatus(): PhonePassStatus {
+    return this.passFile.status();
+  }
+
+  /** Writes, leaves or deletes the phone pass file (see phone-pass-file.ts). Never logs what is in it. */
+  updatePhonePass(): void {
+    try {
+      const r = this.passFile.update();
+      if (r === 'written') this.log('Phone pass made.');
+      else if (r === 'removed') this.log('Phone pass removed (Google Drive is not connected).');
+    } catch (err) {
+      this.log(`Phone pass could not be written: ${(err as NodeJS.ErrnoException).code ?? 'error'}`);
+    }
   }
 
   folderUrl(): string | null {

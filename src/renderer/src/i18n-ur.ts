@@ -833,9 +833,11 @@ export const UR_WORDS: Record<string, string> = {
   'Phones': 'فون',
   'Phone app': 'فون ایپ',
   "The shop's phones use the same data as this computer, through Google Drive. ArsalSoft builds the shop's phone app with a phone pass made here. Install it on any number of the shop's phones: no sign-in on the phone.": 'دکان کے فون گوگل ڈرائیو کے ذریعے اسی کمپیوٹر والا ڈیٹا استعمال کرتے ہیں۔ ارسل سافٹ یہاں بنے فون پاس سے دکان کی فون ایپ بناتا ہے۔ اسے دکان کے جتنے فونوں پر چاہیں انسٹال کریں: فون پر سائن ان نہیں۔',
-  "The phone pass opens the shop's data. Keep the file private and give it only to ArsalSoft. Never post it or send it to anyone else.": 'فون پاس سے دکان کا ڈیٹا کھلتا ہے۔ فائل کو محفوظ رکھیں اور صرف ارسل سافٹ کو دیں۔ اسے کبھی پوسٹ نہ کریں نہ کسی اور کو بھیجیں۔',
-  'Google Drive backup must be connected and the first backup finished.': 'گوگل ڈرائیو بیک اپ جڑا ہو اور پہلا بیک اپ مکمل ہو۔',
-  'Make phone pass': 'فون پاس بنائیں',
+  "The phone pass opens the shop's data. Keep any copy private and give it only to ArsalSoft. Never post it or send it to anyone else.": 'فون پاس سے دکان کا ڈیٹا کھلتا ہے۔ اس کی ہر کاپی محفوظ رکھیں اور صرف ارسل سافٹ کو دیں۔ اسے کبھی پوسٹ نہ کریں نہ کسی اور کو بھیجیں۔',
+  "It is made by itself once Google Drive backup is connected and the first backup has finished, and kept up to date in this app's own data folder. Nothing to do here.":
+    'گوگل ڈرائیو بیک اپ جڑنے اور پہلا بیک اپ مکمل ہونے پر یہ خود بن جاتا ہے اور اس ایپ کے اپنے ڈیٹا فولڈر میں تازہ رہتا ہے۔ یہاں کچھ کرنے کی ضرورت نہیں۔',
+  'Phone pass: waiting for Google Drive': 'فون پاس: گوگل ڈرائیو کا انتظار',
+  'Save a copy…': 'کاپی محفوظ کریں…',
   'Phone pass saved': 'فون پاس محفوظ ہو گیا',
   'This computer has no shop code yet. Call ArsalSoft.': 'اس کمپیوٹر کا ابھی کوئی دکان کوڈ نہیں۔ ارسل سافٹ کو فون کریں۔',
   'Connect Google Drive first (Settings > Backup).': 'پہلے گوگل ڈرائیو جوڑیں (ترتیبات > بیک اپ)۔',
@@ -856,6 +858,8 @@ export const UR_WORDS: Record<string, string> = {
 
 /** Labels with numbers, dates, names or key names in them. */
 export const UR_PATTERNS: Pattern[] = [
+  // Settings > Phones: "Phone pass: ready (made 19/12/2026 15:30)"
+  [/^Phone pass: ready \(made (.+)\)$/, (m) => `فون پاس: تیار (${m[1]} کو بنا)`],
   // "▼ 85.5% vs the period before"
   [/^([▲▼]) ([\d.]+)% vs the period before$/, (m) => `${m[1]} ${m[2]}% پچھلی مدت کے مقابلے میں`],
   // a tooltip naming its key: "New sale (Alt+S)" -> Urdu label, key as it is

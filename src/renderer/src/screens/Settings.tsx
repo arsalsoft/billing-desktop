@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BusinessProfile, OldPaymentLinkResult, PartyOption } from '../../../shared/api-types';
 import type { ImportOldResult } from '../../../shared/ipc';
-import { formatAmount } from '../../../shared/format';
+import { formatAmount, formatDate, isoDate } from '../../../shared/format';
 import { api, newId } from '../api';
 import { Balance, PageHeader, ShortcutBar } from '../components/common';
 import { SearchSelect } from '../components/SearchSelect';
@@ -669,11 +669,20 @@ function AuditTab() {
   );
 }
 
-/** Settings > Phones: the phone pass ArsalSoft builds into this shop's phone app. */
+/** Settings > Phones: the phone pass ArsalSoft builds into this shop's phone app (made by itself). */
 function PhonesTab() {
   const ui = useUi();
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const [pass, setPass] = useState<{ ready: boolean; madeAt: string | null } | null>(null);
+  useEffect(() => {
+    const phones = window.shop.phones;
+    if (!phones) return;
+    const load = () => void phones.passStatus().then((r) => r.ok && setPass(r.status));
+    load();
+    // the pass appears (or goes) with Google Drive
+    return window.shop.backup.onChanged(load);
+  }, []);
   const make = async () => {
     if (!window.shop.phones) return;
     setBusy(true);
@@ -684,6 +693,7 @@ function PhonesTab() {
       ui.toast('Phone pass saved', 'ok', { label: 'Show file', run: () => void window.shop.download.showFile(r.path) });
     } else if (r.error) ui.toast(r.error, 'error');
   };
+  const made = pass?.madeAt ? new Date(pass.madeAt) : null;
   return (
     <div className="form-grid">
       <section className="card narrow">
@@ -692,13 +702,23 @@ function PhonesTab() {
           The shop's phones use the same data as this computer, through Google Drive. ArsalSoft builds the shop's phone app with a phone pass
           made here. Install it on any number of the shop's phones: no sign-in on the phone.
         </p>
-        <p className="warn-text">
-          The phone pass opens the shop's data. Keep the file private and give it only to ArsalSoft. Never post it or send it to anyone else.
+        {pass && (
+          <p className={pass.ready ? '' : 'muted'}>
+            {pass.ready
+              ? `Phone pass: ready (made ${made ? `${formatDate(isoDate(made))} ${String(made.getHours()).padStart(2, '0')}:${String(made.getMinutes()).padStart(2, '0')}` : ''})`
+              : 'Phone pass: waiting for Google Drive'}
+          </p>
+        )}
+        <p className="muted small">
+          It is made by itself once Google Drive backup is connected and the first backup has finished, and kept up to date in this app's own data
+          folder. Nothing to do here.
         </p>
-        <p className="muted small">Google Drive backup must be connected and the first backup finished.</p>
+        <p className="warn-text">
+          The phone pass opens the shop's data. Keep any copy private and give it only to ArsalSoft. Never post it or send it to anyone else.
+        </p>
         <div>
-          <button type="button" className="btn btn-primary" disabled={busy || !window.shop.phones} onClick={() => void make()}>
-            {busy ? 'Saving…' : 'Make phone pass'}
+          <button type="button" className="btn" disabled={busy || !window.shop.phones} onClick={() => void make()}>
+            {busy ? 'Saving…' : 'Save a copy…'}
           </button>
         </div>
         {saved && <p className="muted small">Saved: {saved}</p>}

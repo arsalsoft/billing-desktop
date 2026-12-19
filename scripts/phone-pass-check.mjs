@@ -1,7 +1,9 @@
-// Settings > Phones > "Make phone pass" in the built desktop app, with a MADE-UP shop and the
-// fake Google server (no real Google, no real pass): refused before Drive is connected; after the
-// first backup it saves a pass that names the shop's Sync sheet and Drive folder and holds a token
-// the (fake) Google accepts. Usage (after npx electron-vite build && npm run native:electron):
+// Settings > Phones in the built desktop app, with a MADE-UP shop and the fake Google server (no
+// real Google, no real pass): the phone pass is made by itself in the app's data folder
+// (<userData>/phone-pass/<shop>-phone-pass.json) once Drive is connected and the first backup has
+// made the folder and Sync sheet; it names them and holds a token the (fake) Google accepts.
+// "Save a copy…" saves the same pass; a computer connected before this version makes it on its
+// next start; Disconnect deletes it. Usage (after npx electron-vite build && npm run native:electron):
 //   node scripts/phone-pass-check.mjs <screenshot folder>
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -43,30 +45,36 @@ mkdirSync(userData);
 writeFileSync(join(userData, 'shop.json'), JSON.stringify({ shopId: 'shop99' })); // the shop code, as on setup day
 const passFile = join(work, 'shop99-phone-pass.json');
 
-const app = await electron.launch({
-  args: ['.', `--user-data-dir=${userData}`],
-  env: {
-    ...process.env, ARSALSOFT_DEV_UNLOCK: '1', ARSALSOFT_DEV_NO_REVOCATION: '1', SHOP_BILLING_DB: db,
-    ARSALSOFT_GOOGLE_CLIENT: clientFile, ARSALSOFT_DEV_GOOGLE_BASE: base, ARSALSOFT_DEV_PASS_FILE: passFile,
-  },
-});
+const autoPass = join(userData, 'phone-pass', 'shop99-phone-pass.json');
+const launch = () =>
+  electron.launch({
+    args: ['.', `--user-data-dir=${userData}`],
+    env: {
+      ...process.env, ARSALSOFT_DEV_UNLOCK: '1', ARSALSOFT_DEV_NO_REVOCATION: '1', SHOP_BILLING_DB: db,
+      ARSALSOFT_GOOGLE_CLIENT: clientFile, ARSALSOFT_DEV_GOOGLE_BASE: base, ARSALSOFT_DEV_PASS_FILE: passFile,
+    },
+  });
+let app = await launch();
 try {
-  const page = await app.firstWindow();
-  await page.setViewportSize({ width: 1366, height: 768 }).catch(() => undefined);
-  await page.waitForSelector('.sidebar');
+  let page = await app.firstWindow();
   const openPhones = async () => {
+    await page.setViewportSize({ width: 1366, height: 768 }).catch(() => undefined);
+    await page.waitForSelector('.sidebar');
     await page.keyboard.press('Alt+t');
     await page.waitForSelector('.tabs');
     await page.click('.tabs button:has-text("Phones")');
-    await page.waitForSelector('text=Make phone pass');
+    await page.waitForSelector('text=Save a copy…');
+  };
+  const passLine = async (re) => {
+    await page.waitForSelector(`text=${re}`, { timeout: 20000 }).catch(() => undefined);
+    return ((await page.locator('p', { hasText: 'Phone pass:' }).first().textContent().catch(() => '')) ?? '').trim();
   };
 
-  // before Drive is connected: refused, nothing written
+  // before Drive is connected: waiting, no file
   await openPhones();
-  await page.click('button:has-text("Make phone pass")');
-  await page.waitForSelector('.toast');
-  const refused = (await page.locator('.toast').last().textContent()) ?? '';
-  check(/Connect Google Drive first/.test(refused) && !existsSync(passFile), `not connected: refused ("${refused.trim()}"), no file`);
+  const waiting = await passLine('/Phone pass: waiting/');
+  await page.screenshot({ path: join(out, '01-phones-waiting.png') });
+  check(waiting === 'Phone pass: waiting for Google Drive' && !existsSync(autoPass), `not connected: "${waiting}", no file`);
 
   // connect (fake sign-in) and wait for the first backup
   await page.click('.tabs button:has-text("Backup")');
@@ -80,14 +88,20 @@ try {
     });
   note('Drive connected, first backup done');
 
-  await openPhones();
-  await page.screenshot({ path: join(out, '01-settings-phones.png') });
-  await page.click('button:has-text("Make phone pass")');
+  await page.click('.tabs button:has-text("Phones")');
+  const ready = await passLine('/Phone pass: ready/');
+  await page.screenshot({ path: join(out, '02-phones-ready.png') });
+  check(/^Phone pass: ready \(made \d\d\/\d\d\/\d{4} \d\d:\d\d\)$/.test(ready), `made by itself: "${ready}"`);
+  check(existsSync(autoPass), `pass in the app's data folder: <userData>/phone-pass/${autoPass.split('/').pop()}`);
+  const pass = JSON.parse(readFileSync(autoPass, 'utf8'));
+  check(process.platform === 'win32' || (statSync(autoPass).mode & 0o077) === 0, 'pass file readable by its owner only');
+
+  // "Save a copy…": the same pass where the owner picks (the dialog; scripts skip it)
+  await page.click('button:has-text("Save a copy…")');
   await page.waitForSelector('text=Saved:', { timeout: 10000 });
-  await page.screenshot({ path: join(out, '02-phone-pass-saved.png') });
-  check(existsSync(passFile), 'pass saved to the chosen file');
-  const pass = JSON.parse(readFileSync(passFile, 'utf8'));
-  check(process.platform === 'win32' || (statSync(passFile).mode & 0o077) === 0, 'pass file readable by its owner only');
+  await page.screenshot({ path: join(out, '03-phone-pass-copy-saved.png') });
+  const copy = existsSync(passFile) ? JSON.parse(readFileSync(passFile, 'utf8')) : null;
+  check(!!copy && JSON.stringify({ ...copy, madeAt: '' }) === JSON.stringify({ ...pass, madeAt: '' }), 'the copy is the same pass');
 
   // the pass names the Drive files the desktop made, with the desktop's client
   fake.stdin.write('tree\n');
@@ -110,6 +124,30 @@ try {
   });
   const devices = sheetRes.ok ? (await sheetRes.json()).values ?? [] : [];
   check(devices.length >= 2 && devices[1][2] === 'desktop', `pass sheet = the Sync sheet (devices tab: ${devices.slice(1).map((d) => d[1]).join(', ')})`);
+
+  // a computer connected before this version: the pass is made on the next start
+  const made = pass.madeAt;
+  await app.close();
+  rmSync(join(userData, 'phone-pass'), { recursive: true, force: true });
+  app = await launch();
+  page = await app.firstWindow();
+  await openPhones();
+  const again = await passLine('/Phone pass: ready/');
+  check(existsSync(autoPass) && /ready/.test(again), `next start of a connected computer: made again ("${again}")`);
+  const restarted = JSON.parse(readFileSync(autoPass, 'utf8'));
+  // and left alone while nothing changes (a backup round later)
+  await page.evaluate(() => window.shop.backup.sendNow());
+  check(JSON.parse(readFileSync(autoPass, 'utf8')).madeAt === restarted.madeAt && restarted.madeAt !== made, 'not written again while nothing changed');
+
+  // Disconnect: the pass goes
+  await page.click('.tabs button:has-text("Backup")');
+  await page.click('button:has-text("Disconnect")');
+  await page.click('.modal button:has-text("Disconnect")');
+  await page.waitForTimeout(800);
+  await page.click('.tabs button:has-text("Phones")');
+  const gone = await passLine('/Phone pass: waiting/');
+  await page.screenshot({ path: join(out, '04-phones-after-disconnect.png') });
+  check(!existsSync(autoPass) && gone === 'Phone pass: waiting for Google Drive', `disconnected: file deleted, "${gone}"`);
 } finally {
   await app.close();
   fake.stdin.write('stop\n');

@@ -62,7 +62,7 @@ const sheet = store.fileId('sync_sheet')!;
 const rowsInDrive = fake.tab(sheet, 'changes').length - 1;
 note(`Desktop sent the made-up shop's history: ${rowsInDrive} changes in ${((Date.now() - t) / 1000).toFixed(1)} s`);
 
-// the made-up phone pass, as Settings > Phones > Make phone pass writes it
+// the made-up phone pass, as the desktop makes it (src/main/sync/phone-pass-file.ts)
 const pass = phonePassText({
   kind: 'arsalsoft-phone-pass', v: 1, shopId: 'shop99', shopName: 'Sample Traders', spreadsheetId: sheet, folderId: store.fileId('root')!,
   clientId: client.clientId, clientSecret: client.clientSecret, refreshToken, madeAt: new Date().toISOString(),

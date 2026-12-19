@@ -11,7 +11,7 @@ import { UpdateService } from './update/service';
 import { checkCall, forSalesman, OWNER_ONLY_MESSAGE, type Session } from './permissions';
 import { backupFileName, checkBackupFile, KEEP_DAYS, listBackups, makeLocalBackup, readConfig, restoreLocalBackup, writeConfig } from './local-backup';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { phonePassText } from '../shared/phone-pass';
+import { phonesHandlers } from './phones-ipc';
 import { checkPin, listUsers, loginRequired } from '../db/flows/users';
 import { safetyCopyBeforeMigrate } from './update/safety';
 import type { AppInfo } from '../shared/api-types';
@@ -117,6 +117,7 @@ function openShop(): void {
     isPackaged: app.isPackaged,
     env: process.env,
     shopName: () => getBusinessProfile(shopDb).name,
+    shopId: () => license.status.shopId ?? license.shopCode(),
     onStatus: () => win?.webContents.send('backup:changed'),
     log: (m) => console.log(`[backup] ${m}`),
   });
@@ -229,6 +230,7 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, error: (err as Error).message, status: licenseView() };
       }
       await recheckLicense();
+      backup?.updatePhonePass(); // the pass carries the shop code
       return { ok: true, error: null, status: licenseView() };
     });
     // The screen says no bill is open any more: a turned-off shop locks now.
@@ -400,32 +402,27 @@ if (!app.requestSingleInstanceLock()) {
     // Second backup (folder / USB drive): owner only
     const ownerOnly = () => (currentSession()?.role === 'salesman' ? OWNER_ONLY_MESSAGE : null);
 
-    // Settings > Phones: the phone pass, saved only to a file the owner picks (never Drive or GitHub)
-    ipcMain.handle('phones:makePass', async (): Promise<{ ok: true; path: string } | { ok: false; error: string }> => {
-      if (!unlocked() || !backup) return { ok: false, error: LOCKED_MESSAGE };
-      const no = ownerOnly();
-      if (no) return { ok: false, error: no };
-      const made = backup.phonePass(license.status.shopId ?? license.shopCode());
-      if (!made.ok) return made;
-      const fileName = `${made.pass.shopId}-phone-pass.json`;
-      // scripts (never the installed app) save without the dialog
-      let target = !app.isPackaged && process.env.ARSALSOFT_DEV_PASS_FILE ? process.env.ARSALSOFT_DEV_PASS_FILE : null;
-      if (!target) {
+    // Settings > Phones: the phone pass is made by itself in the app's data folder (owner only);
+    // "Save a copy…" saves it where the owner picks. Never Drive or GitHub.
+    const phones = phonesHandlers({
+      locked: () => (!unlocked() || !backup ? LOCKED_MESSAGE : null),
+      session: currentSession,
+      backup: () => backup,
+      pickTarget: async (fileName) => {
+        // scripts (never the installed app) save without the dialog
+        if (!app.isPackaged && process.env.ARSALSOFT_DEV_PASS_FILE) return process.env.ARSALSOFT_DEV_PASS_FILE;
         const folder = join(app.getPath('documents'), 'ArsalSoft import');
         mkdirSync(folder, { recursive: true });
-        const r = win
-          ? await dialog.showSaveDialog(win, {
-              title: 'Save the phone pass (keep it private: it opens the shop data)',
-              defaultPath: join(folder, fileName),
-              filters: [{ name: 'Phone pass', extensions: ['json'] }],
-            })
-          : { canceled: true, filePath: undefined };
-        if (r.canceled || !r.filePath) return { ok: false, error: '' };
-        target = r.filePath;
-      }
-      writeFileSync(target, phonePassText(made.pass), { mode: 0o600 });
-      return { ok: true, path: target };
+        if (!win) return null;
+        const r = await dialog.showSaveDialog(win, {
+          title: 'Save a copy of the phone pass (keep it private: it opens the shop data)',
+          defaultPath: join(folder, fileName),
+          filters: [{ name: 'Phone pass', extensions: ['json'] }],
+        });
+        return r.canceled || !r.filePath ? null : r.filePath;
+      },
     });
+    for (const [channel, handler] of Object.entries(phones)) ipcMain.handle(channel, handler);
     const localStatus = () => {
       const cfg = readConfig(localBackupConfig());
       return { ...cfg, folderFound: !!cfg.folder && existsSync(cfg.folder), files: listBackups(cfg.folder), keepDays: KEEP_DAYS };

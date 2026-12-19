@@ -120,8 +120,11 @@ export interface ShopBridge {
     print(request: unknown): Promise<{ ok: boolean; error?: string }>;
     onProgress(cb: (p: DownloadProgress) => void): () => void;
   };
-  /** Settings > Phones (desktop only). error '' = cancelled. */
+  /** Settings > Phones (desktop only, owner only). error '' = cancelled. */
   phones?: {
+    /** Whether the phone pass made by itself is ready (never the pass itself). */
+    passStatus(): Promise<{ ok: true; status: { ready: boolean; madeAt: string | null } } | { ok: false; error: string }>;
+    /** Save a copy… of the phone pass where the owner picks. */
     makePass(): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
   };
   /** 'phone' in the phone app; not set on the desktop. */

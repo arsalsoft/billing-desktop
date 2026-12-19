@@ -48,14 +48,33 @@ shop (a new pass) replaces it. Another shop's APK is refused on a phone that has
 
 ## The phone pass
 
-Desktop: Settings > Phones > **Make phone pass** (owner only; Google Drive backup connected and
-its first backup done). It is saved only where the owner picks, by default
-`Documents\ArsalSoft import\<shop>-phone-pass.json`, never to Drive or GitHub. It holds:
+The desktop makes it by itself, with no step for the owner, as soon as Google Drive backup is
+connected and the first backup has made the shop's Drive folder and Sync sheet. It lives only in
+the app's own data folder, readable by that Windows user only:
+
+`%APPDATA%\ArsalSoft Billing\phone-pass\<shop>-phone-pass.json` (e.g. `shop01-phone-pass.json`)
+
+Never in Documents, Drive, GitHub or a log (`src/main/sync/phone-pass-file.ts`). It is written
+again only when what is in it would change (Drive connected again, a new refresh token, a new
+Drive folder, the shop code or name changed), otherwise left as it is; a computer connected
+before this version makes it on its next start. Disconnecting Drive deletes it.
+Settings > Phones (owner only) says "Phone pass: ready (made <date>)" or "Phone pass: waiting for
+Google Drive"; **Save a copy…** there saves it where the owner picks (the save dialog), for the
+rare case it is needed by hand. No request from the screens ever answers with the pass itself;
+a salesman gets neither the status nor a copy. It holds:
 shop id and name, the Sync spreadsheet id, the Drive folder id, the Google OAuth client id and
 secret (from the desktop's `google-client.json`) and the desktop's refresh token (`drive.file`).
 The phone uses the same OAuth client, so it sees the files the desktop app made.
 
 It opens the shop's data: keep it private. The desktop and its phones share one Google grant.
+
+How ArsalSoft collects it for the shop APK (after Settings > Phones says "ready"), the same way
+as the setup in `docs/install.md`:
+
+    scp "shop01:AppData/Roaming/ArsalSoft Billing/phone-pass/shop01-phone-pass.json" ~/arsalsoft-passes/
+    npm run android:shop -- --pass ~/arsalsoft-passes/shop01-phone-pass.json
+
+Never by WhatsApp, email or a shared folder; never into the repo.
 
 A lost phone:
 1. Shut that phone out of the app at once: in `licenses/shops.json` set the shop's `"phones"` to
@@ -63,7 +82,8 @@ A lost phone:
    and publish. Other phones keep working. (Or block the whole shop for a moment.)
 2. End the old Google access: the owner opens their Google Account > Security > Third-party
    connections and removes ArsalSoft Billing. Getting a new token alone does not end the old one.
-3. Desktop: Settings > Backup > Connect again, then Settings > Phones > Make phone pass.
+3. Desktop: Settings > Backup > Connect again. The phone pass is made again by itself (a new
+   token); collect it as above.
 4. Build a new shop APK from the new pass and install it over the app on the kept phones (their
    data stays). Put `"phones"` back to `"any"` if wanted.
 
@@ -110,7 +130,8 @@ build folder) right after. `dist-android/`, `*.apk`, `*-phone-pass.json`, keysto
   and every screen at 360 and 412 wide (`<folder>/360`, `<folder>/412`), checked for anything
   cut off, off the edge or overlapping (`scripts/phone-layout.ts`; it exits with an error if
   there is any).
-- Make phone pass in the built desktop (made-up shop, fake Google):
+- The phone pass made by itself, Save a copy…, next start, Disconnect, in the built desktop
+  (made-up shop, fake Google):
   `npx electron-vite build && npm run native:electron && node scripts/phone-pass-check.mjs <folder>`.
 - Android 8.0 (API 26) or newer; arm64 and armv7. The phone needs an up-to-date
   "Android System WebView" (Play Store) for the app's storage.
