@@ -303,15 +303,22 @@ first seen, last seen. Last seen is updated after each push. For phones later.
 After a change is pushed, it is written to the day sheet for the entry's own date (bill
 date, not today; items and parties: the day they were saved). One row per bill, payment,
 item or party change, plus stock adjustments and other entries on "Other". Edits add a row
-marked "edited", deletes a row marked "deleted"; old rows are never rewritten. Only the
-device that made a change writes it, so the row counts kept locally are exact. Day sheets
+marked "edited", deletes a row marked "deleted"; old rows are never rewritten. Each
+computer writes its own day sheets, so the row counts kept locally are exact. Day sheets
 are never read back.
+
+Phones write no day sheets. A computer that reads a phone's change from the Sync sheet
+(the "devices" tab says the device is a phone) keeps it in `sync_day_queue` (migration 010;
+unique per device and change id, so a change read again is never kept twice) and writes it
+to its day sheet like its own. A computer updated from a version without this reads the
+phone changes already in the Sync sheet once more, once (`phone_days_from_start`). A new
+Drive (connect with no folder yet) gets them again with the computer's own history.
 
 ### Local tables (migration 003, not synced)
 
 `sync_files` (Drive file ids), `sync_state` (last row read, linked e-mail, day sheet row
-counts, ...), `sync_conflicts`, `sync_parts` (parts of a big change still waiting), and
-`sync_outbox.day_sheet_at`.
+counts, ...), `sync_conflicts`, `sync_parts` (parts of a big change still waiting),
+`sync_outbox.day_sheet_at`, and `sync_day_queue` (phone changes for the day sheets, migration 010).
 
 Disconnect stops syncing and forgets the Drive link; shop data and the outbox stay.
 Connecting to a Drive this computer has not written to sends the whole history again.

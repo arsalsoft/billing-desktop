@@ -97,8 +97,81 @@ describe('phone sync', () => {
     // the desktop's own numbers go on as before
     const own = s.api.saveSale(s.sale());
     expect(s.api.bill(own.id)!.refNumber).toMatch(/^\d+$/);
-    // no new day sheets from the phone
+    // the phone makes no day sheets (the desktop's sheet for the day gets its sales, below)
     expect([...fake.files.values()].filter((f) => f.mimeType.endsWith('spreadsheet')).length).toBe(sheetsBefore);
+    expect(phone.store.fileId(`daysheet:${TODAY}`)).toBeNull();
+  });
+
+  it("the desktop writes the phones' sales and payments to its day sheets, once", async () => {
+    const desktop = await desktopWithHistory();
+    const phone = newPhone(desktop);
+    await phone.engine.syncOnce();
+    const s = desktop.shop;
+    const day = desktop.store.fileId(`daysheet:${TODAY}`)!;
+    const salesRows = () => fake.tab(day, 'Sales').slice(1);
+    const before = salesRows().length;
+    const ownBills = salesRows().map((r) => r[3]);
+
+    const a = phone.api.saveSale({ ...s.sale(), id: randomUUID() });
+    phone.api.saveSale({ ...s.sale(), id: randomUUID() });
+    phone.api.savePayment({ ...s.payment(), id: randomUUID() });
+    await phone.engine.syncOnce();
+    await desktop.engine.syncOnce();
+
+    const fromPhone = salesRows().slice(before);
+    expect(fromPhone.map((r) => [r[0], r[3]])).toEqual([['new', 'M1-1'], ['new', 'M1-2']]);
+    expect(fromPhone[0][4]).toBe('Test Customer');
+    expect(String(fromPhone[0][5])).toContain('Apple'); // the bill's lines, read after they arrived
+    expect(fake.tab(day, 'Payments').slice(1).filter((r) => String(r[3]).startsWith('M1-'))).toHaveLength(1);
+    expect(ownBills.every((n) => !String(n).startsWith('M'))).toBe(true);
+    expect(desktop.engine.status({ configured: true, connected: true, email: null }).daySheetsWaiting).toBe(0);
+
+    // an edit on the phone is one more row, as on the desktop
+    phone.api.saveSale({ ...s.sale(), id: a.id, version: phone.api.bill(a.id)!.version, description: 'from the phone' });
+    await phone.engine.syncOnce();
+    await desktop.engine.syncOnce();
+    expect(salesRows().slice(before).map((r) => [r[0], r[3]])).toEqual([['new', 'M1-1'], ['new', 'M1-2'], ['edited', 'M1-1']]);
+
+    // read again from the start (e.g. the read was cut off and repeated): nothing twice
+    const rows = salesRows().length;
+    desktop.store.set('last_read_row', 1);
+    await desktop.engine.syncOnce();
+    await desktop.engine.syncOnce();
+    expect(salesRows()).toHaveLength(rows);
+    // the phone itself still writes no day sheets
+    expect(phone.store.fileId(`daysheet:${TODAY}`)).toBeNull();
+  });
+
+  it('a desktop updated from a version without this reads the phone changes it already had, once', async () => {
+    const desktop = await desktopWithHistory();
+    const phone = newPhone(desktop);
+    await phone.engine.syncOnce();
+    phone.api.saveSale({ ...desktop.shop.sale(), id: randomUUID() });
+    await phone.engine.syncOnce();
+    await desktop.engine.syncOnce();
+    const day = desktop.store.fileId(`daysheet:${TODAY}`)!;
+    const phoneRows = () => fake.tab(day, 'Sales').slice(1).filter((r) => String(r[3]).startsWith('M1-')).length;
+    expect(phoneRows()).toBe(1);
+    // as an older desktop: the phone's change was read, but never kept for the day sheets
+    desktop.shop.db.prepare('DELETE FROM sync_day_queue').run();
+    desktop.store.set('phone_days_from_start', '0');
+    fake.tab(day, 'Sales').splice(1); // and not on the day sheet
+    desktop.store.set(`dayrows:${TODAY}:Sales`, 1);
+
+    await desktop.engine.syncOnce();
+    expect(phoneRows()).toBe(1);
+    await desktop.engine.syncOnce();
+    expect(phoneRows()).toBe(1);
+  });
+
+  it("only the phones' changes are added: another desktop's stay on its own day sheets", async () => {
+    const desktop = await desktopWithHistory();
+    const other = makeShop();
+    const second = engineFor(other.db, other.ds, 'desktop', 'Back office');
+    second.store.setFileId('root', desktop.store.fileId('root')!);
+    second.store.setFileId('sync_sheet', desktop.store.fileId('sync_sheet')!);
+    await second.engine.syncOnce();
+    expect(other.db.prepare('SELECT COUNT(*) AS n FROM sync_day_queue').get()).toEqual({ n: 0 });
   });
 
   it('a second phone gets M2-, even when both join at the same time', async () => {

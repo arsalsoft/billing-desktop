@@ -152,6 +152,8 @@ export class BackupService {
       // A Drive this computer has not written to yet gets the whole history.
       if (!this.store.fileId('root')) {
         this.o.db.prepare(`UPDATE sync_outbox SET sent_at = NULL, day_sheet_at = NULL, attempts = 0, last_error = NULL`).run();
+        // and the phones' changes kept here go on its new day sheets too
+        this.o.db.prepare(`UPDATE sync_day_queue SET day_sheet_at = NULL`).run();
       }
       this.writeToken(tokens.refresh_token, email);
       this.store.set('linked_email', email);

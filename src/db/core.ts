@@ -11,10 +11,11 @@ import { migration006 } from './migrations/006_users_audit';
 import { migration007 } from './migrations/007_day_closing';
 import { migration008 } from './migrations/008_opening_cash';
 import { migration009 } from './migrations/009_device_prefix';
+import { migration010 } from './migrations/010_day_queue';
 import { nowIso } from './time';
 
 /** Ordered list of migrations. The database's user_version = number applied. */
-export const MIGRATIONS: string[] = [migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008, migration009];
+export const MIGRATIONS: string[] = [migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008, migration009, migration010];
 
 /** The database as the app uses it (better-sqlite3's interface; the phone's driver has the same). */
 export type Db = Database.Database;

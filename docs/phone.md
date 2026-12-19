@@ -14,9 +14,14 @@ meets the desktop in the shop's Google Drive, through the same sync as the deskt
 - Updates: on start and every 4 hours the phone looks at the latest GitHub release. A newer
   update APK is downloaded and checked (SHA-512), then "Update ready: Install" shows. Android asks
   the user to tap Install once. Never while a bill is being typed.
-- Not on the phone (the shop computer does these): printing and PDFs, downloads (Excel), the
-  second backup, the old data import, Google Drive sign-in, phone passes. The phone writes no
-  day sheets in Drive; the Sync sheet has its changes and the desktop shows them.
+- Not on the phone (the shop computer does these): printing and PDFs, sharing, reminders,
+  downloads (Excel), the second backup, the old data import, Google Drive sign-in, phone passes.
+  Their buttons are not shown on the phone at all. The one list of these is `CAN` in
+  `src/renderer/src/platform.ts`; screens show such a button only when its capability is true.
+- The phone writes no day sheets in Drive. The desktop does it for the phone: when it reads a
+  phone's sales, payments, items or parties from the Sync sheet, it writes them to that date's
+  day sheet, with its own (local table `sync_day_queue`: each phone change once, never twice
+  even when read again). So the day sheets list every bill from the computer and the phones.
 
 ## Two kinds of APK
 
@@ -92,7 +97,10 @@ build folder) right after. `dist-android/`, `*.apk`, `*-phone-pass.json`, keysto
   download (SHA-512 worked out on the phone) and Android's installer.
 - Phone screens (made-up shop, fake Google, test key):
   `npm run native:node && npx tsx scripts/phone-screens.ts <folder>` (`PHONE_SCREENS_SMALL=1`
-  for a small shop). It runs the whole phone flow: join, first read, a sale, turn-off, connect once.
+  for a small shop). It runs the whole phone flow: join, first read, a sale, turn-off, connect once,
+  and every screen at 360 and 412 wide (`<folder>/360`, `<folder>/412`), checked for anything
+  cut off, off the edge or overlapping (`scripts/phone-layout.ts`; it exits with an error if
+  there is any).
 - Make phone pass in the built desktop (made-up shop, fake Google):
   `npx electron-vite build && npm run native:electron && node scripts/phone-pass-check.mjs <folder>`.
 - Android 8.0 (API 26) or newer; arm64 and armv7. The phone needs an up-to-date
