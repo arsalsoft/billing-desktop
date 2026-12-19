@@ -1,5 +1,10 @@
 # Changes
 
+## 0.2.2 (2026-12-19)
+
+- Phone: one tap opens a bill, and the keyboard only comes up when you tap a box
+- Phone: the back button closes an open window first
+
 ## 0.2.1 (2026-12-19)
 
 - Bills made on the phones now also show on the daily sheets in Google Drive
