@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.4 (2026-12-19)
+
+- The phone link is made by itself once Google Drive is connected: Settings > Phones just shows it is ready
+
 ## 0.2.3 (2026-12-19)
 
 - Google Drive sign-in and backup now work on slow internet, such as a phone hotspot
