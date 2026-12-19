@@ -1,5 +1,10 @@
 # Changes
 
+## 0.2.1 (2026-12-19)
+
+- Bills made on the phones now also show on the daily sheets in Google Drive
+- Phone screens fit every phone size, and buttons the phone can't use (print, download) are gone
+
 ## 0.2.0 (2026-12-19)
 
 - ArsalSoft Billing on Android phones: same data as the shop computer, kept in step through Google Drive
