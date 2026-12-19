@@ -193,7 +193,7 @@ describe('Settings > Phones requests', () => {
 
   it('no other request of the desktop reaches the pass', () => {
     const src = (f: string) => readFileSync(f, 'utf8');
-    const main = readdirSync('src/main', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).map((f) => join('src/main', f));
+    const main = readdirSync('src/main', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).map((f) => `src/main/${f.replaceAll('\\', '/')}`); // Windows lists src\main\...
     // only the Phones requests ask the backup service for the pass, and only the service holds the keeper
     expect(main.filter((f) => /\.phonePass\(|phonePassStatus\(/.test(src(f))).sort()).toEqual(['src/main/phones-ipc.ts', 'src/main/sync/service.ts']);
     expect(main.filter((f) => /new PhonePassKeeper/.test(src(f)))).toEqual(['src/main/sync/service.ts']);
