@@ -1,5 +1,11 @@
 # Changes
 
+## 0.2.0 (2026-12-19)
+
+- ArsalSoft Billing on Android phones: same data as the shop computer, kept in step through Google Drive
+- Shop computer: Settings > Phones makes the phone link for the shop's phones
+- Phone app updates itself from here
+
 ## 0.1.6 (2026-12-18)
 
 - No more activation keys: ArsalSoft turns this computer on from its side
