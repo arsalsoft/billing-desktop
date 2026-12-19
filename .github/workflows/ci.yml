@@ -20,3 +20,21 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
+
+  # The phone's update APK must always build (signed with a throwaway debug key here: CI on a
+  # push has no signing key, and this APK is not kept). A shop APK (with a pass) is never built in CI.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Build the phone update APK
+        run: npm run android:generic

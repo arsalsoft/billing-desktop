@@ -2,6 +2,8 @@ name: Release
 
 # A version tag (v1.2.3) builds the Windows installer and publishes it, with latest.yml and
 # the blockmap, to the GitHub Release of that tag. The installed apps update from there.
+# The phone's update APK (no shop data, signed with ArsalSoft's key from the Actions secrets)
+# and android-latest.json go on the same release; the phones update from there.
 # Run by hand with dry_run (default) to build the installer as a workflow artifact only.
 on:
   push:
@@ -79,16 +81,6 @@ jobs:
             gh release create "$tag" $files --title "$tag" --notes-file release-notes.md --verify-tag
           fi
 
-      - name: Check the release has exactly the installer, its blockmap and latest.yml
-        if: env.DRY_RUN != 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" > releases.json
-          node scripts/release-files.mjs release --check-release releases.json "$tag"
-
       - name: Installer size
         shell: pwsh
         run: |
@@ -105,3 +97,85 @@ jobs:
             release/*.blockmap
             release/latest.yml
           if-no-files-found: error
+
+  # The phone's update APK. Signed with ArsalSoft's keystore from the Actions secrets
+  # (ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
+  # The same key signs the shop APKs on ArsalSoft's computer, so this installs over them.
+  android:
+    needs: windows
+    runs-on: ubuntu-latest
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+
+      - name: Signing key from the secrets (never in the repo or the log)
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "The Android signing secrets are not set: no phone update can be published."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/arsalsoft-release.jks"
+          echo "ARSALSOFT_ANDROID_KEYSTORE=$RUNNER_TEMP/arsalsoft-release.jks" >> "$GITHUB_ENV"
+
+      - name: Release notes for this version (from CHANGELOG.md)
+        shell: bash
+        run: node scripts/release-notes.mjs > release-notes.md
+
+      - name: Build the phone update APK
+        env:
+          ARSALSOFT_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ARSALSOFT_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ARSALSOFT_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ARSALSOFT_RELEASE_NOTES: release-notes.md
+        run: npm run android:generic
+
+      - name: Remove the signing key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/arsalsoft-release.jks"
+
+      - name: Add it to the release
+        if: env.DRY_RUN != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          gh release upload "${GITHUB_REF_NAME}" "dist-android/ArsalSoft-Billing-android-$v.apk" dist-android/android-latest.json --clobber
+
+      - name: Keep the update APK as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-update
+          path: |
+            dist-android/ArsalSoft-Billing-android-*.apk
+            dist-android/android-latest.json
+          if-no-files-found: error
+
+  check:
+    needs: [windows, android]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the release has exactly the installer, its blockmap, latest.yml and the phone update
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" > releases.json
+          node scripts/release-files.mjs release --check-release releases.json "$tag" --with-android

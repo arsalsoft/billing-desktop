@@ -9,7 +9,7 @@ import { MIGRATIONS, MigrationError, openDatabase, schemaVersion } from '../src/
 import { rotateSafetyCopies, safetyCopyBeforeMigrate, safetyCopyPath } from '../src/main/update/safety';
 import { dueForCheck, initialUpdateState, notesForVersion, updateBanner, updateReducer } from '../src/main/update/state';
 import { checkSha512, findAppExe, hexToBase64, parseLatestYml, setupUrl } from '../install/install-logic.mjs';
-import { expectedFiles, releaseProblems } from '../scripts/release-files.mjs';
+import { androidFiles, expectedFiles, releaseProblems } from '../scripts/release-files.mjs';
 import { addChangelogEntry, bumpVersion, noteLines } from '../scripts/release-lib.mjs';
 import { buildFakeSource } from './fake-source';
 import { tempDir } from './helpers';
@@ -267,6 +267,24 @@ describe('release publishes once', () => {
     expect(releaseProblems([{ ...good, assets: [...good.assets, asset('extra.zip')] }], 'v0.1.1', v)).toHaveLength(1);
     expect(releaseProblems([{ ...good, draft: true }], 'v0.1.1', v).join()).toMatch(/draft/);
     expect(releaseProblems([], 'v0.1.1', v)).toEqual(['No release for v0.1.1.']);
+  });
+  it('with the phone: the update APK and android-latest.json too; a shop APK on a release is refused', () => {
+    const all = [...expectedFiles(v), ...androidFiles(v)];
+    expect(androidFiles(v)).toEqual(['ArsalSoft-Billing-android-0.1.1.apk', 'android-latest.json']);
+    expect(releaseProblems([{ ...good, assets: all.map(asset) }], 'v0.1.1', v, all)).toEqual([]);
+    expect(releaseProblems([good], 'v0.1.1', v, all)).toHaveLength(1); // the phone files are missing
+    const leaked = [{ ...good, assets: [...all, 'ArsalSoft-Billing-shop01-0.1.1.apk'].map(asset) }];
+    expect(releaseProblems(leaked, 'v0.1.1', v, all).join()).toMatch(/must have exactly/);
+  });
+  it('the workflow builds the phone update APK with the real key only, then checks all five files', () => {
+    const wf = readFileSync('.github/workflows/release.yml', 'utf8');
+    expect(wf).toContain('npm run android:generic');
+    expect(wf).not.toContain('android:shop');
+    expect(wf).toContain('--check-release releases.json "$tag" --with-android');
+    expect(wf).toMatch(/ANDROID_KEYSTORE_BASE64/);
+    const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
+    expect(ci).toContain('runs-on: ubuntu-latest');
+    expect(ci).toContain('npm run android:generic');
   });
   it('the workflow: electron-builder never publishes; one gh release; then the check', () => {
     const wf = readFileSync('.github/workflows/release.yml', 'utf8');
