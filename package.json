@@ -29,7 +29,10 @@
     "shop:block": "node tools/license/shops.mjs block",
     "shop:unblock": "node tools/license/shops.mjs unblock",
     "shop:sign": "node tools/license/shops.mjs sign",
-    "shop:show": "node tools/license/shops.mjs show"
+    "shop:show": "node tools/license/shops.mjs show",
+    "phone:build": "vite build -c vite.phone.config.ts",
+    "android:shop": "tsx scripts/android-build.mjs shop",
+    "android:generic": "tsx scripts/android-build.mjs generic"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
@@ -39,6 +42,14 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/preferences": "^8.0.1",
+    "@noble/ed25519": "^3.3.0",
+    "@noble/hashes": "^2.5.1",
+    "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

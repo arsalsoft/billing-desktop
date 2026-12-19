@@ -1,0 +1,92 @@
+/* The phone layout (360–412 dp wide). Only under html.phone, which only the phone app sets:
+   the desktop never sees these rules. */
+
+html.phone, html.phone body, html.phone #root { height: 100%; }
+html.phone body { font-size: 15px; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+
+/* bottom tab bar */
+html.phone .phone-shell { display: flex; flex-direction: column; height: 100%; }
+html.phone .phone-shell > .content { flex: 1; min-height: 0; overflow: auto; }
+html.phone .tabbar {
+  display: grid; grid-template-columns: repeat(5, 1fr); background: var(--navy);
+  padding-bottom: env(safe-area-inset-bottom); flex-shrink: 0; z-index: 30;
+}
+html.phone .tabbar button {
+  border: 0; background: none; color: #cbd5e1; font-size: 12.5px; font-weight: 600;
+  padding: 12px 2px 13px; min-height: 52px;
+}
+html.phone .tabbar button.active { color: #fff; box-shadow: inset 0 3px 0 var(--blue); }
+html.phone .more-menu {
+  position: fixed; left: 0; right: 0; bottom: calc(52px + env(safe-area-inset-bottom)); top: 0;
+  background: #fff; z-index: 25; overflow: auto; display: flex; flex-direction: column;
+}
+html.phone .more-menu ul { list-style: none; margin: 0; padding: 8px 0; }
+html.phone .more-menu li button {
+  width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none;
+  padding: 15px 18px; font-size: 16px; color: var(--navy);
+}
+html.phone .more-foot { margin-top: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); }
+html.phone .more-foot .backup-dot { color: var(--text, #0f172a); background: none; border: 0; text-align: left; padding: 0; }
+
+/* no keyboard on a phone: no shortcut hints */
+html.phone kbd, html.phone .shortcut-bar { display: none !important; }
+
+/* screens: one column */
+html.phone .screen { padding: 10px 10px 12px; height: auto; min-height: 100%; }
+html.phone .page-header { flex-wrap: wrap; align-items: flex-start; }
+html.phone .page-header h1 { font-size: 19px; }
+html.phone .page-actions, html.phone .row-buttons, html.phone .filters { flex-wrap: wrap; }
+html.phone .row { flex-direction: column; align-items: stretch; }
+html.phone .tiles { grid-template-columns: 1fr 1fr; }
+html.phone .home-grid, html.phone .home-cards, html.phone .panes, html.phone .reports-panes,
+html.phone .form-screen .form-grid, html.phone .payment-body, html.phone .sale-bottom,
+html.phone .close-day-grid, html.phone .pay-grid { display: flex; flex-direction: column; }
+html.phone .pane-left { max-height: 48vh; }
+html.phone .table-wrap { overflow: visible; }
+html.phone .tabs { overflow-x: auto; white-space: nowrap; }
+html.phone .modal { width: 96vw; max-height: 90vh; overflow: auto; padding: 14px; }
+html.phone .btn { min-height: 40px; }
+html.phone input, html.phone select, html.phone textarea { font-size: 16px; }
+
+/* the sale form: one column */
+html.phone .sale-top { display: flex; flex-direction: column; gap: 8px; }
+html.phone .bill-tabs { overflow-x: auto; }
+html.phone .lines-card { overflow: visible; padding: 4px; }
+html.phone table.lines thead { display: none; }
+html.phone table.lines tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+html.phone table.lines td { padding: 0; }
+html.phone table.lines td:nth-child(2) { grid-column: 1 / -1; }
+html.phone table.lines .c-no { display: none; }
+html.phone table.lines .c-num, html.phone table.lines .c-unit { width: auto; }
+
+/* lists as cards: each row a card, each cell "label  value" (labels from src/phone/cards.ts) */
+html.phone table.list { display: block; border: 0; }
+html.phone table.list thead { display: none; }
+html.phone table.list tbody { display: flex; flex-direction: column; gap: 8px; }
+html.phone table.list tr {
+  display: flex; flex-direction: column; background: var(--card, #fff); border: 1px solid var(--line);
+  border-radius: 10px; padding: 8px 12px;
+}
+html.phone table.list td {
+  display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 3px 0; text-align: right; white-space: normal;
+}
+html.phone table.list td::before { content: attr(data-label); color: var(--muted); font-size: 12.5px; text-align: left; flex-shrink: 0; }
+html.phone table.list td[data-label='']::before { content: none; }
+html.phone table.list td:first-child { font-weight: 600; text-align: left; justify-content: flex-start; }
+html.phone table.list tfoot tr { background: #f1f5f9; }
+
+/* lock / first sync */
+html.phone .lock-card { width: 94vw; padding: 20px 16px; }
+html.phone .lock-card h1 { font-size: 19px; }
+html.phone .first-sync .progress { margin: 12px 0; }
+
+/* Home: cards at their own height, one under the other */
+html.phone .home-cards, html.phone .hc-stack { flex: none; }
+html.phone .home-card { overflow: visible; min-height: auto; flex: none; }
+html.phone .hc-split { display: flex; flex-direction: column; align-items: stretch; }
+html.phone .spark { min-height: 56px; height: 64px; flex: none; }
+html.phone .today-strip { flex-wrap: wrap; }
+
+/* the desktop's table ellipsis trick (max-width: 1px) has no table on a card */
+html.phone table.list td.ellipsis { max-width: none; width: auto; white-space: normal; overflow: visible; }
+html.phone table.list tr.sel { border-color: var(--blue); }

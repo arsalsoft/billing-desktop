@@ -1,7 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import type { Statement } from 'better-sqlite3';
 import type { Db } from './open';
-import { ensureDevice } from './open';
+import { ensureDevice } from './core';
 import { DERIVED_COLUMNS, SYNC_COLUMNS, isSyncedTable, type SyncedTable } from './tables';
 import { nowIso } from './time';
 
@@ -127,7 +126,7 @@ export class DataService {
     const now = nowIso();
     const row: Values = {
       ...values,
-      id: (values.id as string | undefined) ?? randomUUID(),
+      id: (values.id as string | undefined) ?? crypto.randomUUID(),
       created_at: now,
       updated_at: now,
       deleted_at: null,

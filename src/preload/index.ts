@@ -46,6 +46,9 @@ contextBridge.exposeInMainWorld('shop', {
     },
   },
   call: (method: string, args: unknown[]) => ipcRenderer.invoke('api', method, args),
+  phones: {
+    makePass: () => ipcRenderer.invoke('phones:makePass'),
+  },
   backup: {
     status: () => ipcRenderer.invoke('backup:status'),
     connect: () => ipcRenderer.invoke('backup:connect'),

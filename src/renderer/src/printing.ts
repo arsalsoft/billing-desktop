@@ -2,6 +2,7 @@
 import type { Paper, ReceiptRequest } from '../../shared/receipt/types';
 import { api } from './api';
 import { useUi } from './ui';
+import { IS_PHONE } from './platform';
 
 export type ReceiptAction = 'print' | 'pdf' | 'share';
 
@@ -56,7 +57,9 @@ export function useReceipts() {
     pdf: (req: ReceiptRequest, paper?: Paper) => run('pdf', req, paper),
     share: (req: ReceiptRequest, paper?: Paper) => run('share', req, paper),
     /** Printing right after a save. */
-    autoPrint: (req: ReceiptRequest) => run('print', req, undefined, true),
+    // The phone has no printer: the shop computer's "print right after save" is not for it
+    // (and must not offer to turn that setting off, which would reach the computer too).
+    autoPrint: (req: ReceiptRequest) => (IS_PHONE ? Promise.resolve(false) : run('print', req, undefined, true)),
     run,
   };
 }

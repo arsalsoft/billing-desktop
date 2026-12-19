@@ -11,6 +11,7 @@ import { currentLang, setLang } from '../i18n';
 import { DateRange, useDateRange } from '../components/DateRange';
 import type { AuditRow } from '../../../db/queries/audit';
 import { useUi } from '../ui';
+import { IS_PHONE } from '../platform';
 import type { LicenseView } from '../../../shared/ipc';
 import { ReceiptTab } from './ReceiptSettings';
 import { DEFAULT_REMINDER, REMINDER_WORDS } from '../../../shared/reminder';
@@ -18,7 +19,7 @@ import { UpdatesAbout } from '../updates';
 import { BackupTab } from './BackupSettings';
 import { Kbd, setShowShortcutLabels, useShowShortcuts } from '../shortcut-labels';
 
-type Tab = 'business' | 'bills' | 'receipt' | 'data' | 'backup' | 'general' | 'users' | 'audit';
+type Tab = 'business' | 'bills' | 'receipt' | 'data' | 'backup' | 'general' | 'users' | 'audit' | 'phones';
 const TABS: { tab: Tab; label: string; key: string }[] = [
   { tab: 'business', label: 'Business', key: '1' },
   { tab: 'bills', label: 'Bills', key: '2' },
@@ -28,7 +29,11 @@ const TABS: { tab: Tab; label: string; key: string }[] = [
   { tab: 'general', label: 'General', key: '6' },
   { tab: 'users', label: 'Users', key: '7' },
   { tab: 'audit', label: 'Audit log', key: '8' },
+  { tab: 'phones', label: 'Phones', key: '9' },
 ];
+
+/** On the phone: printers, old-data import, Drive sign-in and phone passes stay on the shop computer. */
+const PHONE_HIDDEN_TABS: Tab[] = ['receipt', 'data', 'backup', 'phones'];
 
 export function SettingsScreen() {
   const [tab, setTab] = useState<Tab>('business');
@@ -41,12 +46,13 @@ export function SettingsScreen() {
     'alt+6': () => setTab('general'),
     'alt+7': () => setTab('users'),
     'alt+8': () => setTab('audit'),
+    'alt+9': () => setTab('phones'),
   });
   return (
     <div className="screen form-screen">
       <PageHeader title="Settings" />
       <div className="tabs" role="tablist">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !(IS_PHONE && PHONE_HIDDEN_TABS.includes(t.tab))).map((t) => (
           <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
             {t.label} <Kbd>Alt+{t.key}</Kbd>
           </button>
@@ -60,6 +66,7 @@ export function SettingsScreen() {
       {tab === 'general' && <GeneralTab />}
       {tab === 'users' && <UsersTab />}
       {tab === 'audit' && <AuditTab />}
+      {tab === 'phones' && <PhonesTab />}
       <ShortcutBar items={[{ keys: 'Alt+1..8', label: 'tabs' }, { keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
     </div>
   );
@@ -652,3 +659,42 @@ function AuditTab() {
     </div>
   );
 }
+
+/** Settings > Phones: the phone pass ArsalSoft builds into this shop's phone app. */
+function PhonesTab() {
+  const ui = useUi();
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const make = async () => {
+    if (!window.shop.phones) return;
+    setBusy(true);
+    const r = await window.shop.phones.makePass();
+    setBusy(false);
+    if (r.ok) {
+      setSaved(r.path);
+      ui.toast('Phone pass saved', 'ok', { label: 'Show file', run: () => void window.shop.download.showFile(r.path) });
+    } else if (r.error) ui.toast(r.error, 'error');
+  };
+  return (
+    <div className="form-grid">
+      <section className="card narrow">
+        <h2>Phone app</h2>
+        <p>
+          The shop's phones use the same data as this computer, through Google Drive. ArsalSoft builds the shop's phone app with a phone pass
+          made here. Install it on any number of the shop's phones: no sign-in on the phone.
+        </p>
+        <p className="warn-text">
+          The phone pass opens the shop's data. Keep the file private and give it only to ArsalSoft. Never post it or send it to anyone else.
+        </p>
+        <p className="muted small">Google Drive backup must be connected and the first backup finished.</p>
+        <div>
+          <button type="button" className="btn btn-primary" disabled={busy || !window.shop.phones} onClick={() => void make()}>
+            {busy ? 'Saving…' : 'Make phone pass'}
+          </button>
+        </div>
+        {saved && <p className="muted small">Saved: {saved}</p>}
+      </section>
+    </div>
+  );
+}
+

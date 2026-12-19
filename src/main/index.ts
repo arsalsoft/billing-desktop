@@ -10,7 +10,8 @@ import { dialog } from 'electron';
 import { UpdateService } from './update/service';
 import { checkCall, forSalesman, OWNER_ONLY_MESSAGE, type Session } from './permissions';
 import { backupFileName, checkBackupFile, KEEP_DAYS, listBackups, makeLocalBackup, readConfig, restoreLocalBackup, writeConfig } from './local-backup';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { phonePassText } from '../shared/phone-pass';
 import { checkPin, listUsers, loginRequired } from '../db/flows/users';
 import { safetyCopyBeforeMigrate } from './update/safety';
 import type { AppInfo } from '../shared/api-types';
@@ -395,6 +396,33 @@ if (!app.requestSingleInstanceLock()) {
 
     // Second backup (folder / USB drive): owner only
     const ownerOnly = () => (currentSession()?.role === 'salesman' ? OWNER_ONLY_MESSAGE : null);
+
+    // Settings > Phones: the phone pass, saved only to a file the owner picks (never Drive or GitHub)
+    ipcMain.handle('phones:makePass', async (): Promise<{ ok: true; path: string } | { ok: false; error: string }> => {
+      if (!unlocked() || !backup) return { ok: false, error: LOCKED_MESSAGE };
+      const no = ownerOnly();
+      if (no) return { ok: false, error: no };
+      const made = backup.phonePass(license.status.shopId ?? license.shopCode());
+      if (!made.ok) return made;
+      const fileName = `${made.pass.shopId}-phone-pass.json`;
+      // scripts (never the installed app) save without the dialog
+      let target = !app.isPackaged && process.env.ARSALSOFT_DEV_PASS_FILE ? process.env.ARSALSOFT_DEV_PASS_FILE : null;
+      if (!target) {
+        const folder = join(app.getPath('documents'), 'ArsalSoft import');
+        mkdirSync(folder, { recursive: true });
+        const r = win
+          ? await dialog.showSaveDialog(win, {
+              title: 'Save the phone pass (keep it private: it opens the shop data)',
+              defaultPath: join(folder, fileName),
+              filters: [{ name: 'Phone pass', extensions: ['json'] }],
+            })
+          : { canceled: true, filePath: undefined };
+        if (r.canceled || !r.filePath) return { ok: false, error: '' };
+        target = r.filePath;
+      }
+      writeFileSync(target, phonePassText(made.pass), { mode: 0o600 });
+      return { ok: true, path: target };
+    });
     const localStatus = () => {
       const cfg = readConfig(localBackupConfig());
       return { ...cfg, folderFound: !!cfg.folder && existsSync(cfg.folder), files: listBackups(cfg.folder), keepDays: KEEP_DAYS };

@@ -14,6 +14,7 @@ import { SyncStore } from './sync-store';
 import { downloadDaySheets, DriveDownloadError } from './drive-download';
 import { saveDownload } from '../downloads/service';
 import { rangeForFileName } from '../../shared/date-presets';
+import { buildPhonePass } from '../../shared/phone-pass';
 
 const SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000;
 const realFetch: FetchLike = (url, init) => fetch(url, init);
@@ -219,6 +220,20 @@ export class BackupService {
     const r = await downloadDaySheets(this.o.db, this.api, from, to);
     const path = saveDownload(`Google Drive day sheets ${rangeForFileName(from, to)}`, 'xlsx', r.data);
     return { path, days: r.days, missing: r.missing };
+  }
+
+  /** Settings > Phones: the pass this shop's phone app is built with (see src/shared/phone-pass.ts). */
+  phonePass(shopId: string | null) {
+    const token = this.client() ? this.readToken() : null;
+    return buildPhonePass({
+      shopId,
+      shopName: this.o.shopName(),
+      client: this.client(),
+      refreshToken: token?.refreshToken ?? null,
+      folderId: this.store.fileId('root'),
+      spreadsheetId: this.store.fileId('sync_sheet'),
+      now: new Date().toISOString(),
+    });
   }
 
   folderUrl(): string | null {

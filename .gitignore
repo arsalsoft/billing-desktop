@@ -22,3 +22,14 @@ __pycache__/
 *.db-journal
 *.db-wal
 *.db-shm
+
+# phone app outputs (the shop APK carries a phone pass: never commit one)
+dist-phone/
+dist-phone-screens/
+dist-android/
+*.apk
+*.aab
+*-phone-pass.json
+android/app/src/main/assets/shop-pass.json
+*.jks
+*.keystore

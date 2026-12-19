@@ -1,5 +1,6 @@
 import type { DataService } from '../data-service';
 import type { Db } from '../open';
+import { devicePrefix } from '../core';
 
 /**
  * Takes the next number of this device's series for an entry type.
@@ -18,8 +19,11 @@ export function takeNumber(db: Db, ds: DataService, txnType: string): string {
     )
     .get(ds.deviceId, txnType) as { id: string; prefix: string; next_number: number } | undefined;
   if (!series) {
-    const prefix =
-      txnType === 'sale'
+    // A phone has its own series ("M1-1", "M1-2"…) so two devices never give the same number.
+    const own = devicePrefix(db);
+    const prefix = own
+      ? own
+      : txnType === 'sale'
         ? ((db.prepare(`SELECT invoice_prefix FROM business_profile WHERE deleted_at IS NULL LIMIT 1`).get() as
             | { invoice_prefix: string | null }
             | undefined)?.invoice_prefix ?? '')

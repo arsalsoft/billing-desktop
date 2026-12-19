@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { UpdateView } from '../../shared/ipc';
 import { useUi } from './ui';
+import { IS_PHONE } from './platform';
 
 export function useUpdateStatus(): UpdateView | null {
   const [s, setS] = useState<UpdateView | null>(null);
@@ -24,6 +25,17 @@ export function UpdateBanner() {
     }
     void window.shop.update.restart();
   };
+  if (IS_PHONE) {
+    return (
+      <div className="update-banner" role="status">
+        Update ready (version {s.availableVersion}).
+        <button type="button" className="btn btn-small btn-primary" onClick={restart}>
+          Install
+        </button>
+        {s.lastError && <span className="muted small">{s.lastError}</span>}
+      </div>
+    );
+  }
   return (
     <div className="update-banner" role="status">
       Update ready (version {s.availableVersion}): restart to finish.
@@ -44,7 +56,7 @@ export function UpdatesAbout() {
     s.phase === 'disabled' ? 'Updates work in the installed app.'
     : s.phase === 'checking' ? 'Checking…'
     : s.phase === 'downloading' ? `Downloading version ${s.availableVersion}${s.progressPercent !== null ? ` (${s.progressPercent}%)` : ''}…`
-    : s.phase === 'ready' ? `Version ${s.availableVersion} is ready: restart to finish.`
+    : s.phase === 'ready' ? (IS_PHONE ? `Version ${s.availableVersion} is ready: tap Install at the top.` : `Version ${s.availableVersion} is ready: restart to finish.`)
     : 'Up to date.';
   return (
     <>

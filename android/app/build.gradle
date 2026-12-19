@@ -1,0 +1,73 @@
+apply plugin: 'com.android.application'
+
+import groovy.json.JsonSlurper
+
+// Version from the repo's package.json: 0.1.6 -> versionName "0.1.6", versionCode 106.
+def appVersion = new JsonSlurper().parse(file('../../package.json')).version
+def (vMajor, vMinor, vPatch) = appVersion.tokenize('.').collect { it as int }
+
+// Release signing: ArsalSoft's keystore, from outside the repo (never in git):
+//   ARSALSOFT_ANDROID_KEYSTORE, ARSALSOFT_ANDROID_STORE_PASSWORD,
+//   ARSALSOFT_ANDROID_KEY_ALIAS, ARSALSOFT_ANDROID_KEY_PASSWORD
+// Without them, a release build is signed with the throwaway debug key (tests only:
+// such an APK cannot update, or be updated by, one signed with the real key).
+def keystorePath = System.getenv('ARSALSOFT_ANDROID_KEYSTORE')
+def realKey = keystorePath != null && !keystorePath.isEmpty()
+
+android {
+    namespace = "com.arsalsoft.billing"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.arsalsoft.billing"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode vMajor * 10000 + vMinor * 100 + vPatch
+        versionName appVersion
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (realKey) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ARSALSOFT_ANDROID_STORE_PASSWORD')
+                keyAlias System.getenv('ARSALSOFT_ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ARSALSOFT_ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig realKey ? signingConfigs.release : signingConfigs.debug
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+

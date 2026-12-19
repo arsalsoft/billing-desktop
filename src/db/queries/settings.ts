@@ -1,5 +1,6 @@
 import type { AppSettings, BusinessProfile } from '../../shared/api-types';
 import type { Db } from '../open';
+import { toBase64 } from '../bytes';
 
 export const SETTING_KEYS = {
   roundOffDefault: 'sale.round_off_default',
@@ -57,9 +58,9 @@ export function getBusinessProfile(db: Db): BusinessProfile {
   let logo: string | null = null;
   if (p.logo_image_id) {
     const img = db.prepare(`SELECT mime, data FROM images WHERE id = ?`).get(p.logo_image_id) as
-      | { mime: string; data: Buffer }
+      | { mime: string; data: Uint8Array }
       | undefined;
-    if (img) logo = `data:${img.mime};base64,${img.data.toString('base64')}`;
+    if (img) logo = `data:${img.mime};base64,${toBase64(img.data)}`;
   }
   return { id: p.id, version: p.version, name: p.name, phone: p.phone, address: p.address, logoDataUrl: logo };
 }

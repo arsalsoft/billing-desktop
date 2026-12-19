@@ -1,7 +1,8 @@
 // Optional PIN log-in: users with a role (owner or salesman). While there is no active user,
 // nobody logs in and the app works as before (everyone is the owner). PINs are kept only as
 // a salted scrypt hash.
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { scrypt } from '@noble/hashes/scrypt.js';
+import { equalBytes, fromHex, randomHex, toHex } from '../bytes';
 import type { DataService } from '../data-service';
 import type { Db } from '../open';
 import { FlowError, checkVersion, clean } from './common';
@@ -25,7 +26,7 @@ export interface UserInput {
   active: boolean;
 }
 
-export const hashPin = (pin: string, salt: string) => scryptSync(pin, salt, 32).toString('hex');
+export const hashPin = (pin: string, salt: string) => toHex(scrypt(pin, salt, { N: 16384, r: 8, p: 1, dkLen: 32 }));
 
 export function listUsers(db: Db): (UserView & { version: number })[] {
   return (
@@ -55,7 +56,7 @@ export function saveUser(db: Db, ds: DataService, input: UserInput): { id: strin
     if (clash) throw new FlowError(`There is already a user called ${name}.`);
     const existing = ds.get('users', input.id);
     const pinFields = pin ? (() => {
-      const salt = randomBytes(16).toString('hex');
+      const salt = randomHex(16);
       return { pin_salt: salt, pin_hash: hashPin(pin, salt) };
     })() : {};
     if (existing) {
@@ -78,8 +79,6 @@ export function checkPin(db: Db, userId: string, pin: string): UserView | null {
     | { id: string; name: string; role: Role; pin_salt: string; pin_hash: string }
     | undefined;
   if (!u || typeof pin !== 'string' || !/^\d{4,6}$/.test(pin)) return null;
-  const want = Buffer.from(u.pin_hash, 'hex');
-  const got = Buffer.from(hashPin(pin, u.pin_salt), 'hex');
-  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+  if (!equalBytes(fromHex(u.pin_hash), fromHex(hashPin(pin, u.pin_salt)))) return null;
   return { id: u.id, name: u.name, role: u.role, active: true };
 }

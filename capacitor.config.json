@@ -1,0 +1,13 @@
+{
+  "appId": "com.arsalsoft.billing",
+  "appName": "ArsalSoft Billing",
+  "webDir": "dist-phone",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}

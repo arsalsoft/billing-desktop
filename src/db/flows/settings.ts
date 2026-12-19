@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { AppSettings, BusinessProfileInput } from '../../shared/api-types';
 import type { DataService, WriteOptions } from '../data-service';
 import type { Db } from '../open';
@@ -8,12 +7,13 @@ import type { ReceiptSettings } from '../../shared/receipt/types';
 import { withReceiptDefaults } from '../../shared/receipt/types';
 import { nowIso } from '../time';
 import { FlowError, clean } from './common';
+import { fromBase64 } from '../bytes';
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
 /** Saves an image in the local images table and returns its id. */
-export function storeImage(db: Db, mime: string, data: Buffer): string {
-  const id = randomUUID();
+export function storeImage(db: Db, mime: string, data: Uint8Array): string {
+  const id = crypto.randomUUID();
   db.prepare(`INSERT INTO images (id, mime, data, created_at) VALUES (?, ?, ?, ?)`).run(id, mime, data, nowIso());
   return id;
 }
@@ -27,7 +27,7 @@ export function saveBusinessProfile(db: Db, ds: DataService, input: BusinessProf
     else if (typeof input.logoDataUrl === 'string') {
       const m = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(input.logoDataUrl);
       if (!m) throw new FlowError('The logo must be a PNG, JPEG, GIF or WebP image.');
-      const data = Buffer.from(m[2], 'base64');
+      const data = fromBase64(m[2]);
       if (data.length > MAX_LOGO_BYTES) throw new FlowError('The logo is too big (2 MB at most).');
       fields.logo_image_id = storeImage(db, m[1], data);
     }

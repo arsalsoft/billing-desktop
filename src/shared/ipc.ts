@@ -120,6 +120,12 @@ export interface ShopBridge {
     print(request: unknown): Promise<{ ok: boolean; error?: string }>;
     onProgress(cb: (p: DownloadProgress) => void): () => void;
   };
+  /** Settings > Phones (desktop only). error '' = cancelled. */
+  phones?: {
+    makePass(): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
+  };
+  /** 'phone' in the phone app; not set on the desktop. */
+  platform?: 'phone';
   receipt: {
     printers(): Promise<PrinterEntry[]>;
     print(req: ReceiptRequest, opts?: ReceiptCallOptions): Promise<ReceiptResult>;

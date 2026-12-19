@@ -87,6 +87,14 @@ Windows user the shop uses):
 
        scp imported.db "shop01:AppData/Roaming/ArsalSoft Billing/shop-billing.db"
 
+5. Phones (after the first Google Drive backup has finished): Settings > Phones > **Make
+   phone pass**, saved to `Documents\ArsalSoft import\shop01-phone-pass.json`. Copy it to
+   the Mac (keep it private, never in the repo), then build the shop's phone app and send
+   the APK to the shop (see `docs/phone.md`):
+
+       scp "shop01:Documents/ArsalSoft import/shop01-phone-pass.json" ~/arsalsoft-passes/
+       npm run android:shop -- --pass ~/arsalsoft-passes/shop01-phone-pass.json
+
 ## Updates
 
 The installed app checks GitHub for a new version at start and every 4 hours (only when

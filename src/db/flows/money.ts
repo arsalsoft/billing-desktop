@@ -1,6 +1,5 @@
 // Cash and bank: bank accounts, cash added or removed (with a reason), transfers between
 // cash, cheque and bank accounts, and the state of cheques. All through the data service.
-import { randomUUID } from 'node:crypto';
 import type { DataService, Row } from '../data-service';
 import type { Db } from '../open';
 import { FlowError, checkVersion, clean, requireDate } from './common';
@@ -142,7 +141,7 @@ export function setChequeStatus(db: Db, ds: DataService, input: ChequeStatusInpu
       saveMoneyMove(
         db,
         ds,
-        { id: randomUUID(), type: 'transfer', date, amountPaise: t.paid_paise as number, fromTypeId: type.id, toTypeId: input.depositToTypeId, reason: `Cheque ${t.payment_reference ?? t.ref_number ?? ''} deposited`.replace(/\s+/g, ' ').trim() },
+        { id: crypto.randomUUID(), type: 'transfer', date, amountPaise: t.paid_paise as number, fromTypeId: type.id, toTypeId: input.depositToTypeId, reason: `Cheque ${t.payment_reference ?? t.ref_number ?? ''} deposited`.replace(/\s+/g, ' ').trim() },
         t.id,
       );
     }

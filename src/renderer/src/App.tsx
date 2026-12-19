@@ -1,7 +1,7 @@
 import { PRODUCT_NAME } from '../../shared/brand';
 import logo from './assets/logo-dark.png';
 import { dialogOpen, comboOf } from './keys';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BillsScreen } from './screens/Bills';
 import { HomeScreen } from './screens/Home';
 import { ItemForm, ItemScreen, ItemsScreen } from './screens/Items';
@@ -20,15 +20,15 @@ import { AuthGate, useAuth } from './auth';
 import { UpdateBanner } from './updates';
 import { backupDot, useBackupStatus } from './backup';
 import { Kbd } from './shortcut-labels';
+import { IS_PHONE } from './platform';
+import type { BackupStatus } from '../../shared/ipc';
 
 export function App() {
   // Nothing of the shop opens (or is even read) until this computer is activated.
   return (
     <LicenseGate>
       <AuthGate>
-        <UiProvider>
-          <Shell />
-        </UiProvider>
+        <UiProvider>{IS_PHONE ? <PhoneShell /> : <Shell />}</UiProvider>
       </AuthGate>
     </LicenseGate>
   );
@@ -197,3 +197,162 @@ function BackupDot() {
     </button>
   );
 }
+
+// ------------------------------------------------------------------ phone
+
+/** The phone's sync state (the phone bridge adds these to the backup status). */
+type PhoneSync = BackupStatus & { ready: boolean; registered: boolean; progress: { read: number; total: number } | null; billPrefix: string | null };
+
+function usePhoneSync(): PhoneSync | null {
+  const [s, setS] = useState<PhoneSync | null>(null);
+  useEffect(() => {
+    const load = () =>
+      window.shop.backup.status().then((r) => {
+        if (r.ok) setS(r.value as PhoneSync);
+      });
+    load();
+    const t = setInterval(load, 5000);
+    const off = window.shop.backup.onChanged(load);
+    return () => {
+      clearInterval(t);
+      off();
+    };
+  }, []);
+  return s;
+}
+
+/** The phone's bottom tabs; everything else is under More. */
+const PHONE_TABS: { label: string; route: Route; match: Route['name'][] }[] = [
+  { label: 'Home', route: { name: 'home' }, match: ['home'] },
+  { label: 'New sale', route: { name: 'sale' }, match: ['sale'] },
+  { label: 'Parties', route: { name: 'parties' }, match: ['parties', 'party', 'partyForm'] },
+  { label: 'Items', route: { name: 'items' }, match: ['items', 'item', 'itemForm'] },
+];
+
+function PhoneShell() {
+  const ui = useUi();
+  const auth = useAuth();
+  const sync = usePhoneSync();
+  const [more, setMore] = useState(false);
+  const { route } = ui;
+  useEffect(() => {
+    if (!more) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        setMore(false);
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [more]);
+  // Android's back button arrives as Esc: one screen back, as on the desktop.
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !dialogOpen()) uiRef.current.back();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  if (!sync) return <div className="loading">Starting…</div>;
+  if (!sync.ready) return <FirstSync s={sync} />;
+  const go = (r: Route) => {
+    setMore(false);
+    ui.go(r);
+  };
+  const onTab = PHONE_TABS.some((t) => t.match.includes(route.name));
+  return (
+    <div className="phone-shell">
+      <main className="content" key={ui.routeKey}>
+        <UpdateBanner />
+        {!ui.lookups || !ui.settings || !ui.receipt ? (
+          <div className="loading">Loading…</div>
+        ) : !auth.isOwner && OWNER_SCREENS.includes(route.name) ? (
+          <div className="loading">Only the owner can open this screen.</div>
+        ) : (
+          <Screen route={route} />
+        )}
+      </main>
+      {more && <MoreMenu sync={sync} go={go} />}
+      <nav className="tabbar" aria-label="Main">
+        {PHONE_TABS.map((t) => (
+          <button key={t.label} type="button" className={!more && t.match.includes(route.name) ? 'active' : ''} onClick={() => go(t.route)}>
+            {t.label}
+          </button>
+        ))}
+        <button type="button" className={more || !onTab ? 'active' : ''} onClick={() => setMore(!more)}>
+          More
+        </button>
+      </nav>
+    </div>
+  );
+}
+
+function MoreMenu({ sync, go }: { sync: PhoneSync; go: (r: Route) => void }) {
+  const auth = useAuth();
+  const ui = useUi();
+  const dot = backupDot(sync);
+  const items = NAV.filter((n) => (auth.isOwner || !n.ownerOnly) && !PHONE_TABS.some((t) => t.label === n.label));
+  return (
+    <div className="more-menu" role="menu">
+      <ul>
+        {items.map((n) => (
+          <li key={n.label}>
+            <button type="button" onClick={() => go(n.route)}>
+              {n.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="more-foot">
+        <button type="button" className="backup-dot" onClick={() => void window.shop.backup.sendNow()}>
+          <span className={`dot dot-${dot.color}`} /> {dot.text}
+        </button>
+        <div className="muted small">
+          {sync.deviceName}
+          {sync.billPrefix ? ` · bills ${sync.billPrefix}1, ${sync.billPrefix}2…` : ''} · v{ui.info?.version}
+        </div>
+        {auth.user && (
+          <button type="button" className="btn btn-small" onClick={() => auth.logout()}>
+            Log out ({auth.user.name})
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** First open: the phone joins the shop and reads its whole history from Drive once. */
+function FirstSync({ s }: { s: PhoneSync }) {
+  const p = s.progress;
+  const pct = p && p.total ? Math.min(100, Math.floor((p.read / p.total) * 100)) : null;
+  return (
+    <div className="lock-screen">
+      <div className="lock-card first-sync">
+        <h1>Getting the shop's data</h1>
+        {s.state === 'offline' ? (
+          <p>Connect to the internet. The first time, the phone gets the shop's data from Google Drive; after that it also works offline.</p>
+        ) : s.state === 'signed-out' ? (
+          <p className="lock-error">This app's access to the shop's Drive has ended. Call ArsalSoft for a new app.</p>
+        ) : s.state === 'error' ? (
+          <p className="lock-error">{s.lastError ?? 'Something went wrong.'}</p>
+        ) : (
+          <p className="muted">{!s.registered ? 'Joining the shop…' : p ? `${p.read.toLocaleString('en-IN')} of ${p.total.toLocaleString('en-IN')} changes` : 'Reading…'}</p>
+        )}
+        <div className="progress">
+          <div style={{ width: `${pct ?? 0}%` }} />
+        </div>
+        {(s.state === 'offline' || s.state === 'error') && (
+          <button type="button" className="btn btn-primary btn-big" onClick={() => void window.shop.backup.sendNow()}>
+            Try again
+          </button>
+        )}
+        <p className="muted small">Keep the app open until this is done.</p>
+      </div>
+    </div>
+  );
+}
+

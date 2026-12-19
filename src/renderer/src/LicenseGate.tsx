@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { COMPANY } from '../../shared/brand';
 import type { LicenseView } from '../../shared/ipc';
 import { anyUnsavedWork } from './ui';
+import { IS_PHONE } from './platform';
 import logo from './assets/logo-light.png';
 
 
@@ -92,24 +93,30 @@ export function LockScreen({ status, onChange }: { status: LicenseView; onChange
   };
 
   const reason = status.reason ?? 'connect-once';
-  const askCode = reason === 'unknown-shop' || reason === 'connect-once' || !status.shopId;
+  // The phone's shop code comes with the app: nothing to type, no machine code.
+  const askCode = !IS_PHONE && (reason === 'unknown-shop' || reason === 'connect-once' || !status.shopId);
+  const thing = IS_PHONE ? 'phone' : 'computer';
   return (
     <div className="lock-screen">
       <div className="lock-card">
         <img className="lock-logo" src={logo} alt={COMPANY} />
-        <h1>{TITLES[reason] ?? TITLES['not-allowed']}</h1>
+        <h1>{(TITLES[reason] ?? TITLES['not-allowed']).replace('this computer', `this ${thing}`)}</h1>
         {reason === 'connect-once' && <p className="muted">After that the app works without internet too.</p>}
-        {reason === 'not-allowed' && <p className="muted">This computer is not yet on {status.shopName ?? status.shopId}'s list. It opens by itself once ArsalSoft adds it.</p>}
-        {reason === 'unknown-shop' && <p className="muted">ArsalSoft's list has no shop with this shop code for this computer.</p>}
+        {reason === 'not-allowed' && <p className="muted">This {thing} is not yet on {status.shopName ?? status.shopId}'s list. It opens by itself once ArsalSoft adds it.</p>}
+        {reason === 'unknown-shop' && <p className="muted">ArsalSoft's list has no shop with this shop code for this {thing}.</p>}
 
         <div className="lock-code">
-          <span>Machine code</span>
-          <div className="code-row">
-            <code>{status.machineCode}</code>
-            <button type="button" className="btn" onClick={copy}>
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-          </div>
+          {!IS_PHONE && (
+            <>
+              <span>Machine code</span>
+              <div className="code-row">
+                <code>{status.machineCode}</code>
+                <button type="button" className="btn" onClick={copy}>
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            </>
+          )}
           {status.shopId && (
             <>
               <span>Shop code</span>
@@ -121,7 +128,7 @@ export function LockScreen({ status, onChange }: { status: LicenseView; onChange
         </div>
 
         <p className="lock-call">
-          Call {COMPANY}{status.phone ? <>: <b>{status.phone}</b></> : null} and give them {status.shopId ? 'these codes' : 'this machine code'}.
+          Call {COMPANY}{status.phone ? <>: <b>{status.phone}</b></> : null} and give them {IS_PHONE ? 'this shop code' : status.shopId ? 'these codes' : 'this machine code'}.
         </p>
 
         {askCode && (

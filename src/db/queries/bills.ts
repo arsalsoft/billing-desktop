@@ -156,7 +156,7 @@ export function listBills(db: Db, f: BillFilter): BillList {
               ${due} AS duePaise, ${statusExpr} AS status, t.deleted_at AS deletedAt, t.doc_status AS docStatus
        FROM transactions t LEFT JOIN parties p ON p.id = t.party_id
        WHERE ${where}
-       ORDER BY ${f.deleted ? 't.deleted_at DESC' : 't.txn_date DESC, t.txn_time_seconds DESC, t.created_at DESC'}
+       ORDER BY ${f.deleted ? 't.deleted_at DESC' : 't.txn_date DESC, t.txn_time_seconds DESC, t.created_at DESC, t.rowid DESC'}
        LIMIT @limit`,
     )
     .all(params) as BillRow[];

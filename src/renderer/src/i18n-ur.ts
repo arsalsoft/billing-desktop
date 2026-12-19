@@ -826,6 +826,30 @@ export const UR_WORDS: Record<string, string> = {
   'Update ready: restart to finish': 'اپ ڈیٹ تیار: مکمل کرنے کے لیے دوبارہ شروع کریں',
   'Restart now': 'ابھی دوبارہ شروع کریں',
   'Update problem, call ArsalSoft.': 'اپ ڈیٹ میں مسئلہ، ارسل سافٹ کو فون کریں۔',
+
+  // ------------------------------------------------------------ phones
+  'Phones': 'فون',
+  'Phone app': 'فون ایپ',
+  "The shop's phones use the same data as this computer, through Google Drive. ArsalSoft builds the shop's phone app with a phone pass made here. Install it on any number of the shop's phones: no sign-in on the phone.": 'دکان کے فون گوگل ڈرائیو کے ذریعے اسی کمپیوٹر والا ڈیٹا استعمال کرتے ہیں۔ ارسل سافٹ یہاں بنے فون پاس سے دکان کی فون ایپ بناتا ہے۔ اسے دکان کے جتنے فونوں پر چاہیں انسٹال کریں: فون پر سائن ان نہیں۔',
+  "The phone pass opens the shop's data. Keep the file private and give it only to ArsalSoft. Never post it or send it to anyone else.": 'فون پاس سے دکان کا ڈیٹا کھلتا ہے۔ فائل کو محفوظ رکھیں اور صرف ارسل سافٹ کو دیں۔ اسے کبھی پوسٹ نہ کریں نہ کسی اور کو بھیجیں۔',
+  'Google Drive backup must be connected and the first backup finished.': 'گوگل ڈرائیو بیک اپ جڑا ہو اور پہلا بیک اپ مکمل ہو۔',
+  'Make phone pass': 'فون پاس بنائیں',
+  'Phone pass saved': 'فون پاس محفوظ ہو گیا',
+  'This computer has no shop code yet. Call ArsalSoft.': 'اس کمپیوٹر کا ابھی کوئی دکان کوڈ نہیں۔ ارسل سافٹ کو فون کریں۔',
+  'Connect Google Drive first (Settings > Backup).': 'پہلے گوگل ڈرائیو جوڑیں (ترتیبات > بیک اپ)۔',
+  'Wait for the first backup to Google Drive to finish, then try again.': 'گوگل ڈرائیو پر پہلا بیک اپ مکمل ہونے دیں، پھر دوبارہ کوشش کریں۔',
+  'More': 'مزید',
+  "Getting the shop's data": 'دکان کا ڈیٹا آ رہا ہے',
+  'Joining the shop…': 'دکان سے جڑ رہا ہے…',
+  'Reading…': 'پڑھ رہا ہے…',
+  'Keep the app open until this is done.': 'یہ مکمل ہونے تک ایپ کھلی رکھیں۔',
+  "Connect to the internet. The first time, the phone gets the shop's data from Google Drive; after that it also works offline.": 'انٹرنیٹ سے جوڑیں۔ پہلی بار فون گوگل ڈرائیو سے دکان کا ڈیٹا لیتا ہے؛ اس کے بعد انٹرنیٹ کے بغیر بھی چلتا ہے۔',
+  "This app's access to the shop's Drive has ended. Call ArsalSoft for a new app.": 'اس ایپ کی دکان کی ڈرائیو تک رسائی ختم ہو گئی ہے۔ نئی ایپ کے لیے ارسل سافٹ کو فون کریں۔',
+  'Try again': 'دوبارہ کوشش کریں',
+  'Install': 'انسٹال کریں',
+  'Call ArsalSoft to turn this phone on': 'یہ فون چالو کرنے کے لیے ارسل سافٹ کو فون کریں',
+  'This is done on the shop computer.': 'یہ کام دکان کے کمپیوٹر پر ہوتا ہے۔',
+  'Save or close the open bill first, then tap Install.': 'پہلے کھلا بل محفوظ یا بند کریں، پھر انسٹال دبائیں۔',
 };
 
 /** Labels with numbers, dates, names or key names in them. */
