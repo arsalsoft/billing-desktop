@@ -8,6 +8,7 @@ import { Money, PageHeader, ShortcutBar, StatusTag, useRowNav } from '../compone
 import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { useKeys } from '../keys';
+import { CAN } from '../platform';
 import { useReceipts } from '../printing';
 import { Kbd } from '../shortcut-labels';
 import { useAuth } from '../auth';
@@ -108,7 +109,7 @@ export function DocumentsScreen({ tab: initial }: { tab?: BillKind }) {
               {list && rows.length === 0 && (
                 <tr>
                   <td colSpan={6} className="empty">
-                    No {info.plural.toLowerCase()} in this period. New one: Ctrl+N.
+                    No {info.plural.toLowerCase()}{CAN.keyHints ? ' in this period. New one: Ctrl+N.' : ' in this period.'}
                   </td>
                 </tr>
               )}

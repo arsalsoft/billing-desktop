@@ -257,13 +257,13 @@ describe('phone turn-off switch', () => {
 });
 
 describe('desktop-only actions', () => {
-  it('the phone has no download, printing, PDF / share, reminders or computer-only settings; the desktop has them all', async () => {
+  it('the phone has no download, printing, PDF / share, reminders, computer-only settings or key hints; the desktop has them all', async () => {
     const { capabilitiesFor } = await import('../src/renderer/src/platform');
     const desktop = capabilitiesFor(false);
     const phone = capabilitiesFor(true);
     expect(Object.values(desktop).every((v) => v === true)).toBe(true);
     expect(Object.values(phone).every((v) => v === false)).toBe(true);
-    expect(Object.keys(phone).sort()).toEqual(['computerSettings', 'download', 'pdfShare', 'print', 'reminders']);
+    expect(Object.keys(phone).sort()).toEqual(['computerSettings', 'download', 'keyHints', 'pdfShare', 'print', 'reminders']);
   });
 
   it('screens ask the capability list (CAN), never the platform itself', async () => {
@@ -274,5 +274,51 @@ describe('desktop-only actions', () => {
       readdirSync(d).filter((f) => f.endsWith('.tsx') && /\bIS_PHONE\b/.test(readFileSync(join(d, f), 'utf8'))).map((f) => `${d}/${f}`),
     );
     expect(offenders).toEqual([]);
+  });
+
+  it('no key hint is written straight into a box or tooltip (they go through withKeys / keyHint / Kbd)', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const dirs = ['src/renderer/src/screens', 'src/renderer/src/components'];
+    const hint = /(placeholder|title)="[^"]*(\((Ctrl|Alt|Shift|F\d)|Double-click|Ctrl\+|Alt\+)/;
+    const offenders = dirs.flatMap((d) =>
+      readdirSync(d)
+        .filter((f) => f.endsWith('.tsx'))
+        .flatMap((f) => readFileSync(join(d, f), 'utf8').split('\n').filter((l) => hint.test(l)).map((l) => `${d}/${f}: ${l.trim()}`)),
+    );
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe('phone start', () => {
+  it('marks the page as the phone first, so the capability list is right whenever it is read', async () => {
+    const { readFileSync } = await import('node:fs');
+    const main = readFileSync('src/phone/main.tsx', 'utf8');
+    const mark = main.indexOf("document.documentElement.classList.add('phone')");
+    expect(mark).toBeGreaterThan(0);
+    for (const later of ['startTouch()', "import('../renderer/src/ui')", "import('../renderer/src/App')"]) expect(main.indexOf(later)).toBeGreaterThan(mark);
+    expect(readFileSync('src/renderer/src/platform.ts', 'utf8')).toContain("classList.contains('phone')");
+  });
+});
+
+describe('phone taps', () => {
+  const tap = { moved: 2, ms: 120, scrolled: false, onControl: false, cardList: false, wasSelected: false };
+  it('one tap opens a row in a list without a card (Bills, Records, Documents, statements)', async () => {
+    const { rowTap } = await import('../src/phone/touch');
+    expect(rowTap(tap)).toBe('open');
+    expect(rowTap({ ...tap, wasSelected: true })).toBe('open');
+  });
+  it('a list with a card (Parties, Items): the first tap selects and shows the card, a tap on the selected row opens', async () => {
+    const { rowTap } = await import('../src/phone/touch');
+    expect(rowTap({ ...tap, cardList: true })).toBe('select-show-card');
+    expect(rowTap({ ...tap, cardList: true, wasSelected: true })).toBe('open');
+  });
+  it('the end of a swipe, a scroll or a long press opens nothing; a button in a row does its own thing', async () => {
+    const { rowTap, TAP_SLOP_PX, TAP_MAX_MS } = await import('../src/phone/touch');
+    expect(rowTap({ ...tap, moved: TAP_SLOP_PX + 1 })).toBe('nothing');
+    expect(rowTap({ ...tap, scrolled: true })).toBe('nothing');
+    expect(rowTap({ ...tap, cardList: true, wasSelected: true, scrolled: true })).toBe('nothing');
+    expect(rowTap({ ...tap, ms: TAP_MAX_MS + 1 })).toBe('nothing');
+    expect(rowTap({ ...tap, onControl: true })).toBe('select');
   });
 });

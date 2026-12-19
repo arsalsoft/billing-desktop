@@ -2,6 +2,7 @@
 // the keys still work and each one is named in the tooltip of its button instead.
 // Settings > General can show them again. Kept per computer (it is how this screen looks).
 import { Children, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { CAN } from './platform';
 
 const KEY = 'ui.showShortcuts';
 const listeners = new Set<() => void>();
@@ -60,12 +61,14 @@ export function Kbd({ children }: { children: ReactNode }) {
   const keys = keysText(children);
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
+    if (!CAN.keyHints) return; // no keyboard here (the phone): no label and no key in the tooltip
     const parent = ref.current?.parentElement;
     if (!parent) return;
     // remember the element's own title once, so the tooltip never grows on re-render
     if (parent.dataset.ownTitle === undefined) parent.dataset.ownTitle = parent.getAttribute('title') ?? '';
     parent.title = tooltipFor(parent.textContent ?? '', parent.dataset.ownTitle, keys);
   });
+  if (!CAN.keyHints) return null;
   if (show) return <kbd>{children}</kbd>;
   return <span ref={ref} hidden />;
 }

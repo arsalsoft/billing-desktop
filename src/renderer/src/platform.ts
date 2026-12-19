@@ -1,6 +1,8 @@
-// Desktop or phone app. The phone's bridge says 'phone'; the desktop's preload says nothing,
-// so everything on the desktop stays exactly as it was.
-export const IS_PHONE = typeof window !== 'undefined' && window.shop?.platform === 'phone';
+// Desktop or phone app. The phone's bridge says 'phone', and the phone's start marks the page
+// (html.phone) before anything else loads, so this is right even when read before the bridge is
+// up; the desktop's preload says nothing, so everything on the desktop stays exactly as it was.
+export const IS_PHONE =
+  typeof window !== 'undefined' && (window.shop?.platform === 'phone' || document.documentElement.classList.contains('phone'));
 
 /**
  * What this app can do here. The one place that says which actions are desktop-only:
@@ -18,6 +20,8 @@ export interface Capabilities {
   reminders: boolean;
   /** Settings for printers and receipts, old-data import, Google Drive sign-in and phone passes. */
   computerSettings: boolean;
+  /** Keyboard hints: key labels and the key bar, "(Ctrl+F)" in boxes, "Double-click to open". */
+  keyHints: boolean;
 }
 
 export const capabilitiesFor = (phone: boolean): Capabilities => ({
@@ -26,6 +30,13 @@ export const capabilitiesFor = (phone: boolean): Capabilities => ({
   pdfShare: !phone,
   reminders: !phone,
   computerSettings: !phone,
+  keyHints: !phone,
 });
 
 export const CAN: Capabilities = capabilitiesFor(IS_PHONE);
+
+/** "Close this bill (Ctrl+W)" where there is a keyboard; "Close this bill" on the phone. */
+export const withKeys = (text: string, keys: string): string => (CAN.keyHints ? `${text} (${keys})` : text);
+
+/** A hint that only makes sense with a keyboard and mouse ("Double-click to open"), else nothing. */
+export const keyHint = (hint: string): string | undefined => (CAN.keyHints ? hint : undefined);

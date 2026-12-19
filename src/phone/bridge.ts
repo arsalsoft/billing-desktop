@@ -167,7 +167,7 @@ export async function startPhone(o: {
     platform: 'phone',
     appInfo: async () =>
       unlockedNow()
-        ? { productName: PRODUCT_NAME, windowTitle: WINDOW_TITLE, version: __APP_VERSION__, deviceId: info.deviceId, today: isoDate(), dbPath: 'phone' }
+        ? { productName: PRODUCT_NAME, windowTitle: WINDOW_TITLE, version: __APP_VERSION__, deviceId: info.deviceId, today: isoDate(), dbPath: 'On this phone' }
         : (null as never),
     problem: async () => null,
     importOld: async () => ({ ok: false, error: NOT_ON_PHONE }),

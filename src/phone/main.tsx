@@ -8,12 +8,14 @@ import { COMPANY } from '../shared/brand';
 import { appStorage, ShopApp } from './native';
 import { startPhone, type PhoneDev } from './bridge';
 import { startCards } from './cards';
+import { startTouch } from './touch';
 import '../renderer/src/styles.css';
 import './phone.css';
 
 const PASS_KEY = 'phone-pass';
 
 document.documentElement.classList.add('phone');
+startTouch();
 const root: Root = createRoot(document.getElementById('root')!);
 const show = (node: ReactNode) => root.render(<StrictMode>{node}</StrictMode>);
 
@@ -67,6 +69,9 @@ async function start(): Promise<void> {
   // Android's back button works like Esc on the desktop; on Home it puts the app away.
   void CapApp.addListener('backButton', () => {
     const before = location.hash + document.body.innerHTML.length;
+    // an open dialog closes (it hears Esc only from inside, and on the phone nothing in it has the cursor)
+    const dialog = [...document.querySelectorAll('.modal-backdrop .modal')].pop();
+    if (dialog) return void dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     if (document.querySelector('.home-screen') && before === location.hash + document.body.innerHTML.length) void CapApp.minimizeApp();

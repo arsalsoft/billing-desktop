@@ -155,7 +155,15 @@ try {
   await page.waitForSelector('.sale-screen');
   await page.waitForTimeout(400);
   await shot(page, 'new-sale-empty');
-  await page.keyboard.press('Alt+a');
+  // nothing has the cursor when the bill opens: no keyboard, no party list until a box is tapped
+  const quiet = await page.evaluate(() => {
+    const a = document.activeElement;
+    const typing = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement;
+    return !typing && !document.querySelector('.search-list');
+  });
+  note(`  New sale opens with the keyboard down (no box focused, no list open): ${quiet ? 'yes' : 'NO'}`);
+  if (!quiet) process.exitCode = 1;
+  await page.locator('.sale-screen .search-select input').first().click(); // the user taps the party box
   await page.keyboard.type('Test Customer One', { delay: 10 });
   await page.waitForTimeout(300);
   await page.keyboard.press('Enter');
@@ -192,9 +200,23 @@ try {
   await tap(page, 'Parties', '.tabbar');
   await page.waitForSelector('table.list');
   await shot(page, 'parties');
-  await page.locator('table.list tbody tr').filter({ hasText: 'Test Customer One' }).first().click();
-  await page.waitForTimeout(500);
+  // a list with a card: the first tap only selects (the card shows), a tap on it again opens
+  const partyRow = page.locator('.pane-left table.list tbody tr').filter({ hasText: 'Test Customer One' }).first();
+  await partyRow.click();
+  await page.waitForTimeout(600);
+  const firstTap = await page.evaluate(() => ({
+    list: !!document.querySelector('.panes .pane-left table.list'),
+    selected: document.querySelector('.pane-left tbody tr.sel')?.textContent?.includes('Test Customer One') ?? false,
+  }));
+  note(`  Parties: the first tap on a party only selects it: ${firstTap.list && firstTap.selected ? 'yes' : `NO (${JSON.stringify(firstTap)})`}`);
+  if (!(firstTap.list && firstTap.selected)) process.exitCode = 1;
   await shot(page, 'party');
+  await partyRow.click();
+  await page.waitForTimeout(600);
+  const opened = (await page.locator('.page-header h1').first().textContent()) === 'Test Customer One' && !(await page.locator('.panes .pane-left table.list').count());
+  note(`  Parties: a tap on the selected party opens it: ${opened ? 'yes' : 'NO'}`);
+  if (!opened) process.exitCode = 1;
+  await shot(page, 'party-opened');
   await tap(page, 'Items', '.tabbar');
   await page.waitForSelector('table.list');
   await shot(page, 'items');
@@ -203,6 +225,17 @@ try {
   await tap(page, 'Bills', '.more-menu');
   await page.waitForSelector('table.list');
   await shot(page, 'bills');
+  // a list without a card: one tap opens the bill
+  const firstBill = page.locator('table.list tbody tr').first();
+  const firstNo = (await firstBill.locator('td').nth(1).textContent())?.trim();
+  await firstBill.click();
+  const billOpened = await page.waitForSelector('.sale-screen', { timeout: 5_000 }).then(() => true, () => false);
+  note(`  Bills: one tap on bill ${firstNo} opens it: ${billOpened ? 'yes' : 'NO'}`);
+  if (!billOpened) process.exitCode = 1;
+  await shot(page, 'bill-one-tap');
+  const quietBill = await page.evaluate(() => !(document.activeElement instanceof HTMLInputElement) && !document.querySelector('.search-list'));
+  note(`  The opened bill shows with the keyboard down: ${quietBill ? 'yes' : 'NO'}`);
+  if (!quietBill) process.exitCode = 1;
   await tap(page, 'More', '.tabbar');
   await tap(page, 'Reports', '.more-menu');
   await page.waitForTimeout(500);

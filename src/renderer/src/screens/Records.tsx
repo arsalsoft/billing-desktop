@@ -9,6 +9,7 @@ import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
+import { withKeys } from '../platform';
 import { useUi, type Route } from '../ui';
 import { Kbd } from '../shortcut-labels';
 import { billRoute } from '../bill-routes';
@@ -122,7 +123,7 @@ export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } 
       </PageHeader>
       <div className="filters">
         <DateRange value={range} onChange={(v) => { setRange(v); setLimit(PAGE); }} />
-        <input ref={searchRef} className="search" placeholder="Search bill no., party, note (Ctrl+F)" value={search} onChange={(e) => { setSearch(e.target.value); setLimit(PAGE); }} />
+        <input ref={searchRef} className="search" placeholder={withKeys('Search bill no., party, note', 'Ctrl+F')} value={search} onChange={(e) => { setSearch(e.target.value); setLimit(PAGE); }} />
         <label className="field inline party-filter">
           <span>Party</span>
           <SearchSelect<PartyOption>

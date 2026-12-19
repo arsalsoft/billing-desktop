@@ -15,7 +15,7 @@ import { useUi, type Route } from '../ui';
 import { billRoute } from '../bill-routes';
 import { isBillKind } from '../../../shared/bill-kinds';
 import { Kbd } from '../shortcut-labels';
-import { CAN } from '../platform';
+import { CAN, keyHint } from '../platform';
 
 const LAST_KEY = 'reports.last';
 const SHOW = 1500;
@@ -381,7 +381,7 @@ export function ReportTable({ t, rows, onOpen }: { t: ExportTable; rows?: Export
               key={i}
               className={`${typeof r._style === 'string' ? `r-${r._style}` : ''} ${r._open ? 'r-open' : ''}`}
               onDoubleClick={() => open(r._open)}
-              title={r._open ? 'Double-click to open' : undefined}
+              title={r._open ? keyHint('Double-click to open') : undefined}
             >
               {t.columns.map((c) => (
                 <td key={c.key} className={`${numeric(c) ? 'c-num' : ''} ${c.type === 'money' && typeof r[c.key] === 'number' && (r[c.key] as number) < 0 ? 'neg' : ''}`}>

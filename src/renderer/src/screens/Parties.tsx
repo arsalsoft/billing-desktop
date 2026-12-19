@@ -16,7 +16,7 @@ import { useReceipts } from '../printing';
 import type { RecordKind, RecordList, RecordRow } from '../../../db/queries/records';
 import { routeForRecord } from './Records';
 import { Kbd } from '../shortcut-labels';
-import { CAN } from '../platform';
+import { CAN, keyHint } from '../platform';
 import { useAuth } from '../auth';
 
 const TYPE_LABEL: Record<PartyType, string> = { customer: 'Customer', supplier: 'Supplier', both: 'Both' };
@@ -282,7 +282,7 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
             </thead>
             <tbody>
               {list?.rows.map((r) => (
-                <tr key={r.id} onDoubleClick={() => open(r)} title="Double-click to open">
+                <tr key={r.id} onDoubleClick={() => open(r)} title={keyHint('Double-click to open')}>
                   <td>
                     {r.kind === 'opening' ? 'Opening balance' : (TXN_LABELS[r.type] ?? r.type)}
                   </td>

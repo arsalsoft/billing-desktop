@@ -166,8 +166,13 @@ function BusinessTab() {
           <dd className="mono">{ui.info?.deviceId}</dd>
           <dt>Data file</dt>
           <dd className="mono small">{ui.info?.dbPath}</dd>
-          <dt>Machine code</dt>
-          <dd className="mono">{lic?.machineCode}</dd>
+          {/* the phone has no machine code (its licence comes from ArsalSoft's list) */}
+          {lic?.machineCode && (
+            <>
+              <dt>Machine code</dt>
+              <dd className="mono">{lic.machineCode}</dd>
+            </>
+          )}
           <dt>License</dt>
           <dd>
             {lic?.devUnlocked
@@ -455,6 +460,7 @@ function GeneralTab() {
         </div>
         <p className="muted small">The screens change language on this computer. Receipts keep their own language setting.</p>
       </section>
+      {CAN.keyHints && (
       <section className="card">
         <h2>Screen</h2>
         <label className="check">
@@ -465,6 +471,7 @@ function GeneralTab() {
           This is set for this computer only.
         </p>
       </section>
+      )}
     </div>
   );
 }

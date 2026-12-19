@@ -8,6 +8,7 @@ import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { DateField, MoneyField } from '../components/fields';
 import { useKeys } from '../keys';
+import { keyHint } from '../platform';
 import { Kbd } from '../shortcut-labels';
 import { Modal, useUi, type Route } from '../ui';
 import { ReportTable } from './Reports';
@@ -110,7 +111,7 @@ function Accounts() {
                     className={i === nav.sel ? 'sel' : ''}
                     onClick={() => nav.setSel(i)}
                     onDoubleClick={() => a.kind === 'bank' && setDialog({ kind: 'bank', account: a })}
-                    title={a.kind === 'bank' ? 'Double-click or F2 to edit' : undefined}
+                    title={a.kind === 'bank' ? keyHint('Double-click or F2 to edit') : undefined}
                   >
                     <td>
                       <div>{a.name}{a.last4 ? <small className="muted"> …{a.last4}</small> : null}</div>

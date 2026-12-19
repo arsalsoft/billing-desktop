@@ -11,7 +11,7 @@ import { useKeys } from '../keys';
 import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { useUi } from '../ui';
 import { canReceipt, useReceipts, type ReceiptAction } from '../printing';
-import { CAN } from '../platform';
+import { CAN, withKeys } from '../platform';
 import { saleTabs } from '../sale-tabs';
 import { BILL_KINDS, type BillKind } from '../../../shared/bill-kinds';
 import { billRoute } from '../bill-routes';
@@ -1046,7 +1046,7 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
                   </td>
                   <td className="c-num amount">{l.itemId ? formatAmount(lineTotal(l.quantityMilli, l.pricePaise)) : ''}</td>
                   <td className="c-x">
-                    <button type="button" className="icon-btn" title="Remove line (Ctrl+Delete)" tabIndex={-1} onClick={() => removeLine(l.key)}>
+                    <button type="button" className="icon-btn" title={withKeys('Remove line', 'Ctrl+Delete')} tabIndex={-1} onClick={() => removeLine(l.key)}>
                       ×
                     </button>
                   </td>
@@ -1233,7 +1233,7 @@ export function SaleTabs() {
             <button
               type="button"
               className="icon-btn"
-              title="Close this bill (Ctrl+W)"
+              title={withKeys('Close this bill', 'Ctrl+W')}
               tabIndex={-1}
               onClick={(e) => {
                 e.stopPropagation();

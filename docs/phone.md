@@ -18,6 +18,15 @@ meets the desktop in the shop's Google Drive, through the same sync as the deskt
   downloads (Excel), the second backup, the old data import, Google Drive sign-in, phone passes.
   Their buttons are not shown on the phone at all. The one list of these is `CAN` in
   `src/renderer/src/platform.ts`; screens show such a button only when its capability is true.
+  Keyboard hints (key labels, the key bar, "(Ctrl+F)" in boxes, "Double-click to open") are in
+  the same list (`keyHints`): use `withKeys` / `keyHint` / `<Kbd>`, never write a key into a text.
+- Fingers (`src/phone/touch.ts`, the one place for it): one tap on a list row opens it (Bills,
+  Records, Documents, statements, report rows). Lists with a card for the selected row (the left
+  pane of Parties, Items, Cash and bank): the first tap selects and shows the card, a tap on
+  that row again opens it. The end of a swipe never selects or opens. "Opens" is the row's own
+  double-click action. No box gets the cursor by itself on the phone (so no keyboard or party
+  list pops up when a bill opens); a tapped box does, and the next box after it while typing.
+  The back button closes an open dialog first.
 - The phone writes no day sheets in Drive. The desktop does it for the phone: when it reads a
   phone's sales, payments, items or parties from the Sync sheet, it writes them to that date's
   day sheet, with its own (local table `sync_day_queue`: each phone change once, never twice

@@ -261,6 +261,7 @@ export const UR_WORDS: Record<string, string> = {
   Status: 'حالت',
   No: 'کوئی',
   'in this period. New one: Ctrl+N.': 'اس مدت میں نہیں۔ نیا: Ctrl+N',
+  'in this period.': 'اس مدت میں نہیں۔',
 
   // ------------------------------------------------------------ cash & bank
   'Cash and bank accounts': 'نقد اور بینک اکاؤنٹ',
@@ -638,6 +639,7 @@ export const UR_WORDS: Record<string, string> = {
   'Device id': 'ڈیوائس آئی ڈی',
   'Data file': 'ڈیٹا فائل',
   'Machine code': 'مشین کوڈ',
+  'On this phone': 'اس فون پر',
   License: 'لائسنس',
   'Development (not activated)': 'ڈویلپمنٹ (فعال نہیں)',
   Updates: 'اپ ڈیٹس',

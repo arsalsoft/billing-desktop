@@ -103,10 +103,10 @@ export async function widthTour(app: ElectronApplication, page: Page, out: strin
     await page.locator('table.list tbody tr').first().click();
     await page.waitForTimeout(500);
   };
-  /** Opens the first row (a double tap, as on the desktop a double click). */
+  /** Opens the first row (one tap in a list without a card). */
   const openFirstRow = async () => {
     await page.waitForSelector('table.list tbody tr', { timeout: 15_000 });
-    await page.locator('table.list tbody tr').first().dblclick();
+    await page.locator('table.list tbody tr').first().click();
     await page.waitForTimeout(700);
   };
   const more = (label: string) => async () => {
@@ -125,7 +125,8 @@ export async function widthTour(app: ElectronApplication, page: Page, out: strin
       await tap('Close the day', '.home-actions');
     }],
     ['new-sale', async () => {
-      await page.keyboard.press('Escape');
+      // Android's back button: Esc to the open dialog (src/phone/main.tsx)
+      await page.locator('.modal-backdrop .modal').last().dispatchEvent('keydown', { key: 'Escape', bubbles: true });
       await page.waitForTimeout(200);
       await tap('New sale', '.tabbar');
     }],
