@@ -27,6 +27,9 @@ import { ARSALSOFT_PHONE } from '../shared/brand';
 import type { LicenseView } from '../shared/ipc';
 import { BackupService } from './sync/service';
 import { getBusinessProfile } from '../db/queries/settings';
+import { tuneNetwork } from './network';
+
+tuneNetwork();
 
 let db: Db | null = null;
 let ds: DataService | null = null;
