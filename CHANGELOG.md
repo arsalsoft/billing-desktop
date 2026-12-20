@@ -1,5 +1,13 @@
 # Changes
 
+## 0.2.5 (2026-12-20)
+
+- Reports > Item wise profit and loss: average, lowest and highest selling price, and profit per piece for any dates (week, month, year or your own dates), with a search box
+- Tap an item in that report to see each sale of it with its price and profit
+- Items: each item shows its profit this month and its purchase price history
+- Changing a purchase price no longer changes the profit of earlier days
+- Item names are bold on the small printer slip
+
 ## 0.2.4 (2026-12-19)
 
 - The phone link is made by itself once Google Drive is connected: Settings > Phones just shows it is ready
