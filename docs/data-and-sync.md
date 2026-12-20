@@ -162,8 +162,22 @@ phones get these rows by sync). The table is synced; an older app version skips 
 
 Bill wise, Party wise and Item wise profit and Item profit details all use this. Item wise profit
 takes sale returns in the range back off each item (quantity, amount, and quantity x the cost on
-the return date), so its totals = Bill wise profit - returns (shown in its notes). Profit and loss
-values stock at the current purchase price, as Stock summary does.
+the return date), so its totals = Bill wise profit - returns (shown in its notes).
+
+Profit and loss (opening stock the day before the start, closing stock on the end date, and the
+opening stock of items added in the period on each one's date) and the Balance sheet for a date
+value stock at each item's purchase price as it was that day: steps 2 and 3 above, without
+purchase bills. So a price changed later does not move them, and for today they equal Stock
+summary and Home. Stock summary, Home, Low stock and Reorder list show today's stock at the
+current purchase price.
+
+An app version that skipped the rows of a table it did not know reads them once it knows the
+table: the sync store keeps the tables it last read with (`tables_read_with`; none kept = the
+tables before `item_price_history`). When the app knows more, the next pull reads the Sync sheet
+again from the first row up to `last_read_row` and applies only the newly known tables' changes,
+without moving `last_read_row` or queuing anything for the day sheets; then it saves the list.
+If it stops half way it runs again on the next pull. A device that has read nothing yet only
+saves the list.
 
 ## All writes go through the data service
 

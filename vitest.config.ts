@@ -15,6 +15,7 @@ const SHARED_DATA_TESTS = [
   'tests/smart-lists.test.ts',
   'tests/staff.test.ts',
   'tests/sync.test.ts',
+  'tests/catch-up-dated-stock.test.ts',
   'tests/phone-sync.test.ts',
   'tests/item-profit.test.ts',
 ];

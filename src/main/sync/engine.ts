@@ -8,6 +8,7 @@
 import type { DataService } from '../../db/data-service';
 import type { Db } from '../../db/open';
 import { devicePrefix, setDevicePrefix } from '../../db/core';
+import { SYNCED_TABLES, TABLES_BEFORE_PRICE_HISTORY } from '../../db/tables';
 import { nowIso } from '../../db/time';
 import type { BackupStatus } from '../../shared/ipc';
 import { applyRemoteChanges, type ApplyResult } from './apply';
@@ -42,6 +43,10 @@ export interface SyncEngineOptions {
    * joined) and leaves the day sheets to the desktop. Default 'desktop'.
    */
   kind?: 'desktop' | 'phone';
+  /** The synced tables this app version knows. Default SYNCED_TABLES (tests act as an older version). */
+  knownTables?: readonly string[];
+  /** Sync sheet rows read per call. Default PULL_ROWS_PER_CALL. */
+  pullRowsPerCall?: number;
 }
 
 /** Where a first full pull stands (the phone shows it as a progress bar). */
@@ -76,6 +81,12 @@ export class SyncEngine {
   }
   private get device() {
     return this.o.ds.deviceId;
+  }
+  private get known(): readonly string[] {
+    return this.o.knownTables ?? SYNCED_TABLES;
+  }
+  private get batch(): number {
+    return this.o.pullRowsPerCall ?? PULL_ROWS_PER_CALL;
   }
 
   // -------------------------------------------------------------- schedule
@@ -401,6 +412,40 @@ export class SyncEngine {
     this.store.set('phone_days_from_start', '1');
   }
 
+  /**
+   * After an update that knows more synced tables: the rows of those tables already passed by
+   * (skipped as unknown) are read again from the first Sync sheet row up to last_read_row, and
+   * only those tables' changes are applied. last_read_row does not move and nothing goes to the
+   * day sheets again. Stopped half way (offline), it runs again on the next pull; a change
+   * applied twice does nothing. A device that has read nothing yet only keeps the list.
+   */
+  private async catchUpNewTables(sheet: string): Promise<void> {
+    const saved = this.store.get('tables_read_with');
+    let before: readonly string[] = TABLES_BEFORE_PRICE_HISTORY;
+    if (saved) {
+      try {
+        before = JSON.parse(saved) as string[];
+      } catch {
+        /* unreadable: as before the list was kept */
+      }
+    }
+    const fresh = this.known.filter((t) => !before.includes(t));
+    const readUpTo = this.store.getNumber('last_read_row');
+    if (fresh.length && readUpTo > 1) {
+      const known = (t: string) => fresh.includes(t);
+      let read = 0;
+      for (let from = 2; from <= readUpTo; from += this.batch) {
+        const to = Math.min(readUpTo, from + this.batch - 1);
+        const rows = (await this.o.api.getValues(sheet, `changes!A${from}:H${to}`)).filter((r) => known(r[2] ?? ''));
+        const changes = this.readChanges(rows);
+        applyRemoteChanges(this.db, this.o.ds, changes, known);
+        read += changes.length;
+      }
+      this.log(`Read again from the start for new tables: ${fresh.join(', ')}, ${read} rows`);
+    }
+    if (saved !== JSON.stringify(this.known)) this.store.set('tables_read_with', JSON.stringify(this.known));
+  }
+
   /** Other devices' changes in these Sync sheet rows (split changes joined once all parts are read). */
   private readChanges(rows: string[][]): RemoteChange[] {
     const changes: RemoteChange[] = [];
@@ -435,6 +480,7 @@ export class SyncEngine {
     const sheet = await this.o.layout.syncSheet();
     let applied = 0;
     await this.catchUpPhoneDays(sheet);
+    await this.catchUpNewTables(sheet);
     if (this.kind === 'phone' && !this.store.get('last_read_at')) {
       // first open: count the rows once so the phone can show how far it is
       const ids = await this.o.api.getValues(sheet, 'changes!A2:A');
@@ -443,10 +489,11 @@ export class SyncEngine {
     }
     for (;;) {
       const last = Math.max(1, this.store.getNumber('last_read_row'));
-      const rows = await this.o.api.getValues(sheet, `changes!A${last + 1}:H${last + PULL_ROWS_PER_CALL}`);
+      const rows = await this.o.api.getValues(sheet, `changes!A${last + 1}:H${last + this.batch}`);
       if (rows.length === 0) break;
       const changes = this.readChanges(rows);
-      this.lastApply = applyRemoteChanges(this.db, this.o.ds, changes);
+      const known = this.known;
+      this.lastApply = applyRemoteChanges(this.db, this.o.ds, changes, (t) => known.includes(t));
       await this.queueForDaySheets(sheet, changes);
       applied += this.lastApply.applied;
       const read = last + rows.length;
@@ -456,7 +503,7 @@ export class SyncEngine {
         this.progress = { read: read - 1, total: Math.max(this.progress.total, read - 1) };
         this.o.onStatus?.();
       }
-      if (rows.length < PULL_ROWS_PER_CALL) break;
+      if (rows.length < this.batch) break;
     }
     this.progress = null;
     this.store.set('last_read_at', nowIso());

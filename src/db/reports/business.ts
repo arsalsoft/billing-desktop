@@ -8,7 +8,12 @@
 //   item's purchase price today never changes the profit of earlier days.
 // - A bill's discount and round off are shared over its lines by line amount, so item and
 //   category totals add up to bill totals.
-// - Stock value = quantity x the item's purchase price (as Stock summary and Home).
+// - Stock value = quantity x the item's purchase price. Profit and loss (opening and closing
+//   stock, opening stock of items added in the period) and the Balance sheet for a date use the
+//   price as it was that day (item_price_history; before the first row, the first price; no
+//   rows, the current price; purchase bills are not used here), so a price changed later does
+//   not move them, and for today they equal Stock summary and Home. Stock summary, Home, Low
+//   stock and Reorder list show today, at the current purchase price.
 // - Cash = the Cash payment type; entries without a payment type count as cash.
 import type { BalanceFilter, ReportId, ReportParams } from '../../shared/report-catalog';
 import { reportDef } from '../../shared/report-catalog';
@@ -59,11 +64,10 @@ function table(
  */
 export class CostBook {
   private history = new Map<string, { date: string; price: number }[]>();
-  private itemPrices = new Map<string, { date: string; price: number }[]>();
-  private current = new Map<string, number>();
+  private readonly kept: PriceBook;
 
   constructor(db: Db) {
-    for (const r of db.prepare(`SELECT id, purchase_price_paise AS p FROM items`).all() as { id: string; p: number }[]) this.current.set(r.id, r.p);
+    this.kept = new PriceBook(db);
     const rows = db
       .prepare(
         `SELECT l.item_id AS item, t.txn_date AS date, l.price_paise AS price, uc.rate AS rate
@@ -79,17 +83,6 @@ export class CostBook {
       list.push({ date: r.date, price: Math.round(r.rate ? r.price * r.rate : r.price) });
       this.history.set(r.item, list);
     }
-    const kept = db
-      .prepare(
-        `SELECT item_id AS item, effective_from AS date, purchase_price_paise AS price FROM item_price_history
-         WHERE deleted_at IS NULL ORDER BY effective_from, created_at`,
-      )
-      .all() as { item: string; date: string; price: number }[];
-    for (const r of kept) {
-      const list = this.itemPrices.get(r.item) ?? [];
-      list.push({ date: r.date, price: r.price });
-      this.itemPrices.set(r.item, list);
-    }
   }
 
   priceOn(itemId: string | null, date: string): number {
@@ -98,9 +91,38 @@ export class CostBook {
     let price: number | undefined;
     if (list) for (const h of list) if (h.date <= date) price = h.price;
     if (price !== undefined) return price;
-    const kept = this.itemPrices.get(itemId);
+    return this.kept.priceOn(itemId, date);
+  }
+}
+
+/**
+ * The item's own purchase price as it was on a date (item_price_history; before the first row,
+ * the first price it had; no rows, its current price). No purchase bills: stock valued with it
+ * for today equals Stock summary and Home.
+ */
+export class PriceBook {
+  private kept = new Map<string, { date: string; price: number }[]>();
+  private current = new Map<string, number>();
+
+  constructor(db: Db) {
+    for (const r of db.prepare(`SELECT id, purchase_price_paise AS p FROM items`).all() as { id: string; p: number }[]) this.current.set(r.id, r.p);
+    const rows = db
+      .prepare(
+        `SELECT item_id AS item, effective_from AS date, purchase_price_paise AS price FROM item_price_history
+         WHERE deleted_at IS NULL ORDER BY effective_from, created_at`,
+      )
+      .all() as { item: string; date: string; price: number }[];
+    for (const r of rows) {
+      const list = this.kept.get(r.item) ?? [];
+      list.push({ date: r.date, price: r.price });
+      this.kept.set(r.item, list);
+    }
+  }
+
+  priceOn(itemId: string, date: string): number {
+    const kept = this.kept.get(itemId);
     if (kept?.length) {
-      price = kept[0].price; // before the first row: the first price the item had
+      let price = kept[0].price; // before the first row: the first price the item had
       for (const h of kept) if (h.date <= date) price = h.price;
       return price;
     }
@@ -225,11 +247,14 @@ export function stockAt(db: Db, date: string | null): Map<string, number> {
   return new Map(rows.map((r) => [r.id, r.q]));
 }
 
-/** Stock value (at the item's purchase price) at the end of a date. */
-export function stockValueAt(db: Db, date: string | null): number {
+/**
+ * Stock value at the end of a date: each item at its purchase price as it was that day
+ * (PriceBook). No date: today's stock at the current purchase price (as Stock summary).
+ */
+export function stockValueAt(db: Db, date: string | null, prices: PriceBook | null = date ? new PriceBook(db) : null): number {
   const qty = stockAt(db, date);
   const items = db.prepare(`SELECT id, purchase_price_paise AS p FROM items WHERE deleted_at IS NULL`).all() as { id: string; p: number }[];
-  return sum(items, (i) => Math.round(((qty.get(i.id) ?? 0) * i.p) / 1000));
+  return sum(items, (i) => Math.round(((qty.get(i.id) ?? 0) * (date && prices ? prices.priceOn(i.id, date) : i.p)) / 1000));
 }
 
 // ------------------------------------------------------------------- money
@@ -333,17 +358,19 @@ function profitLoss(db: Db, p: ReportParams): ExportTable {
   const purchaseReturns = typeTotal(db, 'purchase_return', p);
   // Opening stock: what was in stock when the period began, plus the opening stock of items
   // added during the period (stock brought in, not earned).
-  const addedInPeriod = (
-    db
-      .prepare(
-        `SELECT COALESCE(SUM(ROUND(a.quantity_milli * i.purchase_price_paise / 1000.0)), 0) AS v FROM stock_adjustments a JOIN items i ON i.id = a.item_id
-         WHERE a.deleted_at IS NULL AND i.deleted_at IS NULL AND a.adjustment_type = 'opening_stock'
-           AND (@from IS NULL OR a.adjustment_date >= @from) AND (@to IS NULL OR a.adjustment_date <= @to)`,
-      )
-      .get({ from: p.from, to: p.to }) as { v: number }
-  ).v;
-  const opening = (p.from ? stockValueAt(db, addDays(p.from, -1)) : 0) + addedInPeriod;
-  const closing = stockValueAt(db, p.to);
+  // Every stock value at the item's purchase price as it was that day (price history), so a
+  // price changed later does not move this period's figures.
+  const prices = new PriceBook(db);
+  const added = db
+    .prepare(
+      `SELECT a.item_id AS item, a.adjustment_date AS date, a.quantity_milli AS qty FROM stock_adjustments a JOIN items i ON i.id = a.item_id
+       WHERE a.deleted_at IS NULL AND i.deleted_at IS NULL AND a.adjustment_type = 'opening_stock'
+         AND (@from IS NULL OR a.adjustment_date >= @from) AND (@to IS NULL OR a.adjustment_date <= @to)`,
+    )
+    .all({ from: p.from, to: p.to }) as { item: string; date: string; qty: number }[];
+  const addedInPeriod = sum(added, (a) => Math.round((a.qty * prices.priceOn(a.item, a.date)) / 1000));
+  const opening = (p.from ? stockValueAt(db, addDays(p.from, -1), prices) : 0) + addedInPeriod;
+  const closing = stockValueAt(db, p.to, prices);
   const expenses = db
     .prepare(
       `SELECT COALESCE(c.name, 'No category') AS name, SUM(t.total_paise) AS amount FROM transactions t
@@ -367,7 +394,7 @@ function profitLoss(db: Db, p: ReportParams): ExportTable {
     { label: 'Net profit', amount: net, _key: 'netProfit', _style: 'total' },
   ];
   return table('profitLoss', p, PARTICULARS, rows, {
-    notes: ['Stock at purchase price', 'Opening stock includes the opening stock of items added in the period', 'Gross profit = sales - returns - purchases + purchase returns - opening stock + closing stock'],
+    notes: ['Stock at the purchase price of that day', 'Opening stock includes the opening stock of items added in the period', 'Gross profit = sales - returns - purchases + purchase returns - opening stock + closing stock'],
   });
 }
 
@@ -485,7 +512,7 @@ function balanceSheet(db: Db, p: ReportParams): ExportTable {
     { label: 'Assets', amount: assets, _style: 'section' },
     { label: 'Cash in hand', amount: cash, _key: 'cash', _style: 'indent' },
     ...others.map((t) => ({ label: t.name, amount: money.get(t.id) ?? 0, _style: 'indent' })),
-    { label: 'Stock value (at purchase price)', amount: stock, _key: 'stock', _style: 'indent' },
+    { label: asOf ? 'Stock value (at the purchase price of that day)' : 'Stock value (at purchase price)', amount: stock, _key: 'stock', _style: 'indent' },
     { label: 'To receive from parties', amount: receivable, _key: 'receivable', _style: 'indent' },
     { label: 'Liabilities', amount: payable, _style: 'section' },
     { label: 'To pay to parties', amount: payable, _key: 'payable', _style: 'indent' },

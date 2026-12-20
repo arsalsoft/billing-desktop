@@ -614,6 +614,7 @@ export const UR_WORDS: Record<string, string> = {
   'Direct expenses (-)': 'براہ راست اخراجات (-)',
   'Net profit': 'خالص منافع',
   'Stock at purchase price': 'اسٹاک خرید قیمت پر',
+  'Stock at the purchase price of that day': 'اسٹاک اُس دن کی خرید قیمت پر',
   'Opening stock includes the opening stock of items added in the period': 'ابتدائی اسٹاک میں اس مدت میں شامل ہونے والی اشیاء کا ابتدائی اسٹاک بھی ہے',
   'Gross profit = sales - returns - purchases + purchase returns - opening stock + closing stock':
     'مجموعی منافع = فروخت - واپسی - خریداری + خریداری واپسی - ابتدائی اسٹاک + اختتامی اسٹاک',
@@ -624,6 +625,7 @@ export const UR_WORDS: Record<string, string> = {
   'Cash = the Cash payment type (entries without a type count as cash)': 'نقد = نقد ادائیگی کا طریقہ (بغیر طریقے کے اندراج نقد شمار)',
   Assets: 'اثاثے',
   'Stock value (at purchase price)': 'اسٹاک کی مالیت (خرید قیمت پر)',
+  'Stock value (at the purchase price of that day)': 'اسٹاک کی مالیت (اُس دن کی خرید قیمت پر)',
   'To receive from parties': 'پارٹیوں سے لینے ہیں',
   Liabilities: 'واجبات',
   'To pay to parties': 'پارٹیوں کو دینے ہیں',

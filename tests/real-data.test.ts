@@ -458,3 +458,57 @@ run('real imported data (copy): profit per item (task 015)', () => {
     expect(api.report('itemProfit', last).totals).toEqual(before);
   });
 });
+
+run('real imported data (copy): Profit and loss at the purchase price of that day (task 015a)', () => {
+  let db: Db;
+  let ds: DataService;
+  let cleanup: () => void;
+  let api: ReturnType<typeof createApi>;
+  beforeAll(() => {
+    const t = tempDir();
+    cleanup = t.cleanup;
+    const copy = join(t.dir, 'copy-015a.db');
+    copyFileSync(source!, copy);
+    db = openDatabase(copy);
+    ds = new DataService(db);
+    api = createApi(db, ds, () => '2026-12-19');
+  });
+  afterAll(() => {
+    db?.close();
+    cleanup?.();
+  });
+  const MONTHS = { November: { from: '2026-11-01', to: '2026-11-30' }, December: { from: '2026-12-01', to: '2026-12-31' } };
+  const pl = (m: { from: string; to: string }) => api.report('profitLoss', m).rows.map((r) => [r.label, r.amount] as [string, number]);
+  const show = (rows: [string, number][]) => rows.filter(([l]) => /stock|profit|^Sale|^Purchase/.test(String(l))).map(([l, a]) => `${l} ${a / 100}`).join('; ');
+
+  it('unchanged by the start-up price history; a price changed today leaves November (and December up to yesterday) as it was', async () => {
+    const { ensurePriceHistory } = await import('../src/db/price-history');
+    const { stockAt } = await import('../src/db/reports/business');
+    const before = Object.fromEntries(Object.entries(MONTHS).map(([n, m]) => [n, pl(m)]));
+    for (const [n, rows] of Object.entries(before)) console.log(`[real data] Profit and loss ${n} before: ${show(rows)}`);
+    ensurePriceHistory(db, ds, '2026-12-19');
+    for (const [n, m] of Object.entries(MONTHS)) expect(pl(m), n).toEqual(before[n]);
+    expect(api.report('profitLoss', MONTHS.December).rows.find((r) => r._key === 'closingStock')!.amount).toBe(api.stockSummary().totalValuePaise);
+    const upToYesterday = pl({ from: '2026-12-01', to: '2026-12-18' });
+
+    const top = api.report('itemProfit', MONTHS.November).rows[0];
+    const id = String(top._open).split(':')[1];
+    const item = api.item(id)!;
+    ds.today = () => '2026-12-19';
+    api.saveItem({
+      id, version: item.version, name: item.name, code: item.code, categoryId: item.categoryId, unitId: item.unitId, salePricePaise: item.salePricePaise,
+      purchasePricePaise: item.purchasePricePaise + 1000, openingStockMilli: item.openingStockMilli ?? 0, openingStockDate: item.openingStockDate ?? '2026-12-19', minStockMilli: item.minStockMilli,
+    });
+    const after = Object.fromEntries(Object.entries(MONTHS).map(([n, m]) => [n, pl(m)]));
+    for (const [n, rows] of Object.entries(after)) console.log(`[real data] Profit and loss ${n} after ${top.item} +Rs 10 today: ${show(rows)}`);
+    expect(after.November).toEqual(before.November);
+    expect(pl({ from: '2026-12-01', to: '2026-12-18' })).toEqual(upToYesterday);
+    // December ends after today: its closing stock is today's stock at today's price (= Stock summary)
+    const moved = Math.round(((stockAt(db, '2026-12-31').get(id) ?? 0) * 1000) / 1000);
+    const dec = new Map(after.December);
+    const decBefore = new Map(before.December);
+    expect(dec.get('Opening stock (-)')).toBe(decBefore.get('Opening stock (-)'));
+    expect(dec.get('Closing stock (+)')! - decBefore.get('Closing stock (+)')!).toBe(moved);
+    expect(dec.get('Closing stock (+)')).toBe(api.stockSummary().totalValuePaise);
+  });
+});

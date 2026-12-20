@@ -29,6 +29,12 @@ export const SYNCED_TABLES = [
 
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 
+/**
+ * The synced tables app versions up to 0.2.4 knew (before item_price_history). A device that kept
+ * no list of the tables it read with (sync store `tables_read_with`) read with these.
+ */
+export const TABLES_BEFORE_PRICE_HISTORY: readonly string[] = SYNCED_TABLES.filter((t) => t !== 'item_price_history');
+
 /** Columns the data service owns. Callers may not set them directly. */
 export const SYNC_COLUMNS = ['id', 'created_at', 'updated_at', 'deleted_at', 'device_id', 'version'] as const;
 
