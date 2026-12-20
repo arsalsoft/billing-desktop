@@ -1,5 +1,10 @@
 # Changes
 
+## 0.2.6 (2026-12-20)
+
+- Profit and loss for past months no longer changes when a purchase price is changed
+- Phones that were on an older version get the full purchase price history once they update, so their profit matches the shop computer
+
 ## 0.2.5 (2026-12-20)
 
 - Reports > Item wise profit and loss: average, lowest and highest selling price, and profit per piece for any dates (week, month, year or your own dates), with a search box
