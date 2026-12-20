@@ -16,6 +16,7 @@ export type ReportId =
   | 'byParty'
   | 'stock'
   | 'itemProfit'
+  | 'itemProfitDetails'
   | 'lowStock'
   | 'itemDetails'
   | 'byCategory'
@@ -38,7 +39,7 @@ export type ReportGroup = 'Transactions' | 'Party' | 'Item / Stock' | 'Business 
 export const REPORT_GROUPS: ReportGroup[] = ['Smart lists', 'Transactions', 'Party', 'Item / Stock', 'Business status', 'Expenses'];
 
 /** What a report asks for above its table. */
-export type ReportInput = 'range' | 'asOf' | 'date' | 'party' | 'item' | 'balanceFilter' | 'account' | 'chequeFilter' | 'dueFilter' | 'bestSort' | 'days';
+export type ReportInput = 'range' | 'asOf' | 'date' | 'party' | 'item' | 'balanceFilter' | 'account' | 'chequeFilter' | 'dueFilter' | 'bestSort' | 'days' | 'itemSearch' | 'profitSort';
 
 export interface ReportDef {
   id: ReportId;
@@ -69,7 +70,8 @@ export const REPORTS: ReportDef[] = [
   { id: 'dueList', group: 'Party', title: 'Due today and overdue', keywords: 'overdue due today late bills reminder', inputs: ['dueFilter'] },
   { id: 'byParty', group: 'Party', title: 'Sale / purchase by party', keywords: 'totals per party', inputs: ['range'] },
   { id: 'stock', group: 'Item / Stock', title: 'Stock summary', keywords: 'stock value quantity inventory', inputs: [] },
-  { id: 'itemProfit', group: 'Item / Stock', title: 'Item wise profit and loss', keywords: 'profit item', inputs: ['range'] },
+  { id: 'itemProfit', group: 'Item / Stock', title: 'Item wise profit and loss', keywords: 'profit item product margin average lowest highest price per unit', inputs: ['range', 'itemSearch', 'profitSort'] },
+  { id: 'itemProfitDetails', group: 'Item / Stock', title: 'Item profit details', keywords: 'profit one item product sale by sale margin', inputs: ['item', 'range'] },
   { id: 'lowStock', group: 'Item / Stock', title: 'Low stock', keywords: 'minimum reorder', inputs: [] },
   { id: 'itemDetails', group: 'Item / Stock', title: 'Item details', keywords: 'in out per day item stock', inputs: ['item', 'range'] },
   { id: 'byCategory', group: 'Item / Stock', title: 'Sale / purchase by item category', keywords: 'category', inputs: ['range'] },
@@ -116,6 +118,10 @@ export interface ReportParams {
   bestSort?: 'amount' | 'quantity';
   /** Slow movers: no sale in this many days (default 60) */
   days?: number;
+  /** Item wise profit: only items with these words in the name */
+  search?: string;
+  /** Item wise profit: order (default profit) */
+  profitSort?: 'profit' | 'qty' | 'pct';
   /** Today's date (filled in by the app) */
   today?: string;
 }

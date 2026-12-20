@@ -30,7 +30,8 @@ export function compareVersions(a: Stamp, b: Stamp): number {
   return 0;
 }
 
-export function applyRemoteChanges(db: Db, ds: DataService, changes: RemoteChange[]): ApplyResult {
+/** `known`: the tables this app version has (an older version skips the rows of newer tables). */
+export function applyRemoteChanges(db: Db, ds: DataService, changes: RemoteChange[], known: (table: string) => boolean = isSyncedTable): ApplyResult {
   const result: ApplyResult = { applied: 0, skipped: 0, conflicts: 0, unknownTables: 0 };
   if (changes.length === 0) return result;
   const parties = new Set<string>();
@@ -67,7 +68,7 @@ export function applyRemoteChanges(db: Db, ds: DataService, changes: RemoteChang
   try {
     db.transaction(() => {
       for (const c of changes) {
-        if (!isSyncedTable(c.table)) {
+        if (!known(c.table) || !isSyncedTable(c.table)) {
           result.unknownTables++;
           continue;
         }

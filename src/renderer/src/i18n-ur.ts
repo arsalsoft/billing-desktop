@@ -558,6 +558,31 @@ export const UR_WORDS: Record<string, string> = {
   'Sold qty': 'فروخت تعداد',
   "Sales include each bill's discount, shared over its lines (totals equal Bill wise profit)": 'فروخت میں ہر بل کی رعایت اس کی لائنوں پر تقسیم ہے (کل بل وار منافع کے برابر)',
   "Amounts include each bill's discount, shared over its lines": 'رقموں میں ہر بل کی رعایت اس کی لائنوں پر تقسیم ہے',
+  // profit per item (task 015)
+  'Item profit details': 'آئٹم منافع کی تفصیل',
+  'Average sale price': 'اوسط فروخت قیمت',
+  Lowest: 'سب سے کم',
+  Highest: 'سب سے زیادہ',
+  'Cost per unit': 'فی یونٹ لاگت',
+  'Profit per unit': 'فی یونٹ منافع',
+  'Sale price per unit': 'فی یونٹ فروخت قیمت',
+  'Profit this month': 'اس مہینے کا منافع',
+  'Purchase price history': 'خرید قیمت کی تاریخ',
+  'Profit…': 'منافع…',
+  'Find an item': 'آئٹم تلاش کریں',
+  'By profit': 'منافع کے حساب سے',
+  'By quantity sold': 'فروخت تعداد کے حساب سے',
+  'By profit %': 'منافع % کے حساب سے',
+  "Sales include each bill's discount, shared over its lines. Prices per unit are after that discount.":
+    'فروخت میں ہر بل کی رعایت اس کی لائنوں پر تقسیم ہے۔ فی یونٹ قیمتیں اس رعایت کے بعد ہیں۔',
+  'Cost = quantity x purchase price on the bill date (last purchase on or before it, else the item purchase price as it was that day).':
+    'لاگت = تعداد x بل کی تاریخ پر خرید قیمت (اس دن یا پہلے کی آخری خریداری، ورنہ اس دن آئٹم کی خرید قیمت)۔',
+  'Sale returns in these dates take their quantity, amount and cost (on the return date) back off the item.':
+    'ان تاریخوں کی فروخت واپسی اپنی تعداد، رقم اور لاگت (واپسی کی تاریخ پر) آئٹم سے کم کرتی ہے۔',
+  "Sale price per unit is after the bill's discount share.": 'فی یونٹ فروخت قیمت بل کی رعایت کے حصے کے بعد ہے۔',
+  'Cost per unit = purchase price on the bill date (last purchase on or before it, else the item purchase price as it was that day).':
+    'فی یونٹ لاگت = بل کی تاریخ پر خرید قیمت (اس دن یا پہلے کی آخری خریداری، ورنہ اس دن آئٹم کی خرید قیمت)۔',
+  'Sale returns take their quantity, amount and cost back off.': 'فروخت واپسی اپنی تعداد، رقم اور لاگت کم کرتی ہے۔',
   'Short by': 'کمی',
   'Low = stock at or below the minimum': 'کم = اسٹاک کم از کم پر یا اس سے نیچے',
   'Bought qty': 'خرید تعداد',
@@ -858,6 +883,13 @@ export const UR_WORDS: Record<string, string> = {
 
 /** Labels with numbers, dates, names or key names in them. */
 export const UR_PATTERNS: Pattern[] = [
+  // item card: "from 20/12/2026"; Item profit details: "Item: Soap"; Item wise profit: 'Items with "soap" in the name'
+  [/^from (\d{2}\/\d{2}\/\d{4})$/, (m) => `${m[1]} سے`],
+  [/^Item: (.+)$/, (m) => `آئٹم: ${m[1]}`],
+  [/^Items with "(.+)" in the name$/, (m) => `نام میں "${m[1]}" والے آئٹم`],
+  // Item wise profit: how the totals tie to Bill wise profit (numbers stay)
+  [/^All items: sales (.+) = Bill wise profit sales (.+) - returns (.+); cost (.+) = (.+) - (.+); profit (.+) = (.+) - (.+)\.$/,
+    (m) => `تمام آئٹم: فروخت ${m[1]} = بل وار منافع کی فروخت ${m[2]} - واپسی ${m[3]}؛ لاگت ${m[4]} = ${m[5]} - ${m[6]}؛ منافع ${m[7]} = ${m[8]} - ${m[9]}۔`],
   // Settings > Phones: "Phone pass: ready (made 19/12/2026 15:30)"
   [/^Phone pass: ready \(made (.+)\)$/, (m) => `فون پاس: تیار (${m[1]} کو بنا)`],
   // "▼ 85.5% vs the period before"

@@ -7,6 +7,7 @@ import { REPORTS, REPORT_GROUPS, reportDef, searchReports, type BalanceFilter, t
 import { api } from '../api';
 import { ShortcutBar } from '../components/common';
 import { DateRange, useDateRange } from '../components/DateRange';
+import { presetRange, type Preset } from '../../../shared/date-presets';
 import { DownloadButton } from '../components/Download';
 import { DateField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
@@ -21,7 +22,7 @@ const LAST_KEY = 'reports.last';
 const SHOW = 1500;
 
 /** Reports: the list on the left (grouped, with a search box), the chosen report on the right. */
-export function ReportsScreen({ tab, dueFilter }: { tab?: ReportId; dueFilter?: 'overdue' | 'today' | 'both' } = {}) {
+export function ReportsScreen({ tab, dueFilter, itemId, preset }: { tab?: ReportId; dueFilter?: 'overdue' | 'today' | 'both'; itemId?: string; preset?: Preset } = {}) {
   const ui = useUi();
   const [search, setSearch] = useState('');
   const [id, setId] = useState<ReportId>(() => {
@@ -104,7 +105,7 @@ export function ReportsScreen({ tab, dueFilter }: { tab?: ReportId; dueFilter?: 
             {found.length === 0 && <li className="muted empty">No report found.</li>}
           </ul>
         </section>
-        <ReportView key={id} id={id} dueFilter={id === tab ? dueFilter : undefined} />
+        <ReportView key={id} id={id} dueFilter={id === tab ? dueFilter : undefined} itemId={id === tab ? itemId : undefined} preset={id === tab ? preset : undefined} />
       </div>
       <ShortcutBar
         items={[
@@ -122,10 +123,17 @@ export function ReportsScreen({ tab, dueFilter }: { tab?: ReportId; dueFilter?: 
 }
 
 /** One report: its inputs, Download / Print, and the table. */
-function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: 'overdue' | 'today' | 'both' }) {
+function ReportView({ id, dueFilter: initialDue, itemId, preset }: { id: ReportId; dueFilter?: 'overdue' | 'today' | 'both'; itemId?: string; preset?: Preset }) {
   const ui = useUi();
   const def = reportDef(id);
-  const [range, setRange] = useDateRange('reports', 'this_month');
+  const [savedRange, setRange] = useDateRange('reports', 'this_month');
+  // opened for one item from its card: This month (changeable); the range is not saved until changed
+  const [startRange, setStartRange] = useState(() => (preset ? presetRange(preset) : null));
+  const range = startRange ?? savedRange;
+  const changeRange = (v: typeof savedRange) => {
+    setStartRange(null);
+    setRange(v);
+  };
   const [date, setDate] = useState(isoDate);
   const [party, setParty] = useState<PartyOption | null>(null);
   const [partyText, setPartyText] = useState('');
@@ -136,6 +144,17 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
   const [chequeFilter, setChequeFilter] = useState<'all' | 'open' | 'deposited' | 'cleared'>('all');
   const [dueFilter, setDueFilter] = useState<'overdue' | 'today' | 'both'>(initialDue ?? 'overdue');
   const [bestSort, setBestSort] = useState<'amount' | 'quantity'>('amount');
+  const [itemSearch, setItemSearch] = useState('');
+  const [profitSort, setProfitSort] = useState<'profit' | 'qty' | 'pct'>('profit');
+  // the item asked for (Item profit details from a row or an item card)
+  useEffect(() => {
+    if (!itemId) return;
+    void api.item(itemId).then((i) => {
+      if (!i) return;
+      setItem(i as unknown as ItemOption);
+      setItemText(i.name);
+    });
+  }, [itemId]);
   const [days, setDays] = useState(60);
   const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
@@ -161,6 +180,8 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
     dueFilter,
     bestSort,
     days,
+    search: itemSearch,
+    profitSort,
   };
   const waitingFor =
     needs('party') && !party ? 'Pick a party above.' : needs('item') && !item ? 'Pick an item above.' : needs('account') && !accountId ? 'Pick an account above.' : null;
@@ -179,7 +200,7 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
     return () => {
       live = false;
     };
-  }, [id, range.from, range.to, date, party?.id, item?.id, balanceFilter, accountId, chequeFilter, dueFilter, bestSort, days, waitingFor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, range.from, range.to, date, party?.id, item?.id, balanceFilter, accountId, chequeFilter, dueFilter, bestSort, days, itemSearch, profitSort, waitingFor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const request = () => ({ kind: 'report', id, params });
   const print = async () => {
@@ -198,6 +219,8 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
       expense: { name: 'expense', id: entryId },
       party: { name: 'parties', id: entryId },
       item: { name: 'items', id: entryId },
+      // a row of Item wise profit: that item, sale by sale, for the same dates
+      itemProfit: { name: 'reports', tab: 'itemProfitDetails', itemId: entryId },
     };
     if (routes[kind]) ui.go(routes[kind]);
     else if (isBillKind(kind)) ui.go(billRoute(kind, entryId));
@@ -212,7 +235,7 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
           <small className="muted">{t?.rangeText}</small>
         </div>
         <div className="report-inputs">
-          {needs('range') && <DateRange value={range} onChange={setRange} />}
+          {needs('range') && <DateRange value={range} onChange={changeRange} />}
           {needs('asOf') && (
             <label className="field inline">
               <span>As of</span>
@@ -283,6 +306,22 @@ function ReportView({ id, dueFilter: initialDue }: { id: ReportId; dueFilter?: '
               <select value={bestSort} onChange={(e) => setBestSort(e.target.value as typeof bestSort)}>
                 <option value="amount">By amount</option>
                 <option value="quantity">By quantity</option>
+              </select>
+            </label>
+          )}
+          {needs('itemSearch') && (
+            <label className="field inline">
+              <span>Item</span>
+              <input className="search" value={itemSearch} placeholder="Find an item" onChange={(e) => setItemSearch(e.target.value)} />
+            </label>
+          )}
+          {needs('profitSort') && (
+            <label className="field inline">
+              <span>Sort</span>
+              <select value={profitSort} onChange={(e) => setProfitSort(e.target.value as typeof profitSort)}>
+                <option value="profit">By profit</option>
+                <option value="qty">By quantity sold</option>
+                <option value="pct">By profit %</option>
               </select>
             </label>
           )}
@@ -365,7 +404,7 @@ export function ReportTable({ t, rows, onOpen }: { t: ExportTable; rows?: Export
   const open = onOpen ?? (() => undefined);
   return (
     <div className="table-wrap">
-      <table className="list report-table">
+      <table className={`list report-table${t.columns.length > 10 ? ' wide' : ''}${t.columns[0]?.type === 'text' ? ' name-first' : ''}`}>
         <thead>
           <tr>
             {t.columns.map((c) => (

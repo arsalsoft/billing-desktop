@@ -88,18 +88,20 @@ describe('legacy import', () => {
       const synced = [
         'business_profile', 'units', 'unit_conversions', 'item_categories', 'items', 'party_groups', 'parties', 'party_addresses',
         'expense_categories', 'payment_types', 'payment_terms', 'custom_fields', 'extra_charges', 'transactions',
-        'transaction_lines', 'stock_adjustments', 'party_item_rates', 'settings',
+        'transaction_lines', 'stock_adjustments', 'party_item_rates', 'settings', 'item_price_history',
       ];
       let rows = 0;
       for (const t of synced) {
         const n = one(db, `SELECT COUNT(*) n FROM ${t}`).n;
         expect(n, t).toBeGreaterThan(0);
-        const ours = t === 'settings'; // made by the import, not copied rows
+        const ours = t === 'settings' || t === 'item_price_history'; // made by the import, not copied rows
         expect(one(db, `SELECT COUNT(*) n FROM ${t} WHERE ${ours ? '0' : 'legacy_id IS NULL'} OR length(id) <> 36`).n, t).toBe(0);
         rows += n;
       }
       expect(one(db, 'SELECT COUNT(*) n FROM sync_outbox WHERE is_initial_load = 1 AND operation = \'insert\'').n).toBe(rows);
       expect(summary.outboxRows).toBe(one(db, 'SELECT COUNT(*) n FROM sync_outbox WHERE is_initial_load = 1').n);
+      // each imported item has its purchase price in the price history
+      expect(one(db, 'SELECT COUNT(*) n FROM items i WHERE NOT EXISTS (SELECT 1 FROM item_price_history h WHERE h.item_id = i.id AND h.purchase_price_paise = i.purchase_price_paise)').n).toBe(0);
     } finally {
       db.close();
     }

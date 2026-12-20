@@ -4,6 +4,7 @@ import type { ReceiptSettings } from '../../shared/receipt/types';
 import { api } from './api';
 import { saleTabs } from './sale-tabs';
 import type { ReportId } from '../../shared/report-catalog';
+import type { Preset } from '../../shared/date-presets';
 import type { BillKind } from '../../shared/bill-kinds';
 import type { RecordKind } from '../../db/queries/records';
 import { Kbd } from './shortcut-labels';
@@ -27,7 +28,14 @@ export type Route =
   | { name: 'item'; id: string }
   | { name: 'itemForm'; id?: string }
   | { name: 'bills'; tab?: BillsTab }
-  | { name: 'reports'; tab?: ReportId; dueFilter?: 'overdue' | 'today' | 'both' }
+  | {
+      name: 'reports';
+      tab?: ReportId;
+      dueFilter?: 'overdue' | 'today' | 'both';
+      /** Item profit details: the item, and the range to start with (else the last one used) */
+      itemId?: string;
+      preset?: Preset;
+    }
   | { name: 'settings' };
 
 export type BillsTab = 'sale' | 'purchase' | 'payment_in' | 'payment_out' | 'deleted';

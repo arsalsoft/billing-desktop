@@ -16,6 +16,7 @@ const SHARED_DATA_TESTS = [
   'tests/staff.test.ts',
   'tests/sync.test.ts',
   'tests/phone-sync.test.ts',
+  'tests/item-profit.test.ts',
 ];
 
 const common = {

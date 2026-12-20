@@ -115,6 +115,7 @@ html.phone .sum-box .money { font-size: 16px; }
 html.phone .pane-left { max-height: none; }
 html.phone .pane-left .table-wrap { flex: none; height: 44vh; min-height: 160px; overflow: auto; }
 html.phone .party-card .item-facts { grid-row: auto; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+html.phone .party-card .item-profit .item-facts { grid-template-columns: 1fr 1fr 1fr; }
 
 /* cards that hold a list or the bill lines grow with them (the page scrolls, not the card), so
    nothing after them (totals, the note) is drawn over their last rows */

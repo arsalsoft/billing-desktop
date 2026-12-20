@@ -40,7 +40,7 @@ describe('the report list', () => {
   it('five groups, every report in one, and a search box', () => {
     expect(new Set(REPORTS.map((r) => r.group))).toEqual(new Set(REPORT_GROUPS));
     expect(new Set(REPORTS.map((r) => r.id)).size).toBe(REPORTS.length);
-    expect(searchReports('profit').map((r) => r.id)).toEqual(['billProfit', 'partyProfit', 'itemProfit', 'profitLoss']);
+    expect(searchReports('profit').map((r) => r.id)).toEqual(['billProfit', 'partyProfit', 'itemProfit', 'itemProfitDetails', 'profitLoss']);
     expect(searchReports('p&l').map((r) => r.id)).toEqual(['profitLoss']);
     expect(searchReports('  ')).toHaveLength(REPORTS.length);
   });

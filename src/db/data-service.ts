@@ -3,6 +3,8 @@ import type { Db } from './open';
 import { ensureDevice } from './core';
 import { DERIVED_COLUMNS, SYNC_COLUMNS, isSyncedTable, type SyncedTable } from './tables';
 import { nowIso } from './time';
+import { isoDate } from '../shared/format';
+import { notePurchasePrice } from './price-history';
 
 export type Row = Record<string, unknown> & { id: string; version: number };
 export type Values = Record<string, unknown>;
@@ -20,7 +22,7 @@ export interface Actor {
 }
 
 /** Tables whose changes are not written to the audit log. */
-const NOT_AUDITED = new Set(['audit_log', 'number_series']);
+const NOT_AUDITED = new Set(['audit_log', 'number_series', 'item_price_history']);
 
 /** A short name for a changed row: "sale 3614", "Test Customer", "sale.round_off_default". */
 function rowSummary(table: string, row: Record<string, unknown>): string {
@@ -53,6 +55,8 @@ export class DataService {
    * (no PINs set up), written as "Owner".
    */
   actor: Actor | null = null;
+  /** The shop day a purchase price change holds from (item_price_history). Tests set it. */
+  today: () => string = () => isoDate();
   private readonly columnCache = new Map<string, Set<string>>();
   private readonly stmtCache = new Map<string, Statement<any[], unknown>>();
   private readonly listeners = new Set<() => void>();
@@ -142,6 +146,8 @@ export class DataService {
       this.writeOutbox(table, saved, 'insert', opts);
       if (table === 'settings') this.audit('settings', table, saved, null, saved, ['key', 'value'], opts);
       if (table === 'users') this.audit('settings', table, saved, null, saved, ['name', 'role', 'active'], opts);
+      // every purchase price an item gets is kept with its date (profit of past days stays)
+      if (table === 'items' && 'purchase_price_paise' in values) notePurchasePrice(this.db, this, saved, null, this.today(), opts);
       return saved;
     });
   }
@@ -162,6 +168,9 @@ export class DataService {
       this.writeOutbox(table, saved, 'update', opts);
       const changed = names.filter((n) => current[n] !== saved[n]);
       if (changed.length) this.audit(table === 'settings' || table === 'users' ? 'settings' : 'edit', table, saved, current, saved, changed, opts);
+      if (table === 'items' && changed.includes('purchase_price_paise')) {
+        notePurchasePrice(this.db, this, saved, current.purchase_price_paise as number, this.today(), opts);
+      }
       return saved;
     });
   }

@@ -84,6 +84,7 @@ describe('data service writes', () => {
       day_closings: { closing_date: '2026-01-01', expected_paise: 0, counted_paise: 0, difference_paise: 0, user_name: 'Owner', closed_at: '2026-01-01T00:00:00Z' },
       number_series: { owner_device_id: ds.deviceId, txn_type: 'sale', next_number: 1 },
       settings: { key: 'some.key', value: '1' },
+      item_price_history: { item_id: item.id, purchase_price_paise: 100, effective_from: '2026-01-01' },
     };
     const created = [unit, unit2, party, item, txn];
     for (const [table, values] of Object.entries(samples)) created.push(ds.insert(table as any, values));

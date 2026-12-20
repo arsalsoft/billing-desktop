@@ -160,6 +160,20 @@ export async function widthTour(app: ElectronApplication, page: Page, out: strin
       await page.waitForTimeout(600);
       await page.locator('.report-title').first().scrollIntoViewIfNeeded();
     }],
+    ['item-profit', async () => {
+      await more('Reports')();
+      await page.locator('.report-list li li', { hasText: 'Item wise profit and loss' }).first().click();
+      await page.waitForSelector('.report-table tbody tr', { timeout: 15_000 });
+      await page.waitForTimeout(400);
+      await page.locator('.report-title').first().scrollIntoViewIfNeeded();
+    }],
+    ['item-profit-details', async () => {
+      // one tap on an item opens its profit, sale by sale
+      await page.locator('.report-table tbody tr').first().click();
+      await page.waitForSelector('text=Item profit details', { timeout: 15_000 });
+      await page.waitForTimeout(600);
+      await page.locator('.report-title').first().scrollIntoViewIfNeeded();
+    }],
     ['settings', more('Settings')],
   ];
   for (const width of PHONE_WIDTHS) {

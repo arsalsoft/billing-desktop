@@ -3,14 +3,16 @@
 //
 // Rules used by several reports:
 // - Cost of a sold line = quantity (in the item's unit) x the item's purchase price on the bill
-//   date: the last purchase price on or before that date, else the item's purchase price.
+//   date: the last purchase price on or before that date, else the item's purchase price as it
+//   was on that date (item_price_history), else its current purchase price. So changing an
+//   item's purchase price today never changes the profit of earlier days.
 // - A bill's discount and round off are shared over its lines by line amount, so item and
 //   category totals add up to bill totals.
 // - Stock value = quantity x the item's purchase price (as Stock summary and Home).
 // - Cash = the Cash payment type; entries without a payment type count as cash.
 import type { BalanceFilter, ReportId, ReportParams } from '../../shared/report-catalog';
 import { reportDef } from '../../shared/report-catalog';
-import { addDays, formatDate, formatMoney, isoDate } from '../../shared/format';
+import { addDays, formatAmount, formatDate, formatMoney, isoDate } from '../../shared/format';
 import { rangeForFileName } from '../../shared/date-presets';
 import type { Cell, ExportColumn, ExportTable } from '../exports';
 import { balanceEffectSql, baseQtySql, stockEffectSql } from '../ledger';
@@ -50,9 +52,14 @@ function table(
 
 // ------------------------------------------------------------------ costs
 
-/** Purchase price of an item on a date: the last purchase on or before it, else the item's price. */
+/**
+ * Purchase price of an item on a date: the last purchase bill on or before it, else the item's
+ * purchase price as it was that day (its price history; before the first row, the first price
+ * it had), else its current purchase price.
+ */
 export class CostBook {
   private history = new Map<string, { date: string; price: number }[]>();
+  private itemPrices = new Map<string, { date: string; price: number }[]>();
   private current = new Map<string, number>();
 
   constructor(db: Db) {
@@ -72,6 +79,17 @@ export class CostBook {
       list.push({ date: r.date, price: Math.round(r.rate ? r.price * r.rate : r.price) });
       this.history.set(r.item, list);
     }
+    const kept = db
+      .prepare(
+        `SELECT item_id AS item, effective_from AS date, purchase_price_paise AS price FROM item_price_history
+         WHERE deleted_at IS NULL ORDER BY effective_from, created_at`,
+      )
+      .all() as { item: string; date: string; price: number }[];
+    for (const r of kept) {
+      const list = this.itemPrices.get(r.item) ?? [];
+      list.push({ date: r.date, price: r.price });
+      this.itemPrices.set(r.item, list);
+    }
   }
 
   priceOn(itemId: string | null, date: string): number {
@@ -79,7 +97,14 @@ export class CostBook {
     const list = this.history.get(itemId);
     let price: number | undefined;
     if (list) for (const h of list) if (h.date <= date) price = h.price;
-    return price ?? this.current.get(itemId) ?? 0;
+    if (price !== undefined) return price;
+    const kept = this.itemPrices.get(itemId);
+    if (kept?.length) {
+      price = kept[0].price; // before the first row: the first price the item had
+      for (const h of kept) if (h.date <= date) price = h.price;
+      return price;
+    }
+    return this.current.get(itemId) ?? 0;
   }
 }
 
@@ -95,6 +120,8 @@ export function share(amount: number, weights: number[]): number[] {
 
 export interface BillLine {
   billId: string;
+  /** the bill's number (ref_number) */
+  number: string | null;
   date: string;
   partyId: string | null;
   partyName: string;
@@ -114,10 +141,10 @@ export interface BillLine {
 }
 
 /** Every line of sale (or purchase) bills in a range, with its share of the bill total and its cost. */
-export function billLines(db: Db, type: 'sale' | 'purchase', p: { from: string | null; to: string | null; partyId?: string | null }, costs?: CostBook): BillLine[] {
+export function billLines(db: Db, type: 'sale' | 'purchase' | 'sale_return', p: { from: string | null; to: string | null; partyId?: string | null }, costs?: CostBook): BillLine[] {
   const raw = db
     .prepare(
-      `SELECT t.id AS billId, t.txn_date AS date, t.party_id AS partyId, COALESCE(p.name, t.party_display_name, 'Walk-in') AS partyName,
+      `SELECT t.id AS billId, t.ref_number AS number, t.txn_date AS date, t.party_id AS partyId, COALESCE(p.name, t.party_display_name, 'Walk-in') AS partyName,
               l.item_id AS itemId, COALESCE(i.name, l.description, '(item)') AS itemName, u.short_name AS unitShort, c.name AS categoryName,
               ${baseQtySql('l')} AS baseQty, l.total_paise AS amount, l.discount_paise AS lineDiscount,
               t.total_paise AS billTotal, t.discount_paise AS billDiscountTotal
@@ -653,33 +680,193 @@ export function stockSummaryTable(db: Db): ExportTable {
   );
 }
 
-function itemProfit(db: Db, p: ReportParams): ExportTable {
-  const by = new Map<string, { item: string; unit: string | null; qty: number; sale: number; cost: number; _open: string | null }>();
-  for (const l of billLines(db, 'sale', p, new CostBook(db))) {
+// ------------------------------------------------------------ profit per item
+
+/** Per unit of the item's own unit: amount (paise) for a quantity in thousandths. */
+const perUnit = (amount: number, qtyMilli: number): number | null => (qtyMilli ? Math.round((amount * 1000) / qtyMilli) : null);
+
+interface ItemProfitGroup {
+  itemId: string | null;
+  item: string;
+  unit: string | null;
+  qty: number;
+  sale: number;
+  cost: number;
+  low: number | null;
+  high: number | null;
+}
+
+/**
+ * Sales of each item in the range less its sale returns in the range. A sold line counts at its
+ * share of the bill total (after the bill's discount); its cost is quantity x the purchase price
+ * on the bill date (CostBook). A return takes its quantity, its amount and quantity x the cost on
+ * the return's date back off. Lowest / highest: the price per unit of single sale lines.
+ */
+export function itemProfitGroups(db: Db, p: { from: string | null; to: string | null }): { groups: ItemProfitGroup[]; returns: { qty: number; sale: number; cost: number } } {
+  const costs = new CostBook(db);
+  const by = new Map<string, ItemProfitGroup>();
+  const group = (l: BillLine) => {
     const k = l.itemId ?? l.itemName;
-    const g = by.get(k) ?? { item: l.itemName, unit: l.unitShort, qty: 0, sale: 0, cost: 0, _open: l.itemId ? `item:${l.itemId}` : null };
+    const g = by.get(k) ?? { itemId: l.itemId, item: l.itemName, unit: l.unitShort, qty: 0, sale: 0, cost: 0, low: null, high: null };
+    by.set(k, g);
+    return g;
+  };
+  for (const l of billLines(db, 'sale', p, costs)) {
+    const g = group(l);
     g.qty += l.baseQty;
     g.sale += l.net;
     g.cost += l.cost;
-    by.set(k, g);
+    const each = l.baseQty > 0 ? perUnit(l.net, l.baseQty) : null;
+    if (each !== null) {
+      g.low = g.low === null ? each : Math.min(g.low, each);
+      g.high = g.high === null ? each : Math.max(g.high, each);
+    }
   }
-  const rows = [...by.values()].map((g) => ({ ...g, profit: g.sale - g.cost, pct: pct(g.sale - g.cost, g.sale) })).sort((a, b) => b.profit - a.profit);
+  const returns = { qty: 0, sale: 0, cost: 0 };
+  for (const l of billLines(db, 'sale_return', p, costs)) {
+    const g = group(l);
+    g.qty -= l.baseQty;
+    g.sale -= l.net;
+    g.cost -= l.cost;
+    returns.qty += l.baseQty;
+    returns.sale += l.net;
+    returns.cost += l.cost;
+  }
+  return { groups: [...by.values()], returns };
+}
+
+const PROFIT_SORTS = {
+  profit: (a: { profit: number }, b: { profit: number }) => b.profit - a.profit,
+  qty: (a: { qty: number }, b: { qty: number }) => b.qty - a.qty,
+  pct: (a: { pct: number | null }, b: { pct: number | null }) => (b.pct ?? -Infinity) - (a.pct ?? -Infinity),
+};
+
+function itemProfit(db: Db, p: ReportParams): ExportTable {
+  const { groups, returns } = itemProfitGroups(db, p);
+  const all = groups.map((g) => {
+    const profit = g.sale - g.cost;
+    return {
+      item: g.item,
+      unit: g.unit,
+      qty: g.qty,
+      avg: perUnit(g.sale, g.qty),
+      low: g.low,
+      high: g.high,
+      unitCost: perUnit(g.cost, g.qty),
+      sale: g.sale,
+      cost: g.cost,
+      profit,
+      unitProfit: perUnit(profit, g.qty),
+      pct: pct(profit, g.sale),
+      _open: g.itemId ? `itemProfit:${g.itemId}` : null,
+    };
+  });
+  const words = (p.search ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = all.filter((r) => words.every((w) => r.item.toLowerCase().includes(w))).sort(PROFIT_SORTS[p.profitSort ?? 'profit']);
   const sale = sum(rows, (r) => r.sale);
   const cost = sum(rows, (r) => r.cost);
+  const qty = sum(rows, (r) => r.qty);
+  // how the totals of all items tie to Bill wise profit
+  const bills = billProfit(db, p).totals as { sale: number; cost: number };
+  const allSale = sum(all, (r) => r.sale);
+  const allCost = sum(all, (r) => r.cost);
+  const m = (x: number) => formatAmount(x);
   return table(
     'itemProfit',
     p,
     [
-      { key: 'item', header: 'Item', type: 'text', width: 30 },
-      { key: 'unit', header: 'Unit', type: 'text', width: 7 },
-      { key: 'qty', header: 'Sold qty', type: 'qty', width: 11 },
-      { key: 'sale', header: 'Sales', type: 'money', width: 15 },
-      { key: 'cost', header: 'Cost', type: 'money', width: 15 },
-      { key: 'profit', header: 'Profit', type: 'money', width: 15 },
-      { key: 'pct', header: 'Profit %', type: 'percent', width: 10 },
+      { key: 'item', header: 'Item', type: 'text', width: 26 },
+      { key: 'unit', header: 'Unit', type: 'text', width: 6 },
+      { key: 'qty', header: 'Sold qty', type: 'qty', width: 10 },
+      { key: 'avg', header: 'Average sale price', type: 'money', width: 11 },
+      { key: 'low', header: 'Lowest', type: 'money', width: 10 },
+      { key: 'high', header: 'Highest', type: 'money', width: 10 },
+      { key: 'unitCost', header: 'Cost per unit', type: 'money', width: 10 },
+      { key: 'sale', header: 'Sales', type: 'money', width: 13 },
+      { key: 'cost', header: 'Cost', type: 'money', width: 13 },
+      { key: 'profit', header: 'Profit', type: 'money', width: 13 },
+      { key: 'unitProfit', header: 'Profit per unit', type: 'money', width: 10 },
+      { key: 'pct', header: 'Profit %', type: 'percent', width: 9 },
     ],
     rows,
-    { totals: { item: `${rows.length} items`, sale, cost, profit: sale - cost, pct: pct(sale - cost, sale) }, notes: ['Sales include each bill\'s discount, shared over its lines (totals equal Bill wise profit)'] },
+    {
+      landscape: true,
+      filters: words.length ? [`Items with "${p.search!.trim()}" in the name`] : [],
+      totals: {
+        item: `${rows.length} items`,
+        qty: rows.every((r) => r.unit === rows[0]?.unit) ? qty : null,
+        avg: null,
+        sale,
+        cost,
+        profit: sale - cost,
+        pct: pct(sale - cost, sale),
+      },
+      notes: [
+        "Sales include each bill's discount, shared over its lines. Prices per unit are after that discount.",
+        'Cost = quantity x purchase price on the bill date (last purchase on or before it, else the item purchase price as it was that day).',
+        'Sale returns in these dates take their quantity, amount and cost (on the return date) back off the item.',
+        `All items: sales ${m(allSale)} = Bill wise profit sales ${m(bills.sale)} - returns ${m(returns.sale)}; cost ${m(allCost)} = ${m(bills.cost)} - ${m(returns.cost)}; profit ${m(allSale - allCost)} = ${m(bills.sale - bills.cost)} - ${m(returns.sale - returns.cost)}.`,
+      ],
+    },
+  );
+}
+
+/** One item, sale by sale (and its returns) in the range: price, cost and profit of each line. */
+function itemProfitDetails(db: Db, p: ReportParams): ExportTable {
+  const costs = new CostBook(db);
+  const itemId = p.itemId ?? null;
+  const lines = [
+    ...billLines(db, 'sale', p, costs).filter((l) => l.itemId === itemId).map((l) => ({ l, sign: 1, kind: 'sale' })),
+    ...billLines(db, 'sale_return', p, costs).filter((l) => l.itemId === itemId).map((l) => ({ l, sign: -1, kind: 'sale_return' })),
+  ].sort((a, b) => (a.l.date === b.l.date ? (a.l.number ?? '').localeCompare(b.l.number ?? '', undefined, { numeric: true }) : a.l.date < b.l.date ? -1 : 1));
+  const rows = lines.map(({ l, sign, kind }) => {
+    const profit = sign * (l.net - l.cost);
+    return {
+      date: l.date,
+      type: kind === 'sale' ? 'Sale' : 'Sale return',
+      number: l.number,
+      party: l.partyName,
+      qty: sign * l.baseQty,
+      price: perUnit(l.net, l.baseQty),
+      unitCost: perUnit(l.cost, l.baseQty),
+      sale: sign * l.net,
+      cost: sign * l.cost,
+      profit,
+      pct: pct(l.net - l.cost, l.net),
+      _open: `${kind}:${l.billId}`,
+    };
+  });
+  const name = itemId ? ((db.prepare(`SELECT name FROM items WHERE id = ?`).get(itemId) as { name: string } | undefined)?.name ?? '') : '';
+  const qty = sum(rows, (r) => r.qty);
+  const sale = sum(rows, (r) => r.sale);
+  const cost = sum(rows, (r) => r.cost);
+  return table(
+    'itemProfitDetails',
+    p,
+    [
+      { key: 'date', header: 'Date', type: 'date', width: 11 },
+      { key: 'type', header: 'Type', type: 'text', width: 10 },
+      { key: 'number', header: 'Bill no.', type: 'text', width: 9 },
+      { key: 'party', header: 'Party', type: 'text', width: 22 },
+      { key: 'qty', header: 'Qty', type: 'qty', width: 9 },
+      { key: 'price', header: 'Sale price per unit', type: 'money', width: 11 },
+      { key: 'unitCost', header: 'Cost per unit', type: 'money', width: 11 },
+      { key: 'sale', header: 'Amount', type: 'money', width: 12 },
+      { key: 'cost', header: 'Cost', type: 'money', width: 12 },
+      { key: 'profit', header: 'Profit', type: 'money', width: 12 },
+      { key: 'pct', header: 'Profit %', type: 'percent', width: 9 },
+    ],
+    rows,
+    {
+      landscape: true,
+      filters: name ? [`Item: ${name}`] : [],
+      totals: { party: rows.length === 1 ? '1 entry' : `${rows.length} entries`, qty, price: perUnit(sale, qty), unitCost: perUnit(cost, qty), sale, cost, profit: sale - cost, pct: pct(sale - cost, sale) },
+      notes: [
+        "Sale price per unit is after the bill's discount share.",
+        'Cost per unit = purchase price on the bill date (last purchase on or before it, else the item purchase price as it was that day).',
+        'Sale returns take their quantity, amount and cost back off.',
+      ],
+    },
   );
 }
 
@@ -896,6 +1083,8 @@ export function buildBusinessReport(db: Db, id: ReportId, p: ReportParams): Expo
       return stockSummaryTable(db);
     case 'itemProfit':
       return itemProfit(db, p);
+    case 'itemProfitDetails':
+      return itemProfitDetails(db, p);
     case 'lowStock':
       return lowStock(db);
     case 'itemDetails':

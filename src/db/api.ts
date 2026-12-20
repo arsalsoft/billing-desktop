@@ -26,6 +26,7 @@ import { getSetting, SETTING_KEYS } from './queries/settings';
 import type { Db } from './open';
 import { getBill, getPayment, listBills, unpaidBills } from './queries/bills';
 import { getItem, itemHistory, listItems, searchItems } from './queries/items';
+import { priceHistory } from './price-history';
 import { getLookups } from './queries/lookups';
 import { getParty, getPartyOption, listParties, partyRates, partyStatement, searchParties } from './queries/parties';
 import { dashboard, dateRange, dayBook, partyBalances, salesByDay, stockSummary } from './queries/reports';
@@ -115,6 +116,8 @@ export function createApi(db: Db, ds: DataService = new DataService(db), today: 
     listItems: (search?: string, lowOnly?: boolean) => listItems(db, { search, lowOnly }),
     item: (id: string) => getItem(db, id) ?? null,
     itemHistory: (id: string) => itemHistory(db, id),
+    /** The item's purchase price with dates, newest first (owner only: purchase prices). */
+    priceHistory: (id: string) => priceHistory(db, id),
     saveItem: (i: ItemInput) => saveItem(db, ds, i),
     deleteItem: (id: string) => deleteItem(db, ds, id),
     restoreItem: (id: string) => restoreItem(db, ds, id),

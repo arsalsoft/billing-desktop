@@ -180,7 +180,7 @@ function Screen({ route }: { route: Route }) {
     case 'bills':
       return <BillsScreen tab={route.tab} />;
     case 'reports':
-      return <ReportsScreen tab={route.tab} dueFilter={route.dueFilter} />;
+      return <ReportsScreen tab={route.tab} dueFilter={route.dueFilter} itemId={route.itemId} preset={route.preset} />;
     case 'settings':
       return <SettingsScreen />;
   }

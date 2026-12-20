@@ -407,3 +407,54 @@ run('real imported data (copy): task 011', () => {
     console.log(`[real data] day 10/12/2026: ${d.sales.count} bills Rs ${d.sales.totalPaise / 100}, cash expected Rs ${d.expectedPaise / 100}`);
   });
 });
+
+run('real imported data (copy): profit per item (task 015)', () => {
+  let db: Db;
+  let ds: DataService;
+  let cleanup: () => void;
+  let api: ReturnType<typeof createApi>;
+  beforeAll(() => {
+    const t = tempDir();
+    cleanup = t.cleanup;
+    const copy = join(t.dir, 'copy-015.db');
+    copyFileSync(source!, copy);
+    db = openDatabase(copy);
+    ds = new DataService(db);
+    api = createApi(db, ds, () => '2026-12-19');
+  });
+  afterAll(() => {
+    db?.close();
+    cleanup?.();
+  });
+  const MONTHS = { 'this month': { from: '2026-12-01', to: '2026-12-31' }, 'last month': { from: '2026-11-01', to: '2026-11-30' } };
+
+  it('the start-up price history changes no profit; item totals = Bill wise profit this month and last month', async () => {
+    const { ensurePriceHistory } = await import('../src/db/price-history');
+    const before = Object.values(MONTHS).map((m) => api.report('billProfit', m).totals);
+    const added = ensurePriceHistory(db, ds, '2026-12-19');
+    expect(added).toBe((db.prepare('SELECT COUNT(*) AS n FROM items').get() as { n: number }).n);
+    expect(ensurePriceHistory(db, ds, '2026-12-19')).toBe(0);
+    expect(Object.values(MONTHS).map((m) => api.report('billProfit', m).totals)).toEqual(before);
+    for (const [name, m] of Object.entries(MONTHS)) {
+      const items = api.report('itemProfit', m);
+      const bills = api.report('billProfit', m);
+      expect([items.totals!.sale, items.totals!.cost, items.totals!.profit], name).toEqual([bills.totals!.sale, bills.totals!.cost, bills.totals!.profit]);
+      const top = items.rows.slice(0, 5).map((r, i) => `${i + 1}. ${r.item}: qty ${Number(r.qty) / 1000}, avg ${Number(r.avg) / 100}, low ${Number(r.low) / 100}, high ${Number(r.high) / 100}, sales ${Number(r.sale) / 100}, cost ${Number(r.cost) / 100}, profit ${Number(r.profit) / 100} (${r.pct}%)`);
+      console.log(`[real data] ${name}: ${items.rows.length} items, sales ${Number(bills.totals!.sale) / 100}, cost ${Number(bills.totals!.cost) / 100}, profit ${Number(bills.totals!.profit) / 100}; top 5 by profit:\n  ${top.join('\n  ')}`);
+    }
+  });
+
+  it('changing an item purchase price today leaves last month\'s profit as it was', () => {
+    const last = MONTHS['last month'];
+    const before = api.report('itemProfit', last).totals;
+    const top = api.report('itemProfit', last).rows[0];
+    const id = String(top._open).split(':')[1];
+    const item = api.item(id)!;
+    ds.today = () => '2026-12-19';
+    api.saveItem({
+      id, version: item.version, name: item.name, code: item.code, categoryId: item.categoryId, unitId: item.unitId, salePricePaise: item.salePricePaise,
+      purchasePricePaise: item.purchasePricePaise + 1000, openingStockMilli: item.openingStockMilli ?? 0, openingStockDate: item.openingStockDate ?? '2026-12-19', minStockMilli: item.minStockMilli,
+    });
+    expect(api.report('itemProfit', last).totals).toEqual(before);
+  });
+});

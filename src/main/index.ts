@@ -12,6 +12,7 @@ import { checkCall, forSalesman, OWNER_ONLY_MESSAGE, type Session } from './perm
 import { backupFileName, checkBackupFile, KEEP_DAYS, listBackups, makeLocalBackup, readConfig, restoreLocalBackup, writeConfig } from './local-backup';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { phonesHandlers } from './phones-ipc';
+import { ensurePriceHistory } from '../db/price-history';
 import { checkPin, listUsers, loginRequired } from '../db/flows/users';
 import { safetyCopyBeforeMigrate } from './update/safety';
 import type { AppInfo } from '../shared/api-types';
@@ -106,6 +107,14 @@ function openShop(): void {
     if (restored?.linksRemoved) console.log(`Old bills restored: ${restored.linksRemoved} links removed, ${restored.billsChanged} bills changed status`);
   } catch (err) {
     console.error('Old bills restore failed (nothing changed):', err);
+  }
+  // Once: every item gets its purchase price into the dated price history (profit of past days
+  // keeps the price of that day). Only the computer does it; the phones get the rows by sync.
+  try {
+    const added = ensurePriceHistory(db, ds, isoDate());
+    if (added) console.log(`Purchase price history started for ${added} items`);
+  } catch (err) {
+    console.error('Purchase price history start failed (nothing changed):', err);
   }
   api = createApi(db, ds);
   // Google Drive backup and sync: starts only if this computer is set up and signed in.

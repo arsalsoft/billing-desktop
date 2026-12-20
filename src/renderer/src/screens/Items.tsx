@@ -11,6 +11,9 @@ import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { Kbd } from '../shortcut-labels';
 import { useAuth } from '../auth';
+import { presetRange } from '../../../shared/date-presets';
+import type { ExportTable } from '../../../db/exports';
+import type { PriceHistoryRow } from '../../../db/price-history';
 
 // ---------------------------------------------------------------- list
 
@@ -171,10 +174,22 @@ function ItemPane({ itemId, onChanged }: { itemId: string; onChanged: () => void
   const [item, setItem] = useState<ItemDetail | null>(null);
   const [history, setHistory] = useState<ItemHistoryRow[]>([]);
   const [adjusting, setAdjusting] = useState(false);
+  // owner only (purchase prices): this month's profit and the purchase price history
+  const [profit, setProfit] = useState<{ qty: number; sale: number; profit: number } | null>(null);
+  const [prices, setPrices] = useState<PriceHistoryRow[]>([]);
   const load = async () => {
     const [i, h] = await Promise.all([api.item(itemId), api.itemHistory(itemId)]);
     setItem(i);
     setHistory(h);
+    if (!isOwner) return;
+    const month = presetRange('this_month');
+    const [t, p] = await Promise.all([
+      api.report('itemProfitDetails', { from: month.from, to: month.to, itemId }).catch(() => null) as Promise<ExportTable | null>,
+      api.priceHistory(itemId).catch(() => []),
+    ]);
+    const totals = t?.totals as { qty?: number; sale?: number; profit?: number } | null | undefined;
+    setProfit(totals ? { qty: totals.qty ?? 0, sale: totals.sale ?? 0, profit: totals.profit ?? 0 } : null);
+    setPrices(p);
   };
   useEffect(() => {
     load();
@@ -236,12 +251,52 @@ function ItemPane({ itemId, onChanged }: { itemId: string; onChanged: () => void
             </div>
           )}
         </dl>
+        {isOwner && profit && (
+          <div className="item-profit">
+            <h3>Profit this month</h3>
+            <dl className="item-facts">
+              <div>
+                <dt>Sold</dt>
+                <dd>
+                  {formatQty(profit.qty)} {unit}
+                </dd>
+              </div>
+              <div>
+                <dt>Sales</dt>
+                <dd>
+                  <Money paise={profit.sale} />
+                </dd>
+              </div>
+              <div>
+                <dt>Profit</dt>
+                <dd className={profit.profit < 0 ? 'low' : ''}>
+                  <Money paise={profit.profit} />
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
+        {isOwner && prices.length > 0 && (
+          <div className="price-history">
+            <h3>Purchase price history</h3>
+            <ul>
+              {prices.slice(0, 5).map((p, i) => (
+                <li key={`${p.effectiveFrom}-${i}`}>
+                  <span className="muted">from {formatDate(p.effectiveFrom)}</span> <Money paise={p.purchasePricePaise} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="pc-actions">
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'item', id: itemId })}>
             Stock history <Kbd>Enter</Kbd>
           </button>
           {isOwner && (
             <>
+              <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'reports', tab: 'itemProfitDetails', itemId, preset: 'this_month' })}>
+                Profit…
+              </button>
               <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'itemForm', id: itemId })}>
                 Edit <Kbd>F2</Kbd>
               </button>

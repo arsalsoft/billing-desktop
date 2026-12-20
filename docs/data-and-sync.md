@@ -56,6 +56,7 @@ Other rules:
 | `payment_links` | Part of a payment set against one bill (see below). |
 | `number_series` | Bill number series of one device and entry type (see below). |
 | `settings` | Shop-wide settings as key / value (default round off, default payment type). |
+| `item_price_history` | Each item's purchase price with the shop day it holds from (migration 011; see "Cost and profit"). |
 
 Local-only tables (not synced): `device`, `sync_outbox`, `legacy_settings`
 (settings copied from the previous software for reference), `images` (image
@@ -140,6 +141,29 @@ Stock is in the item's base unit:
 - free quantity counts the same as quantity.
 
 `items.stock_qty_milli` keeps the result and must equal the formula.
+
+## Cost and profit
+
+Cost of a sold line = quantity (item's base unit) x the purchase price on the bill date:
+
+1. the last purchase bill price for the item on or before that date, else
+2. the item's purchase price as it was that day: the last `item_price_history` row with
+   `effective_from` on or before the date (before the first row: the first price it had), else
+3. its current purchase price.
+
+So changing an item's purchase price today never changes the profit of earlier days. The data
+service writes a history row whenever an item gets a purchase price or a new one (new item,
+edit, a purchase that updates prices, the old-data import; `src/db/price-history.ts`): from
+today; a second change the same day on the same device updates that day's row; when the days
+before today have no row yet, the old price is kept for them from the item's first use. At start
+the desktop gives every item without a row one with its current price, from its first use (the
+phones get these rows by sync). The table is synced; an older app version skips its rows
+(`unknownTables`) and keeps working.
+
+Bill wise, Party wise and Item wise profit and Item profit details all use this. Item wise profit
+takes sale returns in the range back off each item (quantity, amount, and quantity x the cost on
+the return date), so its totals = Bill wise profit - returns (shown in its notes). Profit and loss
+values stock at the current purchase price, as Stock summary does.
 
 ## All writes go through the data service
 
