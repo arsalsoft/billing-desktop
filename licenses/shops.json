@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "updatedAt": "2026-12-18T22:28:35.493Z",
+  "version": 2,
+  "updatedAt": "2026-12-22T11:25:09.427Z",
   "shops": {
     "shop01": {
       "name": "Shop 01",
@@ -8,7 +8,8 @@
       "desktops": [
         "4CC0-DBD6-D47C-F5C8"
       ],
-      "phones": "any"
+      "phones": "any",
+      "mode": "testing"
     }
   }
 }
