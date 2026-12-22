@@ -1,5 +1,20 @@
 # Changes
 
+## 0.3.0 (2026-12-22)
+
+- New name: the software is now called BillNest. All your data stays exactly as it was
+- Bigger text everywhere, and Settings > General has Normal, Big and Very big
+- Menu: Home, New sale, Items, Parties and Reports first, the rest below a line
+- Payments: one screen where you pick Money received or Money paid
+- Expenses has its own screen: today, 2 days, 1 week, 1 month, 2 months or your own dates, and you can type your own expense names
+- Records show the item names and how many, and one click shows the receipt
+- The receipt opens on the screen after saving, big enough to take a picture of, without a logo
+- Parties: click a party to see everything it bought, when, how many, what it paid and the total
+- Items: brand name, batch number, issue date and expiry date, and a list of what expires soon
+- Documents show the sale bills and purchase bills
+- Privacy button on every screen: hides names, items and amounts when a customer is near
+- Saving a receipt no longer asks to choose a folder
+
 ## 0.2.7 (2026-12-22)
 
 - Testing mode: ArsalSoft can let a shop practise on a copy of its data. An orange bar shows it, and nothing entered then is saved in the shop's own data or Google Drive

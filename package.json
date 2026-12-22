@@ -1,7 +1,7 @@
 {
   "name": "shop-billing",
   "productName": "BillNest",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "private": true,
   "description": "BillNest: billing and stock for the shop.",
   "author": "Arslan",
