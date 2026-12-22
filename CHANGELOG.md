@@ -1,5 +1,10 @@
 # Changes
 
+## 0.2.7 (2026-12-22)
+
+- Testing mode: ArsalSoft can let a shop practise on a copy of its data. An orange bar shows it, and nothing entered then is saved in the shop's own data or Google Drive
+- When testing is turned off, the shop's own data opens exactly as it was left
+
 ## 0.2.6 (2026-12-20)
 
 - Profit and loss for past months no longer changes when a purchase price is changed
