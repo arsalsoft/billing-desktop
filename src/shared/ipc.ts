@@ -1,4 +1,5 @@
 import type { AppInfo } from './api-types';
+import type { ShopMode } from './shop-list-core';
 
 /** Activation state as the screen sees it. */
 export interface LicenseView {
@@ -22,6 +23,10 @@ export interface LicenseView {
   listCheckedAt?: string | null;
   /** Turned off while a bill may be open: the app locks once it is saved or closed. */
   lockPending: boolean;
+  /** Which data is open now: the shop's own, or the testing copy. */
+  mode?: ShopMode;
+  /** ArsalSoft changed the mode while a bill may be open: it switches once saved or closed. */
+  modePending?: ShopMode | null;
 }
 import type { Paper, ReceiptRequest } from './receipt/types';
 
@@ -88,6 +93,8 @@ export interface ShopBridge {
     setShopCode(code: string): Promise<{ ok: boolean; error: string | null; status: LicenseView }>;
     /** No bill is open: a turned-off shop locks now. */
     lockNow(): Promise<LicenseView>;
+    /** No bill is open: opens the data of the mode ArsalSoft set (testing copy / the shop's own). */
+    switchMode(): Promise<LicenseView>;
     copyCode(): Promise<boolean>;
     /** Called when the lock state may have changed (revocation check, expiry). Returns an unsubscribe. */
     onChanged(cb: () => void): () => void;
@@ -144,7 +151,8 @@ export interface BackupStatus {
   /** Signed in (a refresh token is stored). */
   connected: boolean;
   email: string | null;
-  state: 'not-configured' | 'not-connected' | 'idle' | 'syncing' | 'offline' | 'error' | 'signed-out';
+  /** testing: the testing copy is open; it is never sent */
+  state: 'not-configured' | 'not-connected' | 'idle' | 'syncing' | 'offline' | 'error' | 'signed-out' | 'testing';
   lastError: string | null;
   lastSentAt: string | null;
   lastReadAt: string | null;

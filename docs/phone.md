@@ -10,7 +10,8 @@ meets the desktop in the shop's Google Drive, through the same sync as the deskt
   history from Drive (progress bar). It needs the internet once for that, then works offline too.
 - Each phone numbers its own bills: the first phone `M1-1, M1-2…`, the second `M2-1…`.
 - ArsalSoft's shop list (`licenses/shops.json`, see `docs/activation.md`) turns the phones off
-  and on with the shop: `"phones": "any"` lets every phone of an active shop in.
+  and on with the shop: `"phones": "any"` lets every phone of an active shop in. Its testing mode
+  puts the phones on a practice copy too (`src/phone/worker.ts`); nothing entered there is sent.
 - Updates: on start and every 4 hours the phone looks at the latest GitHub release. A newer
   update APK is downloaded and checked (SHA-512), then "Update ready: Install" shows. Android asks
   the user to tap Install once. Never while a bill is being typed.

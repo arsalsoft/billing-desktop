@@ -1,5 +1,5 @@
 // The phone's turn-off switch: ArsalSoft's signed shop list (task 011a), the same list and public
-// key as the desktop. Read at start and every hour when online (every 5 minutes while locked).
+// key as the desktop. Read at start and every 10 minutes when online (every 5 minutes while locked).
 // Offline: the last list this phone verified decides, with no timers. Never verified: connect once.
 import * as ed from '@noble/ed25519';
 import { PUBLIC_KEY_PEM } from '../main/license/public-key';
@@ -147,6 +147,7 @@ export class PhoneLicense {
       shopName: d.shopName ?? this.o.shopName,
       unlocked: d.unlocked,
       reason: d.unlocked ? null : d.reason,
+      mode: d.unlocked ? d.mode : undefined,
     };
   }
 }

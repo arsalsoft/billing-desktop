@@ -1,7 +1,7 @@
 // Electron side of the activation lock.
 import { join } from 'node:path';
 import { app } from 'electron';
-import { devMachineCode, devSkipRevocation, devUnlockAllowed } from './dev';
+import { devMachineCode, devShopMode, devSkipRevocation, devUnlockAllowed } from './dev';
 import { readMachineParts } from './machine';
 import { LicenseManager } from './manager';
 import { PUBLIC_KEY_PEM } from './public-key';
@@ -15,6 +15,7 @@ export function createLicenseManager(): LicenseManager {
     readMachineParts,
     machineCodeOverride: devMachineCode(app.isPackaged, process.env),
     devUnlock: devUnlockAllowed(app.isPackaged, process.env),
+    devMode: () => devShopMode(app.isPackaged, process.env),
     fetcher: devSkipRevocation(app.isPackaged, process.env) ? null : (globalThis.fetch as unknown as Fetcher),
     // ArsalSoft's shop list (on / off per shop and computer); the shop code saved on setup day
     listFetcher: devSkipRevocation(app.isPackaged, process.env) ? null : (globalThis.fetch as unknown as Fetcher),

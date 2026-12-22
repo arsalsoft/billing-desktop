@@ -29,6 +29,9 @@ import type { LicenseView } from '../shared/ipc';
 import { BackupService } from './sync/service';
 import { getBusinessProfile } from '../db/queries/settings';
 import { tuneNetwork } from './network';
+import { endTesting, startTesting, testingPaths } from './shop-mode';
+import type { ShopMode } from '../shared/shop-list-core';
+import type { BackupStatus } from '../shared/ipc';
 
 tuneNetwork();
 
@@ -41,6 +44,8 @@ let backup: BackupService | null = null;
 let updates: UpdateService | null = null;
 /** Set when the shop data could not be opened after an update: nothing else starts. */
 let shopProblem: string | null = null;
+/** Which data openShop opened last: the shop's own, or the testing copy (shop-mode.ts). */
+let openMode: ShopMode = 'live';
 /** Who is logged in (PIN log-in is optional: null while no users are set up). */
 let session: Session | null = null;
 /** Wrong PINs in a row, and until when log-in waits after too many. */
@@ -51,15 +56,29 @@ const needsLogin = () => !!db && loginRequired(db);
 /** The session requests run as: the logged-in user, or the owner while no PINs are set up. */
 const currentSession = (): Session | null => (needsLogin() ? session : null);
 
-const safetyDir = () => join(app.getPath('userData'), 'safety');
+/** What ArsalSoft's shop list says for this shop. */
+const wantedMode = (): ShopMode => license.status.mode ?? 'live';
+/** ArsalSoft changed the mode while the shop is open: it switches once no bill is open. */
+const modeWaiting = () => !!db && license.status.unlocked && wantedMode() !== openMode;
+const isTesting = () => openMode === 'testing';
+const TESTING_PROBLEM = 'Testing could not be started, call ArsalSoft.';
+const NOT_IN_TESTING = 'Not while testing: this is for the shop\'s own data.';
+
+const safetyDir = () => (isTesting() ? testingPaths(livePath()).safety : join(app.getPath('userData'), 'safety'));
 const localBackupConfig = () => join(app.getPath('userData'), 'local-backup.json');
 
 /**
  * The second backup (folder or USB drive). Quietly does nothing until a folder is chosen; a
  * missing folder is recorded for Settings > Backup, never shown as an error popup.
  */
-async function runLocalBackup(onlyIfNoneToday = false): Promise<void> {
-  if (!db || !unlocked()) return;
+let localBackupRunning: Promise<void> = Promise.resolve();
+function runLocalBackup(onlyIfNoneToday = false): Promise<void> {
+  localBackupRunning = localBackupRunning.then(() => makeSecondBackup(onlyIfNoneToday));
+  return localBackupRunning;
+}
+
+async function makeSecondBackup(onlyIfNoneToday: boolean): Promise<void> {
+  if (!db || !unlocked() || isTesting()) return; // the testing copy never takes the place of the shop's backup
   const cfg = readConfig(localBackupConfig());
   if (!cfg.folder) return;
   const today = isoDate();
@@ -74,6 +93,12 @@ async function runLocalBackup(onlyIfNoneToday = false): Promise<void> {
   win?.webContents.send('localBackup:changed');
 }
 
+/** Google Drive as the screen sees it while testing: off. */
+const TESTING_BACKUP: BackupStatus = {
+  configured: true, connected: false, email: null, state: 'testing', lastError: null, lastSentAt: null, lastReadAt: null,
+  waiting: 0, daySheetsWaiting: 0, conflicts: 0, initialTotal: 0, initialSent: 0, folderId: null,
+};
+
 const LOCKED_MESSAGE = 'This computer is not activated.';
 /** Turned off while the shop was open: it keeps working until the open bill is saved or closed. */
 let lockPending = false;
@@ -85,6 +110,24 @@ const unlocked = () => !!license && (license.status.unlocked || lockPending);
  */
 function openShop(): void {
   if (db || shopProblem) return;
+  openMode = wantedMode();
+  if (isTesting()) {
+    try {
+      if (startTesting(livePath()).fresh) console.log('Testing started on a copy of the shop data');
+    } catch (err) {
+      // Never the shop's own data instead: what is entered now is meant for testing only.
+      console.error('Testing could not be started:', err);
+      shopProblem = TESTING_PROBLEM;
+      return;
+    }
+  } else {
+    try {
+      const kept = endTesting(livePath());
+      if (kept) console.log(`Testing is over; its data was put aside: ${kept}`);
+    } catch (err) {
+      console.error('Testing data could not be put aside:', err);
+    }
+  }
   const path = databasePath();
   try {
     db = openDatabase(path, {
@@ -117,6 +160,7 @@ function openShop(): void {
     console.error('Purchase price history start failed (nothing changed):', err);
   }
   api = createApi(db, ds);
+  if (isTesting()) return; // nothing entered while testing is sent anywhere
   // Google Drive backup and sync: starts only if this computer is set up and signed in.
   const shopDb = db;
   backup = new BackupService({
@@ -142,6 +186,8 @@ async function recheckLicense(): Promise<void> {
   } catch (err) {
     console.error(err);
   }
+  // The data of one mode could not be opened, and ArsalSoft now set the other: try that one.
+  if (shopProblem && license.status.unlocked && wantedMode() !== openMode) shopProblem = null;
   const next = afterCheck(license.status.unlocked, !!db, lockPending);
   lockPending = next === 'pending'; // never yank the screen from an open bill: it locks once saved or closed
   if (next === 'open' && !shopProblem) {
@@ -162,9 +208,28 @@ function closeShopForLock(): void {
   session = null;
 }
 
+let switching: Promise<void> | null = null;
+/** Closes the open data and opens the other (testing copy / the shop's own). The screen asks once no bill is open. */
+function switchMode(): Promise<void> {
+  if (!modeWaiting()) return switching ?? Promise.resolve();
+  switching ??= (async () => {
+    try {
+      await backup?.finish(15_000); // a change just sent is marked as sent before the data closes
+      await localBackupRunning;
+      closeShopForLock();
+      openShop();
+    } finally {
+      switching = null;
+    }
+  })();
+  return switching;
+}
+
 function licenseView(): LicenseView {
   return {
     ...license.status,
+    mode: db || shopProblem ? openMode : wantedMode(),
+    modePending: modeWaiting() ? wantedMode() : null,
     phone: ARSALSOFT_PHONE,
     publicKeyIsTest: PUBLIC_KEY_IS_TEST,
     packaged: app.isPackaged,
@@ -178,9 +243,14 @@ const notifyLicense = () => win?.webContents.send('license:changed');
 
 const iconPath = join(__dirname, '../../resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
-/** Our own database: SHOP_BILLING_DB if set (testing on a copy), else the app data folder. */
-function databasePath(): string {
+/** The shop's own database: SHOP_BILLING_DB if set (scripts, on a copy), else the app data folder. */
+function livePath(): string {
   return process.env.SHOP_BILLING_DB || join(app.getPath('userData'), 'shop-billing.db');
+}
+
+/** The database that is open: the shop's own, or the testing copy. */
+function databasePath(): string {
+  return isTesting() ? testingPaths(livePath()).db : livePath();
 }
 
 function createWindow(): void {
@@ -248,11 +318,18 @@ if (!app.requestSingleInstanceLock()) {
       notifyLicense();
       return licenseView();
     });
+    // The screen says no bill is open any more: the mode ArsalSoft set opens now.
+    ipcMain.handle('license:switchMode', async () => {
+      await switchMode();
+      notifyLicense();
+      return licenseView();
+    });
     ipcMain.handle('app:problem', () => shopProblem);
 
     // Setup day: import the old program's data file into a new database, check it, switch only if clean.
     ipcMain.handle('data:importOld', async () => {
       if (!unlocked() || !db) return { ok: false, error: LOCKED_MESSAGE };
+      if (isTesting()) return { ok: false, error: NOT_IN_TESTING };
       const made = appMadeSales(db);
       if (made > 0) return { ok: false, error: `This computer already has ${made} sales made in this app. Old data cannot replace live data.` };
       const pick = await dialog.showOpenDialog(win!, { title: 'Old data file', properties: ['openFile'], filters: [{ name: 'Old data', extensions: ['vyp'] }, { name: 'All files', extensions: ['*'] }] });
@@ -288,12 +365,15 @@ if (!app.requestSingleInstanceLock()) {
     // Updates: checked after the lock check, in the installed app only.
     updates = new UpdateService({
       getDb: () => db,
-      safetyDir: safetyDir(),
+      safetyDir,
       onChange: () => win?.webContents.send('update:changed'),
       log: (m) => console.log(`[update] ${m}`),
     });
     ipcMain.handle('update:status', () => updates!.status());
-    ipcMain.handle('update:check', () => updates!.check());
+    ipcMain.handle('update:check', () => {
+      void recheckLicense(); // "Check for updates" also brings what ArsalSoft changed for this shop
+      return updates!.check();
+    });
     ipcMain.handle('update:restart', () => updates!.restartNow());
     ipcMain.handle('license:activate', (_e, key: string) => {
       const r = license.activate(String(key ?? ''));
@@ -387,7 +467,7 @@ if (!app.requestSingleInstanceLock()) {
 
     // Backup: answers only while unlocked and the shop is open.
     const withBackup = async <T,>(fn: (b: BackupService) => T | Promise<T>) => {
-      if (!unlocked() || !backup) return { ok: false as const, error: LOCKED_MESSAGE };
+      if (!unlocked() || !backup) return { ok: false as const, error: unlocked() && isTesting() ? NOT_IN_TESTING : LOCKED_MESSAGE };
       try {
         return { ok: true as const, value: await fn(backup) };
       } catch (err) {
@@ -396,7 +476,7 @@ if (!app.requestSingleInstanceLock()) {
     };
     ipcMain.handle('backup:setDeviceName', (_e, name: string) => withBackup((b) => b.setDeviceName(name)));
     ipcMain.handle('backup:downloadDrive', (_e, from: string | null, to: string | null) => withBackup((b) => b.downloadFromDrive(from, to)));
-    ipcMain.handle('backup:status', () => withBackup((b) => b.status()));
+    ipcMain.handle('backup:status', () => (unlocked() && db && isTesting() ? { ok: true as const, value: TESTING_BACKUP } : withBackup((b) => b.status())));
     ipcMain.handle('backup:connect', () => withBackup((b) => b.connect()));
     ipcMain.handle('backup:disconnect', () => withBackup((b) => b.disconnect()));
     ipcMain.handle('backup:sendNow', () => withBackup(async (b) => {
@@ -414,7 +494,7 @@ if (!app.requestSingleInstanceLock()) {
     // Settings > Phones: the phone pass is made by itself in the app's data folder (owner only);
     // "Save a copy…" saves it where the owner picks. Never Drive or GitHub.
     const phones = phonesHandlers({
-      locked: () => (!unlocked() || !backup ? LOCKED_MESSAGE : null),
+      locked: () => (!unlocked() ? LOCKED_MESSAGE : isTesting() ? NOT_IN_TESTING : !backup ? LOCKED_MESSAGE : null),
       session: currentSession,
       backup: () => backup,
       pickTarget: async (fileName) => {
@@ -452,7 +532,7 @@ if (!app.requestSingleInstanceLock()) {
       return localStatus();
     });
     ipcMain.handle('localBackup:restore', async (_e, name: string) => {
-      const no = ownerOnly();
+      const no = ownerOnly() ?? (isTesting() ? NOT_IN_TESTING : null);
       if (no) return { ok: false, error: no };
       const cfg = readConfig(localBackupConfig());
       const file = cfg.folder ? listBackups(cfg.folder).find((f) => f.name === name) : undefined;
@@ -483,7 +563,7 @@ if (!app.requestSingleInstanceLock()) {
     // the first start of the day makes the day's second backup
     if (unlocked() && !shopProblem) setTimeout(() => void runLocalBackup(true), 5_000);
 
-    // ArsalSoft's shop list (and the old revocation list) at start and every hour, online only:
+    // ArsalSoft's shop list (and the old revocation list) at start and every 10 minutes, online only:
     // offline keeps the last verified result, no timers.
     // (every 5 minutes while locked, so a computer ArsalSoft turns on opens soon)
     scheduleChecks(() => void recheckLicense(), () => !license.status.unlocked);

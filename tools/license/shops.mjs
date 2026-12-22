@@ -1,14 +1,15 @@
 // ArsalSoft's side: turn shops and computers on and off. Edits licenses/shops.json; sign it,
-// then commit and push (this tool never commits or pushes). The apps read it within an hour.
+// then commit and push (this tool never commits or pushes). The apps read it within 10 minutes.
 //   npm run shop:add -- shop01 "Shop name"
 //   npm run shop:allow -- shop01 4CC0-DBD6-D47C-F5C8      /  shop:disallow
 //   npm run shop:block -- shop01                          /  shop:unblock
+//   npm run shop:mode -- shop01 testing                   /  live (its own data)
 //   npm run shop:sign -- --private ~/arsalsoft-keys/private.pem
 //   npm run shop:show [-- --public <public.pem>]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from './args.mjs';
-import { EMPTY_LIST, addShop, allowDesktop, blockShop, disallowDesktop, listText, signList, unblockShop, verifyListText } from './shops-lib.mjs';
+import { EMPTY_LIST, addShop, allowDesktop, blockShop, disallowDesktop, listText, setMode, signList, unblockShop, verifyListText } from './shops-lib.mjs';
 
 const [command, ...argv] = process.argv.slice(2);
 const { flags, rest } = parseArgs(argv);
@@ -47,6 +48,9 @@ try {
     case 'unblock':
       save(unblockShop(load(), rest[0]));
       break;
+    case 'mode':
+      save(setMode(load(), rest[0], rest[1]));
+      break;
     case 'sign': {
       if (typeof flags.private !== 'string') throw new Error('give the private key: --private <path to private.pem> (never inside this repo)');
       const { list, text, sig } = signList(load(), readFileSync(flags.private, 'utf8'));
@@ -54,7 +58,7 @@ try {
       writeFileSync(FILE, text);
       writeFileSync(SIG, sig);
       console.log(`Signed version ${list.version} (${list.updatedAt}): ${FILE} and ${SIG}.`);
-      console.log('Now commit both files and push; the apps read them within an hour (or at "Check again").');
+      console.log('Now commit both files and push; the apps read them within 10 minutes (or at "Check again").');
       break;
     }
     case 'show': {
@@ -63,14 +67,14 @@ try {
       const signed = existsSync(SIG) && verifyListText(text, readFileSync(SIG, 'utf8'), publicPem());
       console.log(`Shop list version ${list.version}${list.updatedAt ? `, ${list.updatedAt}` : ''}: ${signed ? 'SIGNED, valid' : 'NOT SIGNED (or changed after signing): run shop:sign before pushing'}`);
       for (const [id, s] of Object.entries(list.shops)) {
-        console.log(`  ${id}  ${s.status.toUpperCase().padEnd(7)}  ${s.name}`);
+        console.log(`  ${id}  ${s.status.toUpperCase().padEnd(7)}  ${(s.mode === 'testing' ? 'TESTING' : 'live').padEnd(7)}  ${s.name}`);
         console.log(`      computers: ${s.desktops.length ? s.desktops.join(', ') : '(none)'}   phones: ${Array.isArray(s.phones) ? s.phones.join(', ') : s.phones}`);
       }
       process.exitCode = signed ? 0 : 1;
       break;
     }
     default:
-      console.log('Commands: add <shop> "<name>" | allow <shop> <machine code> | disallow <shop> <machine code> | block <shop> | unblock <shop> | sign --private <pem> | show');
+      console.log('Commands: add <shop> "<name>" | allow <shop> <machine code> | disallow <shop> <machine code> | block <shop> | unblock <shop> | mode <shop> testing|live | sign --private <pem> | show');
       process.exitCode = 2;
   }
 } catch (err) {

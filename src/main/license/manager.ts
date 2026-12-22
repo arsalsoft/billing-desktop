@@ -6,7 +6,7 @@ import { evaluateLicense, type LicenseStatus } from './evaluate';
 import { machineCodeFrom, stableParts, type MachineParts } from './machine';
 import { fetchRevocations, isRevoked, type Fetcher } from './revocation';
 import { LicenseStore, type LicenseState } from './store';
-import { decideFromList, fetchShopList, readSignedList, type Fetcher as ListFetcher } from './shop-list';
+import { decideFromList, fetchShopList, readSignedList, type Fetcher as ListFetcher, type ShopMode } from './shop-list';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 export interface LicenseManagerOptions {
@@ -16,6 +16,8 @@ export interface LicenseManagerOptions {
   /** Made-up code (running from source only). */
   machineCodeOverride?: string | null;
   devUnlock?: boolean;
+  /** Running from source with the lock skipped: live or testing. */
+  devMode?: () => ShopMode;
   now?: () => Date;
   fetcher?: Fetcher | null;
   revocationUrl?: string;
@@ -115,13 +117,13 @@ export class LicenseManager {
     const shopId = this.shopCode() ?? fromKey.license?.shopId ?? null;
     const list = this.verifiedList();
     const common = { shopId, shopName: fromKey.license?.shopName ?? null, listVersion: list?.version ?? null, listCheckedAt: this.state.shopListCheckedAt };
-    if (fromKey.devUnlocked) return { ...fromKey, ...common, source: 'dev' };
+    if (fromKey.devUnlocked) return { ...fromKey, ...common, source: 'dev', mode: this.opts.devMode?.() ?? 'live' };
     if (list) {
       const d = decideFromList(list, shopId, this.machineCode);
       const named = { ...common, shopId: d.shopId, shopName: d.shopName ?? common.shopName };
       // the old revocation list still applies for one release
       if (this.state.revoked) return { ...fromKey, ...named, unlocked: false, reason: 'revoked', expiresInDays: null, source: 'list' };
-      if (d.unlocked) return { ...fromKey, ...named, unlocked: true, reason: null, expiresInDays: null, source: 'list' };
+      if (d.unlocked) return { ...fromKey, ...named, unlocked: true, reason: null, expiresInDays: null, source: 'list', mode: d.mode };
       return { ...fromKey, ...named, unlocked: false, reason: d.reason, expiresInDays: null, source: 'list' };
     }
     // Never verified a list here: an old key works as before; without one, connect once.
@@ -137,11 +139,12 @@ export class LicenseManager {
   }
 
   /**
-   * Reads ArsalSoft's shop list (start, every hour, "Check again"). Offline or not reachable:
+   * Reads ArsalSoft's shop list (start, every 10 minutes, "Check again"). Offline or not reachable:
    * nothing changes. Unsigned, wrongly signed, broken or older than one seen before: ignored.
    */
   async checkShopList(): Promise<LicenseStatus> {
-    if (!this.opts.listFetcher || this.opts.devUnlock) return this.status;
+    if (this.opts.devUnlock) return this.refresh(); // from source: only the mode file can have changed
+    if (!this.opts.listFetcher) return this.status;
     const r = await fetchShopList(this.opts.listFetcher);
     if (!r.ok) {
       this.log(`Shop list not reached (${r.why}); using the last one verified.`);

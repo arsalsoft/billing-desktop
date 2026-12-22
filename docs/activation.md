@@ -1,8 +1,10 @@
 # Activation: controlled from ArsalSoft's side
 
 Nobody types activation keys any more. ArsalSoft turns shops and computers on and off in a
-signed list in this repo; the app reads it at start and every hour when online (every 5
-minutes while it is locked).
+signed list in this repo; the app reads it at start and every 10 minutes when online (every
+5 minutes while it is locked).
+
+The same list also puts a shop in **testing** or back to its own data: see "Testing mode" below.
 
 ## The shop list
 
@@ -10,7 +12,8 @@ minutes while it is locked).
 with ArsalSoft's private key; the app has only the public key in `src/main/license/public-key.ts`):
 
     { "version": 3, "updatedAt": "...", "shops": {
-        "shop01": { "name": "Shop 01", "status": "active", "desktops": ["4CC0-DBD6-D47C-F5C8"], "phones": "any" } } }
+        "shop01": { "name": "Shop 01", "status": "active", "desktops": ["4CC0-DBD6-D47C-F5C8"], "phones": "any",
+                    "mode": "live" } } }
 
 - **active + this computer's machine code listed** → the app opens.
 - **blocked** → "This shop's licence is turned off. Call ArsalSoft." An open bill is never cut
@@ -33,12 +36,35 @@ with ArsalSoft's private key; the app has only the public key in `src/main/licen
     npm run shop:add -- shop02 "Shop name"
     npm run shop:allow -- shop02 1A2B-3C4D-5E6F-7A8B        (shop:disallow to take a computer off)
     npm run shop:block -- shop02                            (shop:unblock to turn it on again)
+    npm run shop:mode -- shop02 testing                     (shop:mode -- shop02 live: its own data)
     npm run shop:sign -- --private ~/arsalsoft-keys/private.pem
     npm run shop:show                                       (SIGNED, valid / NOT SIGNED)
     git add licenses/shops.json licenses/shops.json.sig && git commit -m "Shop list" && git push
 
 `shop:sign` adds 1 to `version`, sets `updatedAt`, writes the `.sig`, and refuses a private key
 that does not match the app's public key.
+
+## Testing mode (version 0.2.7 and later)
+
+`"mode": "testing"` in a shop's entry: the shop practises on a copy of its data. No `mode`, or
+anything else than exactly `testing`, is `live`: the shop's own data. It works from anywhere, over
+the internet: the computer and the phones follow within 10 minutes of the push (at once at a
+start, or with "Check for updates").
+
+- **Testing starts** with a copy of the shop's data as it is at that moment, in its own file
+  (`<data folder>/testing/shop-billing.db`; code: `src/main/shop-mode.ts`). Closing and opening the
+  app goes on with the same copy. An orange bar on every screen says TESTING.
+- **Nothing entered while testing** reaches the shop's own database, Google Drive, the second
+  backup or the phones. Google Drive, the second backup, restore and the old data import are off.
+- **Back to live**: the copy is put aside (`testing/old`, the last 3 are kept) and the shop's own
+  data opens exactly as it was left; Drive backup goes on by itself.
+- **An open bill is never cut off**: a bar asks to save or close it, then the app changes over. That
+  bill still belongs to the data it was started in.
+- **The copy cannot be made** (disk full): the app says "Testing could not be started, call ArsalSoft"
+  and opens nothing, never the shop's own data instead.
+- **Phones** do the same with their own copy; the shop's own data on the phone keeps following Drive
+  meanwhile. Versions before 0.2.7 do not know testing: they stay live.
+- From source: `ARSALSOFT_DEV_MODE_FILE=<file saying testing or live>` with `ARSALSOFT_DEV_UNLOCK=1`.
 
 ---
 

@@ -5,11 +5,14 @@
 //      pass, joins as a phone, reads the whole history (progress bar), and is used; then every
 //      screen at 360 and 412 wide (<folder>/360, <folder>/412) is checked for anything cut off,
 //      off the edge or overlapping (scripts/phone-layout.ts);
-//   3. ArsalSoft's list (signed here with a throwaway test key) turns the shop off: the phone locks;
-//   4. a phone that never reached the list and is offline asks to connect once.
+//   3. ArsalSoft's list (signed here with a throwaway test key) puts the shop in testing and back:
+//      what is entered while testing never reaches the shop's own data or Drive;
+//   4. the list turns the shop off: the phone locks;
+//   5. a phone that never reached the list and is offline asks to connect once.
 // Usage: npm run native:node && npx tsx scripts/phone-screens.ts <screens folder>
+// PHONE_SCREENS_SMALL=1: without the 10,000 sales; PHONE_SCREENS_ONLY=testing: only steps 1, 3, 4, 5.
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -25,7 +28,7 @@ import { TokenManager } from '../src/main/sync/tokens';
 import { phonePassText } from '../src/shared/phone-pass';
 import { FakeGoogle } from '../tests/fake-google';
 import { widthTour } from './phone-layout';
-import { addShop, EMPTY_LIST, signList, blockShop } from '../tools/license/shops-lib.mjs';
+import { addShop, EMPTY_LIST, setMode, signList, blockShop } from '../tools/license/shops-lib.mjs';
 
 const outArg = process.argv[2];
 if (!outArg) {
@@ -128,6 +131,87 @@ const tap = async (page: Page, text: string, within = 'body') => {
 };
 
 const pk = publicPem;
+const check = (ok: boolean, what: string) => {
+  note(`  ${ok ? 'OK  ' : 'FAIL'} ${what}`);
+  if (!ok) process.exitCode = 1;
+};
+
+/** Testing mode on the phone: on, a bill, the app closed and opened, off. Leaves the phone open, live. */
+async function testingMode(app: ElectronApplication, first: Page): Promise<ElectronApplication> {
+  note('Testing mode:');
+  let page = first;
+  const sales = () => page.evaluate(async () => {
+    const r = await window.shop.call('listBills', [{ txnType: 'sale', limit: 100000 }]);
+    return r.ok ? (r.value as { count: number }).count : -1;
+  });
+  const has = (id: string) => page.evaluate(async (b) => {
+    const r = await window.shop.call('bill', [b]);
+    return r.ok && !!r.value;
+  }, id);
+  /** Calls the phone's data worker (no helper inside the page: tsx names it, the page then fails). */
+  const call = <T,>(method: string, ...args: unknown[]) => page.evaluate(async ([m, a]) => {
+    const r = await window.shop.call(m as never, a as never);
+    if (!r.ok) throw new Error(r.error);
+    return r.value as unknown;
+  }, [method, args] as const) as Promise<T>;
+  const saveSale = async () => {
+    const last = (await call<{ rows: { id: string }[] }>('listBills', { txnType: 'sale', limit: 1 })).rows[0];
+    const b = await call<{ partyId: string; txnDate: string; lines: { itemId: string; unitId: string | null }[]; paymentTypeId: string | null }>('bill', last.id);
+    const id = randomUUID();
+    await call('saveSale', {
+      id, partyId: b.partyId, walkInName: null, txnDate: b.txnDate, txnTimeSeconds: 40000, dueDate: b.txnDate, description: null,
+      lines: [{ itemId: b.lines[0].itemId, quantityMilli: 1000, unitId: b.lines[0].unitId, pricePaise: 5000 }],
+      discountMode: 'amount', discountPctMilli: 0, discountPaise: 0, roundOff: false, receivedPaise: 0, paymentTypeId: b.paymentTypeId,
+    });
+    return id;
+  };
+  const inDrive = (id: string) => fake.tab(sheet, 'changes').some((r) => String(r[3]) === id);
+  const switchTo = async (m: 'testing' | 'live') => {
+    list = publish(setMode(list, 'shop99', m));
+    await page.evaluate(() => window.shop.license.checkNow());
+    await page.waitForFunction(async (want) => (await window.shop.license.status()).mode === want, m, { timeout: 30_000 });
+    await page.waitForSelector(m === 'testing' ? '.banner-testing' : '.home-screen');
+  };
+
+  await tap(page, 'Home', '.tabbar');
+  const before = await sales();
+  await switchTo('testing');
+  await page.waitForSelector('.home-screen');
+  await shot(page, 'testing-home');
+  check((await sales()) === before, `testing starts with all ${before} sales`);
+  const practice = await saveSale();
+  check((await sales()) === before + 1 && (await has(practice)), 'a bill made while testing is saved in the testing copy');
+  // meanwhile the shop computer makes a real change
+  ds.insert('parties', { name: 'Made during testing' });
+  await desktop.syncOnce();
+
+  await app.close();
+  const again = await openPhone('a', { google: fake.base, list: `${base}/list`, pk });
+  page = again.page;
+  await page.waitForSelector('.banner-testing', { timeout: 60_000 });
+  check((await sales()) === before + 1, 'closed and opened: still testing, with the testing bill');
+  await page.evaluate(() => window.shop.backup.online());
+  await page.waitForTimeout(3000);
+  check(!inDrive(practice), 'the testing bill was not sent to Drive');
+
+  await switchTo('live');
+  await page.waitForTimeout(500);
+  check((await page.locator('.banner-testing').count()) === 0, 'testing off: no testing bar');
+  check((await sales()) === before && !(await has(practice)), `the shop's own data has only its own ${before} sales`);
+  const party = await page.evaluate(async () => {
+    const r = await window.shop.call('listParties', ['Made during testing', 'name']);
+    return r.ok && (r.value as unknown[]).length === 1;
+  });
+  check(party, "the shop computer's change made meanwhile is on the phone");
+  const real = await saveSale();
+  await page.waitForTimeout(4000);
+  check(inDrive(real) && !inDrive(practice), 'a real bill is sent to Drive again, the testing bill never');
+  await switchTo('testing');
+  check((await sales()) === before + 1 && (await has(real)) && !(await has(practice)), "testing again starts from the shop's data as it is now");
+  await switchTo('live');
+  return again.app;
+}
+
 try {
   // a slow network, so the first read shows its progress
   fake.delayMs = 60;
@@ -139,7 +223,7 @@ try {
     .waitForFunction(() => {
       const m = /([\d,]+) of ([\d,]+)/.exec(document.querySelector('.first-sync')?.textContent ?? '');
       return !!m && Number(m[1].replace(/,/g, '')) > 0;
-    }, null, { timeout: 60_000 })
+    }, null, { timeout: process.env.PHONE_SCREENS_SMALL ? 3_000 : 60_000 })
     .then(() => true, () => false);
   if (caught) await shot(page, 'first-open-getting-data');
   else note('  (the first read was too quick to catch its progress bar)');
@@ -246,19 +330,22 @@ try {
   await shot(page, 'settings');
 
   // every screen at 360 and 412 wide: anything cut off, off the edge or overlapping
-  const problems = await widthTour(app, page, out, note);
+  const problems = process.env.PHONE_SCREENS_ONLY === 'testing' ? 0 : await widthTour(app, page, out, note);
   note(problems ? `Layout: ${problems} problem(s) at 360 / 412 wide (listed above)` : 'Layout: nothing cut off or overlapping at 360 and 412 wide');
   if (problems) process.exitCode = 1;
 
-  // 3. ArsalSoft turns the shop off
-  list = publish(blockShop(list, 'shop99'));
-  await tap(page, 'Home', '.tabbar');
-  await page.evaluate(() => window.shop.license.checkNow());
-  await page.waitForSelector('.lock-screen', { timeout: 15_000 });
-  await shot(page, 'turned-off');
-  await app.close();
+  // 3. ArsalSoft puts the shop in testing, and back
+  const live = await testingMode(app, page);
 
-  // 4. a new phone, offline, never reached the list
+  // 4. ArsalSoft turns the shop off
+  list = publish(blockShop(list, 'shop99'));
+  await tap(current!, 'Home', '.tabbar');
+  await current!.evaluate(() => window.shop.license.checkNow());
+  await current!.waitForSelector('.lock-screen', { timeout: 15_000 });
+  await shot(current!, 'turned-off');
+  await live.close();
+
+  // 5. a new phone, offline, never reached the list
   const second = await openPhone('b', { pk });
   await second.page.waitForSelector('.lock-screen', { timeout: 30_000 });
   await shot(second.page, 'connect-once');

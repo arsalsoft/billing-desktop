@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateKeyPair, makeLicense } from '../tools/license/lib.mjs';
-import { addShop, allowDesktop, blockShop, disallowDesktop, EMPTY_LIST, listText, signList, unblockShop, verifyListText, type ToolList } from '../tools/license/shops-lib.mjs';
+import { addShop, allowDesktop, blockShop, disallowDesktop, EMPTY_LIST, listText, setMode, signList, unblockShop, verifyListText, type ToolList } from '../tools/license/shops-lib.mjs';
 import { LicenseManager } from '../src/main/license/manager';
 import { afterCheck, decideFromList, parseShopList, readSignedList, scheduleChecks, SHOP_LIST_EVERY_MS, type Fetcher } from '../src/main/license/shop-list';
 import { tempDir } from './helpers';
@@ -183,17 +183,62 @@ describe('the shop list decides (no keys to type)', () => {
   });
 });
 
+describe('testing or live, set from ArsalSoft\'s side', () => {
+  it('a list without a mode (as before 0.2.7) is live; testing and back again at the next checks', async () => {
+    const list = publish(baseList());
+    expect(served!.text).not.toContain('mode');
+    const m = manager();
+    await m.init();
+    expect(await m.checkShopList()).toMatchObject({ unlocked: true, mode: 'live' });
+    const testing = publish(setMode(list, 'shop01', 'testing'));
+    expect(await m.checkShopList()).toMatchObject({ unlocked: true, mode: 'testing' });
+    // no internet, and the app started again: still testing
+    online = false;
+    const again = manager();
+    await again.init();
+    expect(again.status).toMatchObject({ unlocked: true, mode: 'testing' });
+    expect(await again.checkShopList()).toMatchObject({ mode: 'testing' });
+    online = true;
+    publish(setMode(testing, 'shop01', 'production')); // the same as live
+    expect(served!.text).toContain('"mode": "live"');
+    expect(await again.checkShopList()).toMatchObject({ unlocked: true, mode: 'live' });
+  });
+
+  it('an old list saying testing does not bring testing back', async () => {
+    const testing = publish(setMode(baseList(), 'shop01', 'testing'));
+    const old = served!;
+    const m = manager();
+    await m.init();
+    await m.checkShopList();
+    publish(setMode(testing, 'shop01', 'live'));
+    await m.checkShopList();
+    served = old;
+    expect(await m.checkShopList()).toMatchObject({ mode: 'live', listVersion: 2 });
+  });
+
+  it('only this shop changes; a wrong word is refused by the tool and is not testing in the app', () => {
+    const two = addShop(baseList(), 'shop02', 'Shop 02');
+    const l = setMode(two, 'shop01', 'testing');
+    expect(l.shops.shop01.mode).toBe('testing');
+    expect(l.shops.shop02).toEqual(two.shops.shop02);
+    expect(() => setMode(two, 'shop01', 'tetsing')).toThrow(/testing or live/);
+    expect(() => setMode(two, 'shop03', 'testing')).toThrow(/not in the list/);
+    const odd = parseShopList(listText({ ...two, shops: { shop01: { ...two.shops.shop01, mode: 'Testing' as never } } }))!;
+    expect(decideFromList(odd, 'shop01', LAPTOP)).toMatchObject({ unlocked: true, mode: 'live' });
+  });
+});
+
 describe('checking times and an open bill', () => {
-  it('checks at start, every hour, and every 5 minutes only while locked', () => {
+  it('checks at start, every 10 minutes, and every 5 minutes only while locked', () => {
     vi.useFakeTimers();
     let locked = false;
     const check = vi.fn();
     const stop = scheduleChecks(check, () => locked);
     expect(check).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(59 * 60 * 1000);
+    vi.advanceTimersByTime(9 * 60 * 1000);
     expect(check).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(60 * 1000);
-    expect(check).toHaveBeenCalledTimes(2); // the hourly check
+    expect(check).toHaveBeenCalledTimes(2); // the regular check
     locked = true;
     vi.advanceTimersByTime(5 * 60 * 1000);
     expect(check).toHaveBeenCalledTimes(3);

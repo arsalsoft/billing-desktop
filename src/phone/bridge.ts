@@ -5,7 +5,7 @@ import type { BackupResult, BackupStatus, LicenseView, ShopBridge } from '../sha
 import { PRODUCT_NAME, WINDOW_TITLE } from '../shared/brand';
 import { isoDate } from '../shared/format';
 import type { PhonePass } from '../shared/phone-pass';
-import { scheduleChecks, afterCheck } from '../shared/shop-list-core';
+import { scheduleChecks, afterCheck, type ShopMode } from '../shared/shop-list-core';
 import type { FetchAnswer, FetchAsk, PhoneSyncStatus, Reply, Request, WorkerInfo } from './protocol';
 import { PhoneLicense } from './license';
 import { PhoneUpdater, UPDATE_EVERY_MS } from './updater';
@@ -112,6 +112,15 @@ export async function startPhone(o: {
     publicKeyPem: o.dev?.publicKeyPem,
   });
   await license.load();
+  // The shop's own data or the testing copy: before any screen asks for data.
+  let openMode: ShopMode = license.view.mode ?? 'live';
+  await client.value({ op: 'mode', mode: openMode });
+  const wantedMode = (): ShopMode => license.view.mode ?? 'live';
+  const view = (): LicenseView => ({
+    ...license.view,
+    mode: openMode,
+    modePending: license.view.unlocked && wantedMode() !== openMode ? wantedMode() : null,
+  });
 
   const updater = new PhoneUpdater({
     currentVersion: __APP_VERSION__,
@@ -186,23 +195,35 @@ export async function startPhone(o: {
     },
     update: {
       status: async () => updater.status(),
-      check: () => updater.check(),
+      check: () => {
+        void recheck(); // also brings what ArsalSoft changed for this shop
+        return updater.check();
+      },
       restart: async () => {
         await updater.install();
       },
       onChanged: (cb) => updater.onChanged(cb),
     },
     license: {
-      status: async () => license.view,
-      activate: async () => ({ ok: false, error: NOT_ON_PHONE, status: license.view }),
+      status: async () => view(),
+      activate: async () => ({ ok: false, error: NOT_ON_PHONE, status: view() }),
       checkNow: async () => {
         await recheck();
-        return license.view;
+        return view();
       },
-      setShopCode: async () => ({ ok: false, error: NOT_ON_PHONE, status: license.view }),
+      setShopCode: async () => ({ ok: false, error: NOT_ON_PHONE, status: view() }),
       lockNow: async () => {
         if (!license.view.unlocked) shopOpen = false;
-        return license.setPending(false);
+        license.setPending(false);
+        return view();
+      },
+      switchMode: async () => {
+        if (license.view.unlocked && wantedMode() !== openMode) {
+          const next = wantedMode();
+          await client.value({ op: 'mode', mode: next });
+          openMode = next;
+        }
+        return view();
       },
       copyCode: async () => false,
       onChanged: (cb) => license.onChanged(cb),

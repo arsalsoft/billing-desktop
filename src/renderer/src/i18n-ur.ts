@@ -812,6 +812,17 @@ export const UR_WORDS: Record<string, string> = {
   "This shop's licence is turned off. Save or close the open bill; the app then locks. Call ArsalSoft.": 'اس دکان کا لائسنس بند ہے۔ کھلا بل محفوظ یا بند کریں؛ پھر ایپ بند ہو جائے گی۔ ارسل سافٹ کو فون کریں۔',
   "ArsalSoft's list has no shop with this shop code for this computer.": 'ارسل سافٹ کی فہرست میں اس کمپیوٹر کے لیے اس کوڈ کی کوئی دکان نہیں۔',
 
+  // ------------------------------------------------------------ testing mode
+  "TESTING: for practice only. Nothing entered now is saved in the shop's own data.": 'ٹیسٹنگ: صرف مشق کے لیے۔ ابھی جو کچھ درج ہو گا وہ دکان کے اصل ڈیٹا میں محفوظ نہیں ہو گا۔',
+  'ArsalSoft is turning testing on. Save or close the open bill; the app then changes over.': 'ارسل سافٹ ٹیسٹنگ آن کر رہا ہے۔ کھلا بل محفوظ یا بند کریں؛ پھر ایپ خود بدل جائے گی۔',
+  "ArsalSoft is turning testing off. Save or close the open bill; the app then opens the shop's own data.": 'ارسل سافٹ ٹیسٹنگ بند کر رہا ہے۔ کھلا بل محفوظ یا بند کریں؛ پھر ایپ دکان کا اصل ڈیٹا کھولے گی۔',
+  'Testing: not backed up': 'ٹیسٹنگ: بیک اپ نہیں',
+  'Backup is off while testing.': 'ٹیسٹنگ کے دوران بیک اپ بند ہے۔',
+  "The shop's own data is safe and not changed by testing. Its backup goes on by itself when ArsalSoft turns testing off.": 'دکان کا اصل ڈیٹا محفوظ ہے اور ٹیسٹنگ سے نہیں بدلتا۔ ارسل سافٹ ٹیسٹنگ بند کرے گا تو اس کا بیک اپ خود چلنے لگے گا۔',
+  'Testing could not be started, call ArsalSoft.': 'ٹیسٹنگ شروع نہیں ہو سکی، ارسل سافٹ کو فون کریں۔',
+  "The shop's own data has not been changed.": 'دکان کا اصل ڈیٹا نہیں بدلا۔',
+  "Not while testing: this is for the shop's own data.": 'ٹیسٹنگ کے دوران نہیں: یہ دکان کے اصل ڈیٹا کے لیے ہے۔',
+
   // ------------------------------------------------------------ log-in
   'Who is working?': 'کون کام کر رہا ہے؟',
   PIN: 'پن',

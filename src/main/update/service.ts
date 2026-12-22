@@ -12,7 +12,7 @@ const { autoUpdater } = electronUpdater;
 
 export interface UpdateServiceOptions {
   getDb: () => Db | null;
-  safetyDir: string;
+  safetyDir: () => string;
   onChange: () => void;
   log: (m: string) => void;
 }
@@ -95,7 +95,7 @@ export class UpdateService {
     const db = this.o.getDb();
     if (!db) return;
     try {
-      const p = await safetyCopyOpen(db, this.o.safetyDir, app.getVersion());
+      const p = await safetyCopyOpen(db, this.o.safetyDir(), app.getVersion());
       this.o.log(`Safety copy before update: ${p}`);
     } catch (err) {
       this.o.log(`Safety copy failed: ${(err as Error).message}`);

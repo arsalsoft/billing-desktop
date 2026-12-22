@@ -1,6 +1,7 @@
 // Messages between the phone's screen (main thread) and its data worker.
 import type { BackupStatus, AuthStatus, AuthUser, SyncConflictRow } from '../shared/ipc';
 import type { PhonePass } from '../shared/phone-pass';
+import type { ShopMode } from '../shared/shop-list-core';
 
 export interface PhoneSyncStatus extends BackupStatus {
   /** In the "devices" tab with its own bill series. */
@@ -28,6 +29,8 @@ export type Request =
   | { op: 'auth'; action: 'logout' }
   | { op: 'sync'; action: 'status' | 'now' | 'kick' | 'conflicts' | 'start' | 'stop' }
   | { op: 'sync'; action: 'setDeviceName'; name: string }
+  /** The shop's own data, or the testing copy (ArsalSoft's shop list decides). */
+  | { op: 'mode'; mode: ShopMode }
   | { op: 'hasUnsentWork' };
 
 export type Reply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: string };

@@ -18,11 +18,15 @@ import { SyncStore } from '../main/sync/sync-store';
 import { TokenManager } from '../main/sync/tokens';
 import { isoDate } from '../shared/format';
 import type { PhonePass } from '../shared/phone-pass';
+import type { ShopMode } from '../shared/shop-list-core';
 import type { Db } from '../db/core';
 import type { FetchAnswer, FetchAsk, PhoneSyncStatus, Reply, Request, WorkerInfo } from './protocol';
 
 const DB_FILE = '/shop.sqlite3';
 const SAFETY_PREFIX = '/before-update-v';
+/** Testing mode: a copy of the shop's data to practise on, and the last one put aside. */
+const TEST_FILE = '/testing.sqlite3';
+const OLD_TEST_FILE = '/testing-old.sqlite3';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -33,6 +37,16 @@ let store: SyncStore | null = null;
 let engine: SyncEngine | null = null;
 let session: Session | null = null;
 let info: WorkerInfo | null = null;
+let sqlite: Awaited<ReturnType<typeof sqlite3InitModule>> | null = null;
+let files: SAHPoolUtil | null = null;
+
+interface OpenData {
+  db: Db;
+  ds: DataService;
+  api: ReturnType<typeof createApi>;
+}
+let mode: ShopMode = 'live';
+let testing: Promise<OpenData> | null = null;
 
 // ------------------------------------------------------------------ fetch through the screen
 
@@ -70,6 +84,53 @@ async function openShop(pool: SAHPoolUtil, sqlite3: Awaited<ReturnType<typeof sq
   return { db: prepareWasm(sqlite3, new pool.OpfsSAHPoolDb(DB_FILE), DB_FILE), safetyCopy };
 }
 
+// -------------------------------------------------------------------- testing mode
+//
+// The shop's own data stays open and keeps reading the shop's changes from Drive; the screens
+// work on the testing copy. The engine only ever sees the shop's own data, so nothing entered
+// while testing is sent.
+
+/** The testing copy; made from the shop's data as it is now if testing is only starting. */
+async function openTesting(): Promise<OpenData> {
+  if (!files || !sqlite) throw new Error('Not started.');
+  if (!files.getFileNames().includes(TEST_FILE)) await files.importDb(TEST_FILE, files.exportFile(DB_FILE));
+  const d = prepareWasm(sqlite, new files.OpfsSAHPoolDb(TEST_FILE), TEST_FILE);
+  const s = new DataService(d);
+  return { db: d, ds: s, api: createApi(d, s) };
+}
+
+/** Testing is over: the copy is put aside (only the last one is kept). */
+async function endTesting(): Promise<void> {
+  const open = testing;
+  testing = null;
+  if (open) await open.then((o) => o.db.close()).catch(() => undefined);
+  if (!files?.getFileNames().includes(TEST_FILE)) return;
+  if (files.getFileNames().includes(OLD_TEST_FILE)) files.unlink(OLD_TEST_FILE);
+  await files.importDb(OLD_TEST_FILE, files.exportFile(TEST_FILE));
+  files.unlink(TEST_FILE);
+}
+
+/** The shop's history has been read from Drive once (before that no screen of the shop opens). */
+const hasShopData = () => !!store?.get('last_read_at');
+const isTesting = () => mode === 'testing' && hasShopData();
+
+/** The data the screens work on. */
+function shopData(): OpenData | Promise<OpenData> {
+  if (!db || !ds || !api) throw new Error('Not started.');
+  if (!isTesting()) return { db, ds, api };
+  if (!testing) {
+    testing = openTesting();
+    testing.catch(() => (testing = null)); // tried again at the next request; never the shop's own data instead
+  }
+  return testing;
+}
+
+async function setMode(next: ShopMode): Promise<void> {
+  if (next !== mode) session = null;
+  mode = next;
+  if (next === 'live') await endTesting();
+}
+
 /** The pass's Drive files are this phone's sync files. A pass for other files starts the link over. */
 function linkDrive(s: SyncStore, d: Db, pass: PhonePass): void {
   const known = s.fileId('sync_sheet');
@@ -90,6 +151,8 @@ async function init(pass: PhonePass, dev?: { googleBase?: string; seed?: ArrayBu
   } catch {
     throw new Error('This phone cannot keep the shop data. Update "Android System WebView" from the Play Store, then open the app again.');
   }
+  sqlite = sqlite3;
+  files = pool;
   const opened = await openShop(pool, sqlite3, dev?.seed);
   db = opened.db;
   ds = new DataService(db);
@@ -127,6 +190,7 @@ function syncStatus(): PhoneSyncStatus {
   const base = engine.status({ configured: true, connected: true, email: null });
   return {
     ...base,
+    ...(isTesting() ? { state: 'testing' as const, waiting: 0, daySheetsWaiting: 0, conflicts: 0 } : {}),
     deviceName: store.get('device_name') ?? 'Phone',
     registered: engine.registered,
     ready: engine.registered && !!store.get('last_read_at'),
@@ -135,22 +199,20 @@ function syncStatus(): PhoneSyncStatus {
   };
 }
 
-const needsLogin = () => !!db && loginRequired(db);
-const currentSession = (): Session | null => (needsLogin() ? session : null);
+const currentSession = (d: Db): Session | null => (loginRequired(d) ? session : null);
 
-function call(method: string, args: unknown[]): unknown {
-  if (!api || !db || !ds) throw new Error('Not started.');
-  if (needsLogin() && !session) throw new FlowError('Log in with your PIN first.');
-  const fn = (api as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
+async function call(method: string, args: unknown[]): Promise<unknown> {
+  const { db: shop, ds: data, api: calls } = await shopData();
+  if (loginRequired(shop) && !session) throw new FlowError('Log in with your PIN first.');
+  const fn = (calls as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
   if (typeof fn !== 'function') throw new Error(`Unknown request: ${method}`);
-  const who = currentSession();
-  const shop = db;
+  const who = currentSession(shop);
   const denied = checkCall(method, args, who, {
     today: isoDate(),
     entryDate: (id) => (shop.prepare(`SELECT txn_date FROM transactions WHERE id = ?`).get(id) as { txn_date: string } | undefined)?.txn_date ?? null,
   });
   if (denied) throw new FlowError(denied);
-  ds.actor = who ? { id: who.id, name: who.name } : null;
+  data.actor = who ? { id: who.id, name: who.name } : null;
   const value = fn(...args);
   return who?.role === 'salesman' ? forSalesman(method, value) : value;
 }
@@ -162,19 +224,19 @@ async function answer(r: Request): Promise<unknown> {
     case 'call':
       return call(r.method, r.args);
     case 'auth': {
-      if (!db) throw new Error('Not started.');
+      const { db: shop } = await shopData();
       if (r.action === 'status') {
         return {
-          required: needsLogin(),
-          user: currentSession(),
-          users: listUsers(db).filter((u) => u.active).map(({ id, name, role }) => ({ id, name, role })),
+          required: loginRequired(shop),
+          user: currentSession(shop),
+          users: listUsers(shop).filter((u) => u.active).map(({ id, name, role }) => ({ id, name, role })),
         };
       }
       if (r.action === 'logout') {
         session = null;
         return { ok: true };
       }
-      const u = checkPin(db, r.userId, r.pin);
+      const u = checkPin(shop, r.userId, r.pin);
       if (!u) return { ok: false, error: 'Wrong PIN.' };
       session = { id: u.id, name: u.name, role: u.role };
       return { ok: true, user: session };
@@ -215,6 +277,9 @@ async function answer(r: Request): Promise<unknown> {
         return syncStatus();
       }
       throw new Error('Unknown sync request.');
+    case 'mode':
+      await setMode(r.mode);
+      return null;
     case 'hasUnsentWork':
       return db ? (db.prepare(`SELECT COUNT(*) AS n FROM sync_outbox WHERE sent_at IS NULL`).get() as { n: number }).n : 0;
   }

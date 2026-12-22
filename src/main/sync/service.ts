@@ -146,6 +146,16 @@ export class BackupService {
     this.stopListening = null;
   }
 
+  /** Before the database closes while the app stays open: no new rounds, and the one under way ends (or time is up). */
+  async finish(maxMs: number): Promise<void> {
+    const engine = this.engine;
+    if (!engine) return;
+    engine.stop();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([engine.idle(), new Promise<void>((r) => (timer = setTimeout(r, maxMs)))]);
+    clearTimeout(timer);
+  }
+
   /** Woke up / back online / "Send now". */
   kick(now = false): Promise<void> | void {
     if (!this.engine) return;

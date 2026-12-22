@@ -34,6 +34,7 @@ export function useBackupStatus(): BackupStatus | null {
 /** green synced, amber waiting, red problem, grey not set up. */
 export function backupDot(s: BackupStatus | null): { color: 'green' | 'amber' | 'red' | 'grey'; text: string } {
   if (!s || s.state === 'not-configured') return { color: 'grey', text: 'Backup not set up' };
+  if (s.state === 'testing') return { color: 'grey', text: 'Testing: not backed up' };
   if (s.state === 'not-connected') return { color: 'grey', text: 'Google Drive not connected' };
   if (s.state === 'error' || s.state === 'signed-out') return { color: 'red', text: s.state === 'signed-out' ? 'Connect Google Drive again' : 'Backup problem' };
   if (s.state === 'offline') return { color: 'amber', text: `Offline: ${s.waiting} waiting` };

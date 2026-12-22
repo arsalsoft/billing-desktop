@@ -104,6 +104,11 @@ export class SyncEngine {
     this.kickTimer = null;
   }
 
+  /** Resolves when the round under way (if any) is done. */
+  async idle(): Promise<void> {
+    await this.running;
+  }
+
   /** Something changed (a save, back online, woke up): sync soon. */
   kick(delayMs = 1500): void {
     if (this.kickTimer) clearTimeout(this.kickTimer);

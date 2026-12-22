@@ -31,6 +31,20 @@ export function BackupTab() {
   if (!s) return <div className="loading">Loading…</div>;
   const dot = backupDot(s);
 
+  if (s.state === 'testing') {
+    return (
+      <div className="form-grid">
+        <section className="card">
+          <h2>Backup</h2>
+          <p className="backup-state">
+            <span className={`dot dot-${dot.color}`} /> Backup is off while testing.
+          </p>
+          <p className="muted">The shop's own data is safe and not changed by testing. Its backup goes on by itself when ArsalSoft turns testing off.</p>
+        </section>
+      </div>
+    );
+  }
+
   if (s.state === 'not-configured') {
     return (
       <div className="form-grid">

@@ -28,6 +28,7 @@
     "shop:disallow": "node tools/license/shops.mjs disallow",
     "shop:block": "node tools/license/shops.mjs block",
     "shop:unblock": "node tools/license/shops.mjs unblock",
+    "shop:mode": "node tools/license/shops.mjs mode",
     "shop:sign": "node tools/license/shops.mjs sign",
     "shop:show": "node tools/license/shops.mjs show",
     "phone:build": "vite build -c vite.phone.config.ts",

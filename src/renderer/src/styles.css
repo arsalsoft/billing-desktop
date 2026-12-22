@@ -291,6 +291,7 @@ ul.plain { margin: 0; padding-left: 18px; }
 .license-banner { display: flex; flex-direction: column; }
 .banner { padding: 5px 14px; font-size: 13px; text-align: center; }
 .banner-warn { background: #fef3c7; color: #78350f; }
+.banner-testing { background: #c2410c; color: #fff; font-weight: 700; }
 .banner-info { background: #e0e7ff; color: var(--navy); }
 
 /* backup */

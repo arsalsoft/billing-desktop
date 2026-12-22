@@ -5,14 +5,25 @@
 export const SHOP_LIST_URL = 'https://raw.githubusercontent.com/arsalsoft/billing-desktop/main/licenses/shops.json';
 export const SHOP_LIST_SIG_URL = `${SHOP_LIST_URL}.sig`;
 export const SHOP_LIST_TIMEOUT_MS = 8000;
-export const SHOP_LIST_EVERY_MS = 60 * 60 * 1000;
+export const SHOP_LIST_EVERY_MS = 10 * 60 * 1000;
+
+/**
+ * live: the shop's own data. testing: a separate copy to practise on; nothing entered reaches the
+ * shop's data, Google Drive or the daily backup (src/main/shop-mode.ts, src/phone/worker.ts).
+ */
+export type ShopMode = 'live' | 'testing';
 
 export interface ShopEntry {
   name: string;
   status: 'active' | 'blocked';
   desktops: string[];
   phones: 'any' | string[];
+  /** Not there (every list before 0.2.7) = live. */
+  mode?: ShopMode;
 }
+
+/** Only exactly "testing" is testing: anything else is the shop's own data. */
+export const shopMode = (e: Pick<ShopEntry, 'mode'>): ShopMode => (e.mode === 'testing' ? 'testing' : 'live');
 
 export interface ShopList {
   version: number;
@@ -56,13 +67,13 @@ export function decidePhone(
   list: ShopList,
   shopId: string,
   deviceId: string,
-): { unlocked: true; shopName: string } | { unlocked: false; reason: 'blocked' | 'not-allowed' | 'unknown-shop'; shopName: string | null } {
+): { unlocked: true; shopName: string; mode: ShopMode } | { unlocked: false; reason: 'blocked' | 'not-allowed' | 'unknown-shop'; shopName: string | null } {
   const entry = Object.prototype.hasOwnProperty.call(list.shops, shopId) ? list.shops[shopId] : undefined;
   if (!entry) return { unlocked: false, reason: 'unknown-shop', shopName: null };
   if (entry.status === 'blocked') return { unlocked: false, reason: 'blocked', shopName: entry.name };
   const phones = entry.phones ?? 'any';
   if (phones !== 'any' && !(Array.isArray(phones) && phones.includes(deviceId))) return { unlocked: false, reason: 'not-allowed', shopName: entry.name };
-  return { unlocked: true, shopName: entry.name };
+  return { unlocked: true, shopName: entry.name, mode: shopMode(entry) };
 }
 
 export type Fetcher = (url: string, init: { signal: AbortSignal; cache?: string }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
@@ -95,15 +106,15 @@ export function afterCheck(unlocked: boolean, shopOpen: boolean, lockPending: bo
   return shopOpen ? 'pending' : 'locked';
 }
 
-/** Checks at start, every hour, and every 5 minutes while locked. Returns a stop function. */
+/** Checks at start, every 10 minutes, and every 5 minutes while locked. Returns a stop function. */
 export function scheduleChecks(check: () => void, isLocked: () => boolean, timers: { setInterval: typeof setInterval; clearInterval: typeof clearInterval } = globalThis): () => void {
   check();
-  const hourly = timers.setInterval(check, SHOP_LIST_EVERY_MS);
+  const regular = timers.setInterval(check, SHOP_LIST_EVERY_MS);
   const whileLocked = timers.setInterval(() => {
     if (isLocked()) check();
   }, 5 * 60 * 1000);
   return () => {
-    timers.clearInterval(hourly);
+    timers.clearInterval(regular);
     timers.clearInterval(whileLocked);
   };
 }

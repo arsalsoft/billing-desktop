@@ -256,6 +256,36 @@ describe('phone turn-off switch', () => {
   });
 });
 
+describe('phone testing mode', () => {
+  it('follows the shop list: live without a mode, testing, still testing offline after a restart, live again', async () => {
+    const k = testKeys();
+    const { s, fetcher } = server();
+    const storage = memory();
+    const make = () => new PhoneLicense({ shopId: 'shop99', shopName: 'Made Up Store', deviceId: () => 'phone-device-1', storage, fetcher, publicKeyPem: k.pem });
+    const publish = (version: number, mode?: 'testing' | 'live') => {
+      const l = JSON.parse(listText(version, 'active')) as { shops: { shop99: { mode?: string } } };
+      if (mode) l.shops.shop99.mode = mode;
+      s.text = JSON.stringify(l);
+      s.sig = sigOf(s.text, k.privateKey);
+    };
+    const lic = make();
+    let changes = 0;
+    lic.onChanged(() => changes++);
+    publish(1);
+    expect(await lic.check()).toMatchObject({ unlocked: true, mode: 'live' });
+    const before = changes;
+    publish(2, 'testing');
+    expect(await lic.check()).toMatchObject({ unlocked: true, mode: 'testing' });
+    expect(changes).toBeGreaterThan(before); // the screen is told
+    s.offline = true;
+    const restarted = make();
+    expect(await restarted.load()).toMatchObject({ unlocked: true, mode: 'testing' });
+    s.offline = false;
+    publish(3, 'live');
+    expect(await restarted.check()).toMatchObject({ unlocked: true, mode: 'live' });
+  });
+});
+
 describe('desktop-only actions', () => {
   it('the phone has no download, printing, PDF / share, reminders, computer-only settings or key hints; the desktop has them all', async () => {
     const { capabilitiesFor } = await import('../src/renderer/src/platform');

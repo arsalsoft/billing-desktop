@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { COMPANY } from '../../shared/brand';
 import type { LicenseView } from '../../shared/ipc';
 import { anyUnsavedWork } from './ui';
+import { saleTabs } from './sale-tabs';
 import { IS_PHONE } from './platform';
 import logo from './assets/logo-light.png';
 
@@ -29,9 +30,36 @@ export function LicenseGate({ children }: { children: ReactNode }) {
     return () => clearInterval(t);
   }, [status?.lockPending]);
 
-  if (!status) return <div className="loading">Starting…</div>;
+  // ArsalSoft switched the shop between testing and its own data: change over as soon as no bill or
+  // form has unsaved changes. Nothing can be typed meanwhile (switching shows no screen).
+  const [switching, setSwitching] = useState(false);
+  useEffect(() => {
+    if (!status?.modePending) return;
+    let busy = false;
+    const tryNow = () => {
+      if (busy || anyUnsavedWork()) return;
+      busy = true;
+      setSwitching(true);
+      saleTabs.reset();
+      window.shop.license
+        .switchMode()
+        .then(async (s) => {
+          setProblem(await window.shop.problem());
+          setStatus(s);
+        })
+        .finally(() => {
+          busy = false;
+          setSwitching(false);
+        });
+    };
+    tryNow();
+    const t = setInterval(tryNow, 1500);
+    return () => clearInterval(t);
+  }, [status?.modePending]);
+
+  if (!status || switching) return <div className="loading">Starting…</div>;
   if (!status.unlocked && !status.lockPending) return <LockScreen status={status} onChange={(s) => { setStatus(s); if (s.unlocked) window.shop.problem().then(setProblem); }} />;
-  if (problem) return <ProblemScreen text={problem} />;
+  if (problem) return <ProblemScreen text={problem} testing={status.mode === 'testing'} />;
   return (
     <div className="app-frame">
       {status.lockPending && (
@@ -39,8 +67,25 @@ export function LicenseGate({ children }: { children: ReactNode }) {
           <div className="banner banner-warn">This shop's licence is turned off. Save or close the open bill; the app then locks. Call ArsalSoft.</div>
         </div>
       )}
+      {status.modePending && (
+        <div className="license-banner">
+          <div className="banner banner-warn">
+            {status.modePending === 'testing'
+              ? 'ArsalSoft is turning testing on. Save or close the open bill; the app then changes over.'
+              : "ArsalSoft is turning testing off. Save or close the open bill; the app then opens the shop's own data."}
+          </div>
+        </div>
+      )}
+      {status.mode === 'testing' && (
+        <div className="license-banner">
+          <div className="banner banner-testing">TESTING: for practice only. Nothing entered now is saved in the shop's own data.</div>
+        </div>
+      )}
       <LicenseBanner status={status} />
-      <div className="app-main">{children}</div>
+      {/* a new key: every screen starts again on the other data */}
+      <div className="app-main" key={status.mode ?? 'live'}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -159,13 +204,13 @@ export function LockScreen({ status, onChange }: { status: LicenseView; onChange
 }
 
 /** The shop data could not be opened (e.g. an update could not change it): nothing else opens. */
-function ProblemScreen({ text }: { text: string }) {
+function ProblemScreen({ text, testing }: { text: string; testing: boolean }) {
   return (
     <div className="lock-screen">
       <div className="lock-card">
         <img className="lock-logo" src={logo} alt={COMPANY} />
         <h1>{text}</h1>
-        <p>The shop's data has not been changed. It is kept exactly as it was before the update.</p>
+        <p>{testing ? "The shop's own data has not been changed." : "The shop's data has not been changed. It is kept exactly as it was before the update."}</p>
         <p className="muted small">Saving and backup are stopped until ArsalSoft has looked at it.</p>
       </div>
     </div>

@@ -1,6 +1,7 @@
 // Decides whether the app may open. Pure: everything comes in as arguments.
 import { CLOCK_BACK_TOLERANCE_MS, EXPIRY_WARNING_DAYS } from './constants';
 import { decodeLicense, normalizeMachineCode, type LicensePayload } from './codec';
+import type { ShopMode } from '../../shared/shop-list-core';
 
 export type LockReason =
   | 'no-key'
@@ -36,6 +37,8 @@ export interface LicenseStatus {
   /** The shop list last verified on this computer */
   listVersion?: number | null;
   listCheckedAt?: string | null;
+  /** The shop's own data or the testing copy (shop list; not set = live) */
+  mode?: ShopMode;
 }
 
 export interface EvaluateInput {

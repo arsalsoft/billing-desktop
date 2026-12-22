@@ -43,6 +43,13 @@ export function disallowDesktop(list, shopId, machine) {
 export const blockShop = (list, shopId) => withShop(list, shopId, { status: 'blocked' });
 export const unblockShop = (list, shopId) => withShop(list, shopId, { status: 'active' });
 
+/** testing: the shop practises on a copy of its data; live: its own data (also "production"). */
+export function setMode(list, shopId, mode) {
+  const m = { testing: 'testing', test: 'testing', live: 'live', production: 'live' }[String(mode ?? '').toLowerCase()];
+  if (!m) throw new Error('mode: testing or live');
+  return withShop(list, shopId, { mode: m });
+}
+
 /** Next version, today's time, and the signature of exactly the text written. */
 export function signList(list, privatePem, now = new Date()) {
   const next = { ...list, version: (list.version ?? 0) + 1, updatedAt: now.toISOString() };
