@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow } from 'electron';
 import type { Paper } from '../shared/receipt/types';
 import { isThermal } from '../shared/receipt/types';
-import { healthFromOptions, windowsPrinterHealth, type PrinterHealth } from './printer-status';
+import { healthFromOptions, isVirtualPrinter, windowsDefaultPrinter, windowsPrinterHealth, type PrinterHealth } from './printer-status';
 
 /** Why printing could not start: the screen offers different help for each. */
 export type PrintErrorCode = 'no-printer' | 'not-found' | 'failed' | 'other';
@@ -48,6 +48,8 @@ export interface PrinterEntry {
   isDefault: boolean;
   offline: boolean;
   health: PrinterHealth;
+  /** Makes a file instead of paper (Print to PDF, XPS, Fax): never printed to by itself */
+  virtual: boolean;
 }
 
 /**
@@ -67,8 +69,17 @@ export async function listPrinters(win: BrowserWindow | null): Promise<PrinterEn
       isDefault: o['is-default'] === 'true' || o['isDefault'] === 'true',
       offline: healthFromOptions(o) === 'offline',
       health: healthFromOptions(o),
+      virtual: isVirtualPrinter(p.name) || isVirtualPrinter(p.displayName ?? ''),
     };
   });
+}
+
+/** The printer to use when the shop has not picked one: the system's default if it is a real one, else the first real one. */
+async function automaticPrinter(real: PrinterEntry[]): Promise<PrinterEntry> {
+  const known = real.find((p) => p.isDefault);
+  if (known || real.length === 1) return known ?? real[0];
+  const name = await windowsDefaultPrinter();
+  return real.find((p) => p.name === name) ?? real[0];
 }
 
 /** Loads the HTML in a hidden window and waits for fonts and images. Returns the window and content height (px). */
@@ -128,29 +139,28 @@ export interface PrintOptions {
   copies: number;
 }
 
-/** Prints silently. Throws PrintError with a message for the user if it cannot. */
 /**
  * Prints silently. Throws PrintError if it cannot start. Returns a warning when the
  * printer looks offline or in error: the job is still sent (it may print once the
  * printer is back).
  */
 export async function printHtml(html: string, opts: PrintOptions, mainWin: BrowserWindow | null): Promise<{ warning?: string }> {
-  const printers = await listPrinters(mainWin);
+  // "Print to PDF" and the like are no printers: they would ask for a file name and folder.
+  const printers = (await listPrinters(mainWin)).filter((p) => !p.virtual);
   if (printers.length === 0) {
-    throw new PrintError('No printer is installed on this computer. The entry is saved; print it later from Bills.', 'no-printer');
+    throw new PrintError('No printer is connected to this computer. The entry is saved; the receipt can be shown on the screen or saved as a PDF.', 'no-printer');
   }
-  // A chosen printer must exist; with none chosen the job goes to the system default printer.
-  const target = opts.printer ? printers.find((p) => p.name === opts.printer) : printers.find((p) => p.isDefault);
-  if (opts.printer && !target) {
-    throw new PrintError(`Printer "${opts.printer}" was not found. Pick a printer in Settings > Receipt. The entry is saved.`, 'not-found');
+  // A chosen printer must exist; with none chosen the job goes to the system's default printer.
+  const chosen = opts.printer && !isVirtualPrinter(opts.printer) ? opts.printer : null;
+  const target = chosen ? printers.find((p) => p.name === chosen) : await automaticPrinter(printers);
+  if (!target) {
+    throw new PrintError(`Printer "${chosen}" was not found. Pick a printer in Settings > Receipt. The entry is saved.`, 'not-found');
   }
   let warning: string | undefined;
-  if (target) {
-    let health = target.health;
-    if (health === 'unknown') health = await windowsPrinterHealth(target.name);
-    if (health === 'offline' || health === 'error') {
-      warning = `Printer "${target.displayName}" looks ${health === 'offline' ? 'offline' : 'in error'}. The bill is saved; if nothing prints, print again later from Bills.`;
-    }
+  let health = target.health;
+  if (health === 'unknown') health = await windowsPrinterHealth(target.name);
+  if (health === 'offline' || health === 'error') {
+    warning = `Printer "${target.displayName}" looks ${health === 'offline' ? 'offline' : 'in error'}. The bill is saved; if nothing prints, print again later from Bills.`;
   }
 
   const { win, heightPx, cleanup } = await loadHidden(html, opts.paper);
@@ -160,7 +170,7 @@ export async function printHtml(html: string, opts: PrintOptions, mainWin: Brows
       win.webContents.print(
         {
           silent: true,
-          ...(opts.printer ? { deviceName: opts.printer } : {}),
+          deviceName: target.name,
           copies: Math.max(1, Math.min(9, opts.copies)),
           printBackground: true,
           margins: thermal ? { marginType: 'none' } : { marginType: 'default' },
@@ -184,6 +194,9 @@ export async function printHtml(html: string, opts: PrintOptions, mainWin: Brows
 
 /** Opens the system print dialog for an A4 document (lists): the user picks the printer. */
 export async function printWithDialog(html: string): Promise<boolean> {
+  if ((await listPrinters(null)).every((p) => p.virtual)) {
+    throw new PrintError('No printer is connected to this computer. Use Download to save it as a PDF.', 'no-printer');
+  }
   const { win, cleanup } = await loadHidden(html, 'a4');
   try {
     return await new Promise<boolean>((resolve) => {

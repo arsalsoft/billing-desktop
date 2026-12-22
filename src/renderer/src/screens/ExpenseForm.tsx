@@ -4,6 +4,7 @@ import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { api, newId } from '../api';
 import { PageHeader, ShortcutBar } from '../components/common';
 import { DateField, MoneyField, TimeField } from '../components/fields';
+import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
 import { useUi } from '../ui';
 import { Kbd } from '../shortcut-labels';
@@ -12,7 +13,8 @@ interface Form {
   id: string;
   version?: number;
   deleted: boolean;
-  categoryId: string;
+  /** What the money was for: picked from the list, or a new name (added to the list on save) */
+  category: string;
   amountPaise: number;
   paymentTypeId: string | null;
   txnDate: string;
@@ -26,7 +28,7 @@ export function ExpenseForm({ id }: { id?: string }) {
   const blank = (): Form => ({
     id: newId(),
     deleted: false,
-    categoryId: '',
+    category: '',
     amountPaise: 0,
     paymentTypeId: ui.settings!.defaultPaymentTypeId,
     txnDate: isoDate(),
@@ -35,13 +37,12 @@ export function ExpenseForm({ id }: { id?: string }) {
   });
   const [f, setF] = useState<Form>(blank);
   const [cats, setCats] = useState<{ id: string; name: string }[]>([]);
-  const [newCat, setNewCat] = useState('');
   const [loading, setLoading] = useState(!!id);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
   const saving = useRef(false);
-  const catRef = useRef<HTMLSelectElement>(null);
+  const catRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -51,12 +52,13 @@ export function ExpenseForm({ id }: { id?: string }) {
 
   useEffect(() => {
     (async () => {
-      setCats(await api.expenseCategories());
+      const list = await api.expenseCategories();
+      setCats(list);
       if (id) {
         const e = await api.expense(id);
         if (e) {
           setF({
-            id: e.id, version: e.version, deleted: e.deleted, categoryId: e.categoryId ?? '', amountPaise: e.amountPaise,
+            id: e.id, version: e.version, deleted: e.deleted, category: list.find((c) => c.id === e.categoryId)?.name ?? '', amountPaise: e.amountPaise,
             paymentTypeId: e.paymentTypeId, txnDate: e.txnDate, txnTime: e.txnTimeSeconds ?? 0, description: e.description ?? '',
           });
         }
@@ -71,21 +73,34 @@ export function ExpenseForm({ id }: { id?: string }) {
     setF((cur) => ({ ...cur, ...patch }));
   };
 
-  const addCategory = async () => {
-    const r = await ui.run(api.addExpenseCategory(newCat));
-    if (!r) return;
-    setCats(await api.expenseCategories());
-    setNewCat('');
-    update({ categoryId: r.id });
+  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const pickCategory = (name: string) => {
+    update({ category: name });
     requestAnimationFrame(() => amountRef.current?.focus());
   };
 
   const save = async (andNew: boolean) => {
     if (saving.current || f.deleted || loading) return;
+    if (!f.category.trim()) {
+      ui.toast('Pick the expense from the list or type its name.', 'error');
+      catRef.current?.focus();
+      return;
+    }
+    if (f.amountPaise <= 0) {
+      ui.toast('Enter the amount.', 'error');
+      amountRef.current?.focus();
+      return;
+    }
     saving.current = true;
+    // a new name joins the list, so it can be picked next time
+    const category = await ui.run(api.addExpenseCategory(f.category));
+    if (!category) {
+      saving.current = false;
+      return;
+    }
     const r = await ui.run(
       api.saveExpense({
-        id: f.id, version: f.version, categoryId: f.categoryId, amountPaise: f.amountPaise, paymentTypeId: f.paymentTypeId,
+        id: f.id, version: f.version, categoryId: category.id, amountPaise: f.amountPaise, paymentTypeId: f.paymentTypeId,
         txnDate: f.txnDate, txnTimeSeconds: f.txnTime, description: f.description,
       }),
     );
@@ -98,6 +113,7 @@ export function ExpenseForm({ id }: { id?: string }) {
     dirtyRef.current = false;
     if (andNew && f.version === undefined) {
       setF(blank());
+      setCats(await api.expenseCategories());
       saving.current = false;
       requestAnimationFrame(() => catRef.current?.focus());
     } else if (andNew) ui.replace({ name: 'expense' });
@@ -155,21 +171,24 @@ export function ExpenseForm({ id }: { id?: string }) {
       <fieldset disabled={f.deleted}>
         <section className="card narrow">
           <div className="row">
-            <label className="field">
-              <span>Expense category</span>
-              <select ref={catRef} value={f.categoryId} onChange={(e) => update({ categoryId: e.target.value })}>
-                <option value="">Pick a category…</option>
-                {cats.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Or add a category</span>
-              <span className="row">
-                <input value={newCat} placeholder="e.g. Electricity" onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addCategory())} />
-                <button type="button" className="btn btn-small" onClick={addCategory}>Add</button>
-              </span>
+            <label className="field grow">
+              <span>Expense name (pick from the list, or type a new one)</span>
+              <SearchSelect<{ id: string; name: string }>
+                ref={catRef}
+                className="has-list"
+                value={f.category}
+                onChange={(t) => update({ category: t })}
+                search={async (t) => {
+                  const q = t.trim().toLowerCase();
+                  // a picked name shows the whole list again, to change it
+                  return !q || cats.some((c) => sameName(c.name, t)) ? cats : cats.filter((c) => c.name.toLowerCase().includes(q));
+                }}
+                onPick={(c) => pickCategory(c.name)}
+                optionKey={(c) => c.id}
+                renderOption={(c) => <b dir="auto">{c.name}</b>}
+                extra={(t) => (cats.some((c) => sameName(c.name, t)) ? null : { label: <>New: <b dir="auto">{t}</b></>, pick: () => pickCategory(t) })}
+                placeholder="e.g. Rent, Electricity, Tea"
+              />
             </label>
           </div>
           <div className="row">

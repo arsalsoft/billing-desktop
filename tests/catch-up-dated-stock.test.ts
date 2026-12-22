@@ -101,7 +101,7 @@ describe('rows skipped by an older version are read once the app knows their tab
     const lastRow = phone.store.getNumber('last_read_row');
     const after = updated(phone);
     await after.engine.pull();
-    expect(pulled(after.log)).toEqual([`Read again from the start for new tables: item_price_history, ${historyRows} rows`]);
+    expect(pulled(after.log)).toEqual([`Read again from the start for new tables: item_price_history, item_batches, ${historyRows} rows`]);
     console.log(`[catch-up] ${pulled(after.log)[0]}`);
     expect(count(phone.db, 'item_price_history')).toBe(historyRows);
     expect(count(phone.db, 'sync_conflicts')).toBe(conflicts);

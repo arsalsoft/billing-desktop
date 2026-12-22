@@ -293,7 +293,7 @@ describe('desktop-only actions', () => {
     const phone = capabilitiesFor(true);
     expect(Object.values(desktop).every((v) => v === true)).toBe(true);
     expect(Object.values(phone).every((v) => v === false)).toBe(true);
-    expect(Object.keys(phone).sort()).toEqual(['computerSettings', 'download', 'keyHints', 'pdfShare', 'print', 'reminders']);
+    expect(Object.keys(phone).sort()).toEqual(['computerSettings', 'download', 'keyHints', 'mouse', 'pdfShare', 'print', 'reminders']);
   });
 
   it('screens ask the capability list (CAN), never the platform itself', async () => {

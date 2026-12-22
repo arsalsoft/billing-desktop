@@ -115,6 +115,7 @@ const { base } = await g.ready;
   await key(page, 'Escape', 300);
   if (await page.isVisible('.modal')) await key(page, 'Enter', 400); // leave without saving
   await key(page, 'Alt+x', 600);
+  await key(page, 'Control+n', 500);
   await shot(page, '07-expense');
   await key(page, 'Escape', 300);
 

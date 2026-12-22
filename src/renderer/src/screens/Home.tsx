@@ -8,13 +8,11 @@ import { api } from '../api';
 import { Money, ShortcutBar } from '../components/common';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { fillSeries, Spark } from '../components/Spark';
-import { useKeys } from '../keys';
+import { PrivacyButton } from '../privacy';
 import { Modal, useUi, type Route } from '../ui';
 import { useAuth } from '../auth';
 import { Kbd } from '../shortcut-labels';
 import { CAN } from '../platform';
-
-const PRIVACY_KEY = 'home.privacy';
 
 /** Gives another screen the same dates before opening it (its own remembered range). */
 function shareRange(screen: string, v: DateRangeValue) {
@@ -30,7 +28,6 @@ export function HomeScreen() {
   const { isOwner } = useAuth();
   const [range, setRange] = useDateRange('home', 'this_month');
   const [h, setH] = useState<HomeSummary | null>(null);
-  const [privacy, setPrivacy] = useState(() => localStorage.getItem(PRIVACY_KEY) === '1');
   const [closing, setClosing] = useState(false);
 
   useEffect(() => {
@@ -42,25 +39,17 @@ export function HomeScreen() {
     };
   }, [range]);
 
-  const togglePrivacy = () =>
-    setPrivacy((p) => {
-      localStorage.setItem(PRIVACY_KEY, p ? '0' : '1');
-      return !p;
-    });
-
   const open = (r: Route, rangeFor?: string) => {
     if (rangeFor) shareRange(rangeFor, range);
     ui.go(r);
   };
-
-  useKeys({ 'ctrl+h': togglePrivacy });
 
   const period = rangeText(range);
   const fill = (s: HomeSummary['sales']['series'], byMonth: boolean) => fillSeries(s, range.from, range.to, byMonth);
   const change = h?.sales.changePct;
 
   return (
-    <div className={`screen home-screen ${privacy ? 'privacy-on' : ''}`}>
+    <div className="screen home-screen">
       <header className="home-head">
         <h1>Home</h1>
         <div className="today-strip" aria-label="Today">
@@ -75,9 +64,7 @@ export function HomeScreen() {
         </div>
         <div className="home-actions">
           <DateRange value={range} onChange={setRange} />
-          <button type="button" className={`btn privacy-btn ${privacy ? 'on' : ''}`} onClick={togglePrivacy} aria-pressed={privacy} title="Hide amounts (customers at the counter)">
-            <EyeIcon off={privacy} /> <span className="privacy-label">{privacy ? 'Hidden' : 'Privacy'}</span> <Kbd>Ctrl+H</Kbd>
-          </button>
+          <PrivacyButton />
           <button type="button" className="btn" onClick={() => setClosing(true)} title="Count the cash drawer against what the day should have left">
             Close the day
           </button>
@@ -105,7 +92,7 @@ export function HomeScreen() {
         </Card>
 
 {isOwner && (<>
-        <Card title="Expenses" note={period} onOpen={() => open({ name: 'records', kinds: ['expense'] }, 'records')}>
+        <Card title="Expenses" note={period} onOpen={() => open({ name: 'expenses' }, 'expenses')}>
           <div className="hc-big">
             <Money paise={h?.expenses.totalPaise ?? 0} />
           </div>
@@ -178,7 +165,7 @@ export function HomeScreen() {
           { keys: 'Alt+D', label: 'period' },
           { keys: 'Ctrl+H', label: 'hide amounts' },
           { keys: 'Alt+S', label: 'new sale' },
-          { keys: 'Alt+P', label: 'payment in' },
+          { keys: 'Alt+P', label: 'payments' },
           { keys: 'Alt+B', label: 'bills' },
           { keys: 'Alt+N', label: 'parties' },
           { keys: 'Alt+I', label: 'items' },
@@ -275,16 +262,6 @@ function PartiesCard({ title, side, data, onOpen, due }: { title: string; side: 
   );
 }
 
-function EyeIcon({ off }: { off: boolean }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-      <circle cx="12" cy="12" r="3" />
-      {off && <line x1="3" y1="3" x2="21" y2="21" />}
-    </svg>
-  );
-}
-
 /** Close the day: cash expected (today's cash in - cash out - cash expenses) against cash counted. */
 function CloseDayDialog({ onClose }: { onClose: () => void }) {
   const ui = useUi();
@@ -337,7 +314,7 @@ function CloseDayDialog({ onClose }: { onClose: () => void }) {
             <div>
               {line(`Sales (${d.sales.count} bills)`, d.sales.totalPaise)}
               {line('Credit given', d.sales.creditPaise, 'muted')}
-              {line(`Payments in (${d.paymentsIn.count})`, d.paymentsIn.totalPaise)}
+              {line(`Received from parties (${d.paymentsIn.count})`, d.paymentsIn.totalPaise)}
               {line(`Expenses (${d.expenses.count})`, d.expenses.totalPaise)}
             </div>
             <div>

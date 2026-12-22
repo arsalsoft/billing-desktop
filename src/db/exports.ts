@@ -1,6 +1,7 @@
 // Every list and report as a table for downloads (Excel, PDF, CSV): the same rows the
 // screen shows, all of them (no paging), plus totals.
-import { TXN_LABELS, type BillFilter } from '../shared/api-types';
+import { TXN_LABELS, type BillFilter, type EntryItem } from '../shared/api-types';
+import { itemText, qtyText } from '../shared/entry-items';
 import { rangeForFileName } from '../shared/date-presets';
 import { formatDate, formatMoney, isoDate } from '../shared/format';
 import type { Db } from './open';
@@ -69,7 +70,7 @@ export type ExportRequest =
 const rangeTextOf = (from: string | null, to: string | null) =>
   !from && !to ? 'All dates' : from === to ? formatDate(from) : `${formatDate(from) || '…'} – ${formatDate(to) || '…'}`;
 
-const BILL_TITLES: Record<string, string> = { sale: 'Sales', purchase: 'Purchases', payment_in: 'Payments in', payment_out: 'Payments out' };
+const BILL_TITLES: Record<string, string> = { sale: 'Sales', purchase: 'Purchases', payment_in: 'Money received', payment_out: 'Money paid' };
 
 /** Full date range of the data when a report needs real dates for "All dates". */
 function realRange(db: Db, from: string | null, to: string | null) {
@@ -104,6 +105,7 @@ export function buildExportTable(db: Db, req: ExportRequest): ExportTable {
           { key: 'type', header: 'Type', type: 'text', width: 16 },
           { key: 'number', header: 'No.', type: 'text', width: 9 },
           { key: 'party', header: 'Party / item', type: 'text', width: 28 },
+          { key: 'items', header: 'Items', type: 'text', width: 44 },
           { key: 'amount', header: 'Amount', type: 'money', width: 14 },
           { key: 'paid', header: 'Received / paid', type: 'money', width: 14 },
           { key: 'balance', header: 'Balance', type: 'money', width: 14 },
@@ -116,6 +118,7 @@ export function buildExportTable(db: Db, req: ExportRequest): ExportTable {
           type: (x.type === 'opening_stock' ? 'Opening stock' : x.kind === 'document' ? (TXN_LABELS[x.type] ?? x.type) : RECORD_KIND_LABELS[x.kind]) + (x.deleted ? ' (deleted)' : ''),
           number: x.number,
           party: x.party,
+          items: itemsText(x.items),
           amount: x.amountPaise,
           paid: x.source === 'adjustment' ? null : x.paidPaise,
           balance: x.source === 'adjustment' ? null : x.balancePaise,
@@ -208,12 +211,15 @@ export function buildExportTable(db: Db, req: ExportRequest): ExportTable {
       return {
         ...base(`Statement ${st.party.name}`, req.from, req.to),
         filters: [`Party: ${st.party.name}${st.party.phone ? ` (${st.party.phone})` : ''}`],
+        landscape: true,
         columns: [
           { key: 'date', header: 'Date', type: 'date', width: 12 },
           { key: 'entry', header: 'Entry', type: 'text', width: 16 },
           { key: 'number', header: 'No.', type: 'text', width: 9 },
-          { key: 'note', header: 'Note', type: 'text', width: 26 },
+          { key: 'items', header: 'Items', type: 'text', width: 44 },
+          { key: 'note', header: 'Note', type: 'text', width: 20 },
           { key: 'amount', header: 'Amount', type: 'money', width: 14 },
+          { key: 'paid', header: 'Received / paid', type: 'money', width: 14 },
           { key: 'more', header: 'Owes more', type: 'money', width: 14 },
           { key: 'less', header: 'Owes less', type: 'money', width: 14 },
           { key: 'balance', header: 'Balance', type: 'money', width: 14 },
@@ -224,8 +230,10 @@ export function buildExportTable(db: Db, req: ExportRequest): ExportTable {
             date: r.date,
             entry: TXN_LABELS[r.txnType] ?? r.txnType,
             number: r.refNumber,
+            items: itemsText(r.items),
             note: r.description,
             amount: r.totalPaise,
+            paid: r.txnType === 'party_opening_balance' ? null : r.paidPaise,
             more: r.effectPaise > 0 ? r.effectPaise : null,
             less: r.effectPaise < 0 ? -r.effectPaise : null,
             balance: r.runningPaise,
@@ -237,6 +245,7 @@ export function buildExportTable(db: Db, req: ExportRequest): ExportTable {
           less: st.rows.reduce((a, r) => a + Math.max(0, -r.effectPaise), 0),
           balance: st.closingPaise,
         },
+        notes: st.items.map((i) => `${i.side === 'sold' ? 'Bought' : 'Supplied'}: ${i.name} ${qtyText(i)}, ${rs(i.totalPaise)}`),
       };
     }
     case 'itemHistory': {
@@ -345,6 +354,7 @@ export function buildExportTable(db: Db, req: ExportRequest): ExportTable {
 }
 
 const rs = (paise: number) => formatMoney(paise);
+const itemsText = (items: EntryItem[]) => items.map(itemText).join(', ') || null;
 
 /** "Sales 2026-12-01 to 2026-12-18" (no extension), safe for Windows. */
 export function exportFileBase(t: ExportTable): string {
@@ -384,10 +394,10 @@ export function daySummaryTable(d: DaySummary): ExportTable {
     row('Paid by cheque / bank', d.sales.otherPaidPaise, 'indent'),
     row('Credit given (left unpaid)', d.sales.creditPaise, 'indent'),
     row('Money taken', null, 'section'),
-    row('Payments in', d.paymentsIn.totalPaise, 'indent', d.paymentsIn.count),
+    row('Received from parties', d.paymentsIn.totalPaise, 'indent', d.paymentsIn.count),
     row('of which cash', d.paymentsIn.cashPaise, 'indent'),
     row('Money paid', null, 'section'),
-    row('Payments out', d.paymentsOut.totalPaise, 'indent', d.paymentsOut.count),
+    row('Paid to parties', d.paymentsOut.totalPaise, 'indent', d.paymentsOut.count),
     row('Purchases', d.purchases.totalPaise, 'indent', d.purchases.count),
     row('Expenses', d.expenses.totalPaise, 'indent', d.expenses.count),
     row('Cash', null, 'section'),

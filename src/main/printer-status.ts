@@ -7,6 +7,12 @@ export type PrinterHealth = 'ok' | 'offline' | 'error' | 'unknown';
 const WIN_OFFLINE = 0x00000080 | 0x00400000 | 0x00001000; // offline, not available, server unknown
 const WIN_ERROR = 0x00000002 | 0x00000008 | 0x00000010 | 0x00040000 | 0x00000001; // error, jam, paper out, no toner, paused
 
+/**
+ * Printers that only make a file (Microsoft Print to PDF, XPS, Fax, OneNote ...). Printing to one
+ * opens a "save as" window instead of giving a receipt, so the app never prints to them.
+ */
+export const isVirtualPrinter = (name: string): boolean => /pdf|xps|onenote|\bfax\b|anydesk|teamviewer|document writer/i.test(name);
+
 /** Status from the options Electron's printer list gives (keys differ per platform). */
 export function healthFromOptions(options: Record<string, string> | undefined): PrinterHealth {
   const o = options ?? {};
@@ -33,6 +39,19 @@ export function healthFromWindowsText(text: string): PrinterHealth {
   if (t.includes('offline') || t.includes('notavailable') || t.includes('serverunknown')) return 'offline';
   if (t.includes('error') || t.includes('paperjam') || t.includes('paperout') || t.includes('paused') || t.includes('toner')) return 'error';
   return 'unknown';
+}
+
+/** Windows only: the name of the system's default printer (Electron does not say). null if unknown. */
+export function windowsDefaultPrinter(timeoutMs = 4000): Promise<string | null> {
+  if (process.platform !== 'win32') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_Printer -Filter "Default=TRUE").Name'],
+      { timeout: timeoutMs, windowsHide: true },
+      (err, stdout) => resolve(err ? null : String(stdout).trim() || null),
+    );
+  });
 }
 
 /** Windows only: ask the print spooler. The name goes in an environment variable, never into the command text. */

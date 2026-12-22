@@ -169,7 +169,7 @@ describe('build check (pack guard)', () => {
   });
   it('the installer config: per user, one click, data kept on uninstall, GitHub updates, the guard on', () => {
     const yml = readFileSync('electron-builder.yml', 'utf8');
-    for (const line of ['appId: com.arsalsoft.billing', 'productName: ArsalSoft Billing', 'oneClick: true', 'perMachine: false', 'deleteAppDataOnUninstall: false', 'afterPack: scripts/pack-guard.cjs', 'owner: arsalsoft', 'repo: billing-desktop', 'icon: resources/icon.ico', 'shortcutName: ArsalSoft Billing']) {
+    for (const line of ['appId: com.arsalsoft.billing', 'productName: BillNest', 'oneClick: true', 'perMachine: false', 'deleteAppDataOnUninstall: false', 'afterPack: scripts/pack-guard.cjs', 'owner: arsalsoft', 'repo: billing-desktop', 'icon: resources/icon.ico', 'shortcutName: BillNest']) {
       expect(yml, line).toContain(line);
     }
     expect(readFileSync('resources/icon.ico').subarray(0, 4)).toEqual(Buffer.from([0, 0, 1, 0]));
@@ -219,7 +219,7 @@ releaseDate: '2026-12-20T10:00:00.000Z'
 });
 
 describe('install.ps1 finds the installed app (Node twin)', () => {
-  const real = 'C:\\Users\\shop\\AppData\\Local\\Programs\\shop-billing\\ArsalSoft Billing.exe';
+  const real = 'C:\\Users\\shop\\AppData\\Local\\Programs\\shop-billing\\BillNest.exe';
   const local = 'C:\\Users\\shop\\AppData\\Local';
   const only = (...paths: string[]) => (p: string) => paths.includes(p);
   it('from the shortcut target first', () => {
@@ -228,15 +228,15 @@ describe('install.ps1 finds the installed app (Node twin)', () => {
   it('then the uninstall entry: install folder, or the icon path without ",0"', () => {
     const entries = [
       { DisplayName: 'Other App 1.0', InstallLocation: 'C:\\Other' },
-      { DisplayName: 'ArsalSoft Billing 0.1.0', InstallLocation: 'C:\\Users\\shop\\AppData\\Local\\Programs\\shop-billing' },
+      { DisplayName: 'BillNest 0.3.0', InstallLocation: 'C:\\Users\\shop\\AppData\\Local\\Programs\\shop-billing' },
     ];
     expect(findAppExe({ uninstallEntries: entries, localAppData: 'X:', exists: only(real) })).toBe(real);
-    const iconOnly = [{ DisplayName: 'ArsalSoft Billing 0.1.0', DisplayIcon: `"${real}",0` }];
+    const iconOnly = [{ DisplayName: 'BillNest 0.3.0', DisplayIcon: `"${real}",0` }];
     expect(findAppExe({ uninstallEntries: iconOnly, localAppData: 'X:', exists: only(real) })).toBe(real);
   });
-  it('then Programs\\shop-billing (where 0.1.0 really is), then Programs\\ArsalSoft Billing; null when nowhere', () => {
+  it('then Programs\\shop-billing (where it really is), then Programs\\BillNest; null when nowhere', () => {
     expect(findAppExe({ localAppData: local, exists: only(real) })).toBe(real);
-    const other = `${local}\\Programs\\ArsalSoft Billing\\ArsalSoft Billing.exe`;
+    const other = `${local}\\Programs\\BillNest\\BillNest.exe`;
     expect(findAppExe({ localAppData: local, exists: only(other) })).toBe(other);
     expect(findAppExe({ localAppData: local, exists: () => false })).toBeNull();
   });
@@ -246,7 +246,7 @@ describe('install.ps1 finds the installed app (Node twin)', () => {
     expect(order.every((i) => i > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(ps).not.toMatch(/\$Exe = Join-Path \$env:LOCALAPPDATA "Programs\\\$AppName/);
-    expect(readFileSync('docs/install.md', 'utf8')).toContain('Programs\\shop-billing\\ArsalSoft Billing.exe');
+    expect(readFileSync('docs/install.md', 'utf8')).toContain('Programs\\shop-billing\\BillNest.exe');
   });
 });
 

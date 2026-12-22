@@ -618,7 +618,7 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
       // New sale bills print straight away when the shop wants that; any failure leaves the bill saved.
       // (the receipt request 'sale' covers sale and purchase bills; only sales print by themselves)
       if (then) receipts.run(then, { kind: 'sale', id: r.id });
-      else if (isSale && isNew && ui.receipt!.printAfterSave) receipts.autoPrint({ kind: 'sale', id: r.id });
+      else if (isSale && isNew) receipts.afterSave({ kind: 'sale', id: r.id }, billRoute(kind, r.id), !andNew);
     }
     setDirty(false);
     dirtyRef.current = false;

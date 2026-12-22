@@ -21,8 +21,8 @@ export type PayStatus = 'paid' | 'partial' | 'unpaid';
 export const TXN_LABELS: Record<string, string> = {
   sale: 'Sale invoice',
   purchase: 'Purchase bill',
-  payment_in: 'Payment receipt',
-  payment_out: 'Payment out',
+  payment_in: 'Money received',
+  payment_out: 'Money paid',
   party_opening_balance: 'Opening balance',
   sale_return: 'Sale return',
   purchase_return: 'Purchase return',
@@ -140,16 +140,55 @@ export interface PartyInput {
   creditLimitPaise?: number | null;
 }
 
+/** What was on a bill, for lists: name, quantity and price of each line. */
+export interface EntryItem {
+  name: string;
+  quantityMilli: number;
+  unitShort: string | null;
+  /** null: not for this user (a salesman on a supplier's bill) */
+  pricePaise: number | null;
+  totalPaise: number | null;
+}
+
+/** One item the party bought from (or sold to) the shop in the range. */
+export interface PartyItemTotal {
+  side: 'sold' | 'bought';
+  itemId: string | null;
+  name: string;
+  unitShort: string | null;
+  quantityMilli: number;
+  totalPaise: number;
+  bills: number;
+  lastDate: string;
+}
+
+export interface PartyTotals {
+  /** Bills to the party, less what they returned */
+  sales: { count: number; totalPaise: number };
+  saleReturns: { count: number; totalPaise: number };
+  purchases: { count: number; totalPaise: number };
+  purchaseReturns: { count: number; totalPaise: number };
+  /** Money received from the party: on bills and as payments (refunds from a supplier too) */
+  receivedPaise: number;
+  /** Money paid to the party */
+  paidPaise: number;
+}
+
 export interface StatementRow {
   id: string;
   txnType: string;
   date: string;
+  timeSeconds: number | null;
   refNumber: string | null;
   description: string | null;
   totalPaise: number;
+  /** Money taken or paid with this entry (on the bill itself, or the payment) */
+  paidPaise: number;
   /** + raises what the party owes, - lowers it. */
   effectPaise: number;
   runningPaise: number;
+  paymentType: string | null;
+  items: EntryItem[];
 }
 
 export interface PartyStatement {
@@ -159,6 +198,9 @@ export interface PartyStatement {
   openingPaise: number;
   rows: StatementRow[];
   closingPaise: number;
+  totals: PartyTotals;
+  /** Everything the party bought (and sold to the shop), biggest first */
+  items: PartyItemTotal[];
 }
 
 // -------------------------------------------------------------------- items
@@ -178,6 +220,18 @@ export interface ItemOption {
 export interface ItemRow extends ItemOption {
   categoryName: string | null;
   lowStock: boolean;
+  /** Nearest expiry date of the item's batches, when one was typed */
+  expiryDate: string | null;
+  /** Batch numbers, for the list and the search */
+  batchNos: string | null;
+}
+
+/** A batch of an item: any of the three may be empty. */
+export interface ItemBatch {
+  id: string;
+  batchNo: string | null;
+  issueDate: string | null;
+  expiryDate: string | null;
 }
 
 export interface ItemDetail {
@@ -194,6 +248,7 @@ export interface ItemDetail {
   minStockMilli: number;
   stockMilli: number;
   deleted: boolean;
+  batches: ItemBatch[];
 }
 
 export interface ItemInput {
@@ -208,6 +263,8 @@ export interface ItemInput {
   openingStockMilli: number;
   openingStockDate: string;
   minStockMilli: number;
+  /** The item's batches as they should be after saving; left out: they stay as they are. */
+  batches?: ItemBatch[];
 }
 
 export interface StockAdjustInput {

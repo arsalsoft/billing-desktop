@@ -1,23 +1,24 @@
-# ArsalSoft Billing: install or update to the latest version.
+# BillNest: install or update to the latest version.
 #
 #   powershell -ExecutionPolicy Bypass -NoProfile -Command "irm https://arsalsoft.github.io/install.ps1 | iex"
 #
 # Works on Windows PowerShell 5.1 (Windows 10 1909 and newer). Downloads the latest setup
 # from GitHub, checks its SHA-512 against latest.yml, installs it silently for this user and
-# starts the app. It never touches the shop's data in %APPDATA%\ArsalSoft Billing\.
+# starts the app. It never touches the shop's data in %APPDATA%\ArsalSoft Billing\
+# (the app's first name; the data folder keeps it).
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # much faster downloads in PowerShell 5.1
 
 $Owner = 'arsalsoft'
 $Repo = 'billing-desktop'
-$AppName = 'ArsalSoft Billing'
+$AppName = 'BillNest'
 
 function Say([string]$Text) { Write-Host $Text }
 function Fail([string]$Text) {
     Write-Host ''
     Write-Host "Could not install: $Text" -ForegroundColor Red
-    Write-Host 'Nothing on this computer was changed. Call ArsalSoft if this keeps happening.'
+    Write-Host 'Nothing on this computer was changed. Call support if this keeps happening.'
     exit 1
 }
 

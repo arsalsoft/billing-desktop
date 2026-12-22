@@ -5,6 +5,7 @@ import { formatAmount, formatDate, formatTime } from '../../../shared/format';
 import type { RecordFilter, RecordKind, RecordList, RecordRow } from '../../../db/queries/records';
 import { api } from '../api';
 import { Money, PageHeader, ShortcutBar, StatusTag, useRowNav } from '../components/common';
+import { EntryItems, receiptOf, rowClick } from '../components/entries';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { SearchSelect } from '../components/SearchSelect';
@@ -18,24 +19,24 @@ import type { BillKind } from '../../../shared/bill-kinds';
 const KINDS: { kind: RecordKind; label: string }[] = [
   { kind: 'sale', label: 'Sales' },
   { kind: 'purchase', label: 'Purchases' },
-  { kind: 'payment_in', label: 'Payments in' },
-  { kind: 'payment_out', label: 'Payments out' },
+  { kind: 'payment_in', label: 'Money received' },
+  { kind: 'payment_out', label: 'Money paid' },
   { kind: 'expense', label: 'Expenses' },
-  { kind: 'stock', label: 'Stock adjustments' },
-  { kind: 'opening', label: 'Opening balances' },
+  { kind: 'stock', label: 'Stock' },
+  { kind: 'opening', label: 'Openings' },
   { kind: 'sale_return', label: 'Sale returns' },
   { kind: 'purchase_return', label: 'Purchase returns' },
-  { kind: 'document', label: 'Estimates / orders / challans' },
+  { kind: 'document', label: 'Estimates / orders' },
   { kind: 'money', label: 'Cash / bank' },
 ];
 const KIND_LABEL: Record<string, string> = {
-  sale: 'Sale', purchase: 'Purchase', payment_in: 'Payment in', payment_out: 'Payment out', expense: 'Expense',
+  sale: 'Sale', purchase: 'Purchase', payment_in: 'Money received', payment_out: 'Money paid', expense: 'Expense',
   stock: 'Stock adjustment', opening: 'Opening balance', sale_return: 'Sale return', purchase_return: 'Purchase return',
   money: 'Cash / bank', document: 'Estimates / orders / challans', estimate: 'Estimate', sale_order: 'Sale order', purchase_order: 'Purchase order', delivery_challan: 'Delivery challan',
 };
 const PAGE = 500;
 
-/** Where Enter on a record goes. */
+/** The screen where a record is changed. */
 export function routeForRecord(r: RecordRow): Route | null {
   if (r.source === 'adjustment') return r.itemId ? { name: 'item', id: r.itemId } : null;
   if (r.source === 'move') return { name: 'cashbank' };
@@ -47,6 +48,17 @@ export function routeForRecord(r: RecordRow): Route | null {
   if (r.kind === 'expense') return { name: 'expense', id: r.id };
   if (r.kind === 'opening' && r.partyId) return { name: 'partyForm', id: r.partyId };
   return null;
+}
+
+/** A record was clicked: its receipt on the screen; without one (expense, stock, cash) the entry itself. */
+export function useOpenRecord(): (r: RecordRow) => void {
+  const ui = useUi();
+  return (r) => {
+    const route = routeForRecord(r);
+    const receipt = r.source === 'txn' ? receiptOf(r.type, r.id) : null;
+    if (receipt) ui.showReceipt(receipt, route ?? undefined);
+    else if (route) ui.go(route);
+  };
 }
 
 export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } = {}) {
@@ -89,10 +101,8 @@ export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } 
   }, [range, kinds, party, item, payType, status, deleted, search, oldest, limit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = list?.rows ?? [];
-  const nav = useRowNav(rows, (r) => {
-    const route = routeForRecord(r);
-    if (route) ui.go(route);
-  });
+  const open = useOpenRecord();
+  const nav = useRowNav(rows, open);
   useKeys({
     'ctrl+f': () => searchRef.current?.focus(),
     'ctrl+l': () => tableRef.current?.focus(),
@@ -118,14 +128,13 @@ export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } 
 
   return (
     <div className="screen list-screen">
-      <PageHeader title="Records" sub={list && `${t!.count.toLocaleString('en-US')} entries · ${rangeText(range)} · ${list.ms} ms`}>
+      <PageHeader title="Records" sub={list && `${t!.count.toLocaleString('en-US')} entries · ${rangeText(range)}`}>
         <DownloadButton request={() => ({ kind: 'records', filter: filter(), filterText: filterText() })} formats={['xlsx', 'pdf', 'csv']} />
       </PageHeader>
-      <div className="filters">
+      <div className="filters records-filters">
         <DateRange value={range} onChange={(v) => { setRange(v); setLimit(PAGE); }} />
-        <input ref={searchRef} className="search" placeholder={withKeys('Search bill no., party, note', 'Ctrl+F')} value={search} onChange={(e) => { setSearch(e.target.value); setLimit(PAGE); }} />
+        <input ref={searchRef} className="search" placeholder={withKeys('Search bill, party, item, note', 'Ctrl+F')} value={search} onChange={(e) => { setSearch(e.target.value); setLimit(PAGE); }} />
         <label className="field inline party-filter">
-          <span>Party</span>
           <SearchSelect<PartyOption>
             value={partyText}
             onChange={(v) => { setPartyText(v); if (!v.trim()) setParty(null); }}
@@ -133,11 +142,10 @@ export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } 
             onPick={(p) => { setParty(p); setPartyText(p.name); }}
             optionKey={(p) => p.id}
             renderOption={(p) => <b>{p.name}</b>}
-            placeholder="All"
+            placeholder="All parties"
           />
         </label>
         <label className="field inline party-filter">
-          <span>Item</span>
           <SearchSelect<ItemOption>
             value={itemText}
             onChange={(v) => { setItemText(v); if (!v.trim()) setItem(null); }}
@@ -145,7 +153,7 @@ export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } 
             onPick={(i) => { setItem(i); setItemText(i.name); }}
             optionKey={(i) => i.id}
             renderOption={(i) => <b>{i.name}</b>}
-            placeholder="All"
+            placeholder="All items"
           />
         </label>
         <label className="field inline">
@@ -191,10 +199,10 @@ export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } 
             <thead>
               <tr>
                 <th>Date</th>
-                <th>Time</th>
                 <th>Type</th>
                 <th>No.</th>
-                <th>Party / item</th>
+                <th>Party</th>
+                <th>Items</th>
                 <th className="c-num">Amount</th>
                 <th className="c-num">Received / paid</th>
                 <th className="c-num">Balance</th>
@@ -207,16 +215,17 @@ export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } 
                 <tr
                   key={`${r.source}-${r.id}`}
                   className={`${i === nav.sel ? 'sel' : ''} ${r.deleted ? 'deleted-row' : ''}`}
-                  onClick={() => nav.setSel(i)}
-                  onDoubleClick={() => { const route = routeForRecord(r); if (route) ui.go(route); }}
+                  {...rowClick(() => open(r), () => nav.setSel(i))}
                 >
-                  <td>{formatDate(r.date)}</td>
-                  <td>{formatTime(r.timeSeconds)}</td>
+                  <td className="when">
+                    {formatDate(r.date)} <small>{formatTime(r.timeSeconds)}</small>
+                  </td>
                   <td>
                     {r.type === 'opening_stock' ? 'Opening stock' : r.kind === 'document' ? KIND_LABEL[r.type] : KIND_LABEL[r.kind]} {r.status && r.status !== 'paid' && <StatusTag status={r.status} />}
                   </td>
                   <td>{r.number ?? ''}</td>
-                  <td><span dir="auto">{r.party ?? ''}</span></td>
+                  <td className="party-cell"><span dir="auto">{r.source === 'adjustment' ? '' : (r.party ?? '')}</span></td>
+                  <td className="items-cell">{r.source === 'adjustment' ? <span dir="auto">{r.party ?? ''}</span> : <EntryItems items={r.items} />}</td>
                   <td className="c-num">{r.amountPaise ? formatAmount(r.amountPaise) : ''}</td>
                   <td className="c-num">{r.paidPaise ? formatAmount(r.paidPaise) : ''}</td>
                   <td className="c-num">{r.balancePaise ? formatAmount(r.balancePaise) : ''}</td>
@@ -253,7 +262,7 @@ export function RecordsScreen({ kinds: initialKinds }: { kinds?: RecordKind[] } 
           { keys: 'Alt+D', label: 'dates' },
           { keys: 'Ctrl+F', label: 'search' },
           { keys: 'Ctrl+L', label: 'to list' },
-          { keys: '↑ ↓ Enter', label: 'open' },
+          { keys: '↑ ↓ Enter', label: 'receipt' },
           { keys: 'Ctrl+O', label: 'oldest / newest' },
           { keys: 'Ctrl+Shift+D', label: 'download' },
           { keys: 'Esc', label: 'back' },

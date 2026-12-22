@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ItemOption, PartyDetail, PartyRow, PartyStatement, PartyType } from '../../../shared/api-types';
 import { TXN_LABELS } from '../../../shared/api-types';
-import { formatAmount, formatDate, isoDate } from '../../../shared/format';
+import { formatAmount, formatDate, formatTime, isoDate } from '../../../shared/format';
 import { api, newId } from '../api';
 import { Balance, Money, PageHeader, ShortcutBar, useRowNav } from '../components/common';
 import { DateField, MoneyField } from '../components/fields';
@@ -14,9 +14,11 @@ import { DownloadButton } from '../components/Download';
 import { presetRange } from '../../../shared/date-presets';
 import { useReceipts } from '../printing';
 import type { RecordKind, RecordList, RecordRow } from '../../../db/queries/records';
-import { routeForRecord } from './Records';
+import { useOpenRecord } from './Records';
+import { EntryItems, rowClick, useShowEntry } from '../components/entries';
+import { PartyItemsTable, PartySums } from '../components/PartyRecord';
 import { Kbd } from '../shortcut-labels';
-import { CAN, keyHint } from '../platform';
+import { CAN } from '../platform';
 import { useAuth } from '../auth';
 
 const TYPE_LABEL: Record<PartyType, string> = { customer: 'Customer', supplier: 'Supplier', both: 'Both' };
@@ -27,8 +29,8 @@ const TXN_FILTERS: { value: string; label: string; kinds: RecordKind[] }[] = [
   { value: '', label: 'All entries', kinds: ['sale', 'purchase', 'payment_in', 'payment_out', 'opening', 'sale_return', 'purchase_return'] },
   { value: 'sale', label: 'Sales', kinds: ['sale'] },
   { value: 'purchase', label: 'Purchases', kinds: ['purchase'] },
-  { value: 'payment_in', label: 'Payments in', kinds: ['payment_in'] },
-  { value: 'payment_out', label: 'Payments out', kinds: ['payment_out'] },
+  { value: 'payment_in', label: 'Money received', kinds: ['payment_in'] },
+  { value: 'payment_out', label: 'Money paid', kinds: ['payment_out'] },
   { value: 'opening', label: 'Opening balance', kinds: ['opening'] },
 ];
 
@@ -161,7 +163,7 @@ export function PartiesScreen({ id: initialId }: { id?: string } = {}) {
           { keys: '↑ ↓', label: 'next party' },
           { keys: 'Enter', label: 'full statement' },
           { keys: 'F2', label: 'edit' },
-          { keys: 'Alt+P / Alt+O', label: 'payment in / out' },
+          { keys: 'Alt+P / Alt+O', label: 'money received / paid' },
           { keys: 'Alt+W', label: 'share statement' },
           { keys: 'Ctrl+N', label: 'new party' },
           { keys: 'Ctrl+B', label: 'sort' },
@@ -179,22 +181,26 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
   const [list, setList] = useState<RecordList | null>(null);
   const [filter, setFilter] = useState('');
   const [text, setText] = useState('');
+  const [view, setView] = useState<'entries' | 'items'>('entries');
+  const [st, setSt] = useState<PartyStatement | null>(null);
 
   useEffect(() => {
     let live = true;
     api.party(partyId).then((p) => live && setParty(p));
+    api.partyStatement(partyId, '2000-01-01', isoDate()).then((r) => live && setSt(r));
     return () => {
       live = false;
     };
   }, [partyId]);
   useEffect(() => {
+    if (!isOwner) return; // a salesman sees the entries of the statement (below)
     let live = true;
     const kinds = TXN_FILTERS.find((f) => f.value === filter)!.kinds;
     api.records({ partyId, kinds, search: text, limit: 300 }).then((l) => live && setList(l));
     return () => {
       live = false;
     };
-  }, [partyId, filter, text]);
+  }, [partyId, filter, text, isOwner]);
 
   const receipts = useReceipts();
   const statement = () => ({ kind: 'statement', partyId, from: '2000-01-01', to: isoDate() }) as const;
@@ -207,10 +213,8 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
   });
   const remind = useReminders();
 
-  const open = (r: RecordRow) => {
-    const route = routeForRecord(r);
-    if (route) ui.go(route);
-  };
+  const open = useOpenRecord();
+  const entries = isOwner ? list?.rows : st && salesmanEntries(st, TXN_FILTERS.find((f) => f.value === filter)!.kinds, text);
 
   if (!party) return <section className="card pane-right" />;
   return (
@@ -231,6 +235,9 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
           </b>
         </div>
         <div className="pc-actions">
+          <button type="button" className="btn btn-small" onClick={() => ui.showReceipt(statement())} title="The whole record as a receipt on the screen">
+            Show receipt
+          </button>
           {CAN.pdfShare && (
             <button type="button" className="btn btn-small" onClick={() => receipts.share(statement())} title="Saves the statement as a PDF and opens its folder, to send on WhatsApp">
               Share statement <Kbd>Alt+W</Kbd>
@@ -242,24 +249,27 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
             </button>
           )}
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'party', id: partyId })}>
-            Statement <Kbd>Enter</Kbd>
+            Full record <Kbd>Enter</Kbd>
           </button>
           <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'partyForm', id: partyId })}>
             Edit <Kbd>F2</Kbd>
           </button>
           {isOwner && (
             <button type="button" className="btn btn-small" onClick={() => ui.go({ name: 'payment', kind: 'out', partyId })}>
-              Payment out <Kbd>Alt+O</Kbd>
+              Money paid <Kbd>Alt+O</Kbd>
             </button>
           )}
           <button type="button" className="btn btn-small btn-primary" onClick={() => ui.go({ name: 'payment', kind: 'in', partyId })}>
-            Payment in <Kbd>Alt+P</Kbd>
+            Money received <Kbd>Alt+P</Kbd>
           </button>
         </div>
       </div>
+      {st && <PartySums st={st} />}
       <div className="card pane-table">
         <div className="pane-sub">
-          <h2>Entries</h2>
+          <ViewSwitch view={view} setView={setView} items={st?.items.length} />
+          {view === 'entries' && (
+          <>
           <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Kind of entry">
             {TXN_FILTERS.map((f) => (
               <option key={f.value} value={f.value}>
@@ -267,57 +277,96 @@ function PartyPane({ partyId }: { partyId: string; onChanged: () => void }) {
               </option>
             ))}
           </select>
-          <input className="search small-search" placeholder="Search number or note" value={text} onChange={(e) => setText(e.target.value)} />
+          <input className="search small-search" placeholder="Search number, item or note" value={text} onChange={(e) => setText(e.target.value)} />
+          </>
+          )}
         </div>
         <div className="table-wrap">
+          {view === 'items' ? (
+            <PartyItemsTable st={st} />
+          ) : (
           <table className="list">
             <thead>
               <tr>
-                <th>Type</th>
-                <th>No.</th>
                 <th>Date</th>
-                <th className="c-num">Total</th>
-                <th className="c-num">Balance</th>
+                <th>Entry</th>
+                <th>Items</th>
+                <th className="c-num">Amount</th>
+                <th className="c-num">Received / paid</th>
+                <th className="c-num">Unpaid</th>
               </tr>
             </thead>
             <tbody>
-              {list?.rows.map((r) => (
-                <tr key={r.id} onDoubleClick={() => open(r)} title={keyHint('Double-click to open')}>
-                  <td>
-                    {r.kind === 'opening' ? 'Opening balance' : (TXN_LABELS[r.type] ?? r.type)}
+              {entries?.map((r) => (
+                <tr key={r.id} className="r-click" {...rowClick(() => open(r))}>
+                  <td className="when">
+                    {formatDate(r.date)} <small>{formatTime(r.timeSeconds)}</small>
                   </td>
-                  <td>{r.number ?? ''}</td>
-                  <td>{formatDate(r.date)}</td>
-                  <td className="c-num">{formatAmount(r.amountPaise)}</td>
+                  <td>
+                    {r.kind === 'opening' ? 'Opening balance' : (TXN_LABELS[r.type] ?? r.type)} <small className="muted">{r.number ?? ''}</small>
+                  </td>
+                  <td className="items-cell">
+                    <EntryItems items={r.items} />
+                  </td>
+                  <td className="c-num">{r.kind === 'payment_in' || r.kind === 'payment_out' ? '' : formatAmount(r.amountPaise)}</td>
+                  <td className="c-num">{r.paidPaise ? formatAmount(r.paidPaise) : ''}</td>
                   <td className={`c-num ${r.balancePaise > 0 ? 'low' : ''}`}>{r.kind === 'sale' || r.kind === 'purchase' || r.kind === 'opening' ? formatAmount(r.balancePaise) : ''}</td>
                 </tr>
               ))}
-              {list && list.rows.length === 0 && (
+              {entries && entries.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="empty">
+                  <td colSpan={6} className="empty">
                     No entries.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
+          )}
         </div>
       </div>
     </section>
   );
 }
 
-// ---------------------------------------------------- party + statement
+/** The Records list is the owner's; a salesman gets a party's entries from its statement (no unpaid amount per bill). */
+function salesmanEntries(st: PartyStatement, kinds: RecordKind[], search: string): RecordRow[] {
+  const q = search.trim().toLowerCase();
+  return st.rows
+    .map((r): RecordRow => ({
+      id: r.id, source: 'txn', kind: r.txnType === 'party_opening_balance' ? 'opening' : (r.txnType as RecordKind), type: r.txnType, date: r.date,
+      timeSeconds: r.timeSeconds, number: r.refNumber, party: st.party.name, amountPaise: r.totalPaise, paidPaise: r.paidPaise, balancePaise: 0,
+      paymentType: r.paymentType, status: null, note: r.description, deleted: false, partyId: st.party.id, itemId: null, items: r.items,
+    }))
+    .filter((r) => kinds.includes(r.kind) && (!q || [r.number, r.note, ...r.items.map((i) => i.name)].some((t) => t?.toLowerCase().includes(q))))
+    .reverse();
+}
 
+/** Entries one by one, or everything bought added up per item. */
+function ViewSwitch({ view, setView, items }: { view: 'entries' | 'items'; setView: (v: 'entries' | 'items') => void; items?: number }) {
+  return (
+    <span className="mode-switch" role="radiogroup" aria-label="Show">
+      <button type="button" role="radio" aria-checked={view === 'entries'} className={view === 'entries' ? 'on' : ''} onClick={() => setView('entries')}>
+        Entries
+      </button>
+      <button type="button" role="radio" aria-checked={view === 'items'} className={view === 'items' ? 'on' : ''} onClick={() => setView('items')}>
+        Items bought{items ? ` (${items})` : ''}
+      </button>
+    </span>
+  );
+}
+
+// ---------------------------------------------------- party + full record
 
 export function PartyScreen({ id }: { id: string }) {
   const ui = useUi();
-  const [range, setRange] = useDateRange('statement', 'this_month');
+  const [range, setRange] = useDateRange('partyRecord', 'all');
   // "All dates": from the first day there can be an entry to today
   const from = range.from ?? '2000-01-01';
   const to = range.to ?? isoDate();
   const [st, setSt] = useState<PartyStatement | null>(null);
   const [party, setParty] = useState<PartyDetail | null>(null);
+  const [view, setView] = useState<'entries' | 'items'>('entries');
 
   useEffect(() => {
     api.party(id).then(setParty);
@@ -326,12 +375,11 @@ export function PartyScreen({ id }: { id: string }) {
     if (from <= to) api.partyStatement(id, from, to).then(setSt);
   }, [id, from, to]);
 
+  const showEntry = useShowEntry();
   const nav = useRowNav(st?.rows ?? [], (r) => openEntry(r.txnType, r.id));
   const openEntry = (type: string, entryId: string) => {
-    if (type === 'sale') ui.go({ name: 'sale', id: entryId });
-    else if (type === 'payment_in') ui.go({ name: 'payment', kind: 'in', id: entryId });
-    else if (type === 'payment_out') ui.go({ name: 'payment', kind: 'out', id: entryId });
-    else if (type === 'party_opening_balance') ui.go({ name: 'partyForm', id });
+    if (type === 'party_opening_balance') return ui.go({ name: 'partyForm', id });
+    showEntry(type, entryId);
   };
 
   const remove = async () => {
@@ -383,6 +431,7 @@ export function PartyScreen({ id }: { id: string }) {
     <div className="screen list-screen">
       <PageHeader
         title={party.name}
+        personal
         sub={
           <>
             {party.phone && <span>{party.phone} · </span>}
@@ -404,27 +453,30 @@ export function PartyScreen({ id }: { id: string }) {
               Edit <Kbd>F2</Kbd>
             </button>
             <button type="button" className="btn" onClick={() => ui.go({ name: 'payment', kind: 'out', partyId: id })}>
-              Payment out <Kbd>Alt+O</Kbd>
+              Money paid <Kbd>Alt+O</Kbd>
             </button>
             <button type="button" className="btn btn-primary" onClick={() => ui.go({ name: 'payment', kind: 'in', partyId: id })}>
-              Payment in <Kbd>Alt+P</Kbd>
+              Money received <Kbd>Alt+P</Kbd>
             </button>
           </>
         )}
       </PageHeader>
       <div className="filters">
         <DateRange value={range} onChange={setRange} />
-        <button type="button" className="btn btn-small" onClick={allDates}>
-          All dates <Kbd>Ctrl+A</Kbd>
-        </button>
-        <span className="filter-sum">
-          Opening <Balance paise={st.openingPaise} /> · Closing <Balance paise={st.closingPaise} />
-        </span>
+        {range.preset !== 'all' && (
+          <button type="button" className="btn btn-small" onClick={allDates}>
+            All dates <Kbd>Ctrl+A</Kbd>
+          </button>
+        )}
+        <ViewSwitch view={view} setView={setView} items={st.items.length} />
         <span className="statement-actions">
+          <button type="button" className="btn btn-small btn-primary" onClick={() => ui.showReceipt(statementReq())} title="The whole record as a receipt on the screen">
+            Show receipt
+          </button>
           <DownloadButton request={() => ({ kind: 'statement', partyId: id, from: range.from, to: range.to })} />
           {CAN.print && (
             <button type="button" className="btn btn-small" onClick={() => receipts.print(statementReq())}>
-              Print statement <Kbd>Ctrl+P</Kbd>
+              Print <Kbd>Ctrl+P</Kbd>
             </button>
           )}
           {CAN.pdfShare && (
@@ -439,57 +491,78 @@ export function PartyScreen({ id }: { id: string }) {
           )}
         </span>
       </div>
+      <PartySums st={st} />
       <div className="card table-card">
         <div className="table-wrap">
+          {view === 'items' ? (
+            <PartyItemsTable st={st} />
+          ) : (
           <table className="list" tabIndex={0} onKeyDown={nav.onKeyDown} aria-label="Statement">
             <thead>
               <tr>
                 <th>Date</th>
                 <th>Entry</th>
                 <th>No.</th>
-                <th>Note</th>
+                <th>Items</th>
                 <th className="c-num">Amount</th>
-                <th className="c-num">Owes more</th>
-                <th className="c-num">Owes less</th>
+                <th className="c-num">Received / paid</th>
                 <th className="c-num">Balance</th>
+                <th>Note</th>
               </tr>
             </thead>
             <tbody ref={nav.tableRef}>
-              <tr className="opening-row">
-                <td>{formatDate(from)}</td>
-                <td colSpan={6}>Opening balance on this date</td>
-                <td className="c-num">
-                  <Balance paise={st.openingPaise} />
-                </td>
-              </tr>
+              {st.openingPaise !== 0 && (
+                <tr className="opening-row">
+                  <td>{formatDate(from)}</td>
+                  <td colSpan={5}>Balance before this date</td>
+                  <td className="c-num">
+                    <Balance paise={st.openingPaise} />
+                  </td>
+                  <td />
+                </tr>
+              )}
               {st.rows.map((r, i) => (
-                <tr key={r.id} className={i === nav.sel ? 'sel' : ''} onClick={() => nav.setSel(i)} onDoubleClick={() => openEntry(r.txnType, r.id)}>
-                  <td>{formatDate(r.date)}</td>
+                <tr key={r.id} className={i === nav.sel ? 'sel' : ''} {...rowClick(() => openEntry(r.txnType, r.id), () => nav.setSel(i))}>
+                  <td className="when">
+                    {formatDate(r.date)} <small>{formatTime(r.timeSeconds)}</small>
+                  </td>
                   <td>{TXN_LABELS[r.txnType] ?? r.txnType}</td>
                   <td>{r.refNumber ?? ''}</td>
-                  <td className="note-cell">{r.description ?? ''}</td>
-                  <td className="c-num">{formatAmount(r.totalPaise)}</td>
-                  <td className="c-num">{r.effectPaise > 0 ? formatAmount(r.effectPaise) : ''}</td>
-                  <td className="c-num">{r.effectPaise < 0 ? formatAmount(-r.effectPaise) : ''}</td>
+                  <td className="items-cell">
+                    <EntryItems items={r.items} max={8} />
+                  </td>
+                  <td className="c-num">{r.txnType === 'payment_in' || r.txnType === 'payment_out' ? '' : formatAmount(r.totalPaise)}</td>
+                  <td className="c-num">
+                    {r.paidPaise ? formatAmount(r.paidPaise) : ''} {r.paidPaise > 0 && <small className="muted">{r.paymentType ?? ''}</small>}
+                  </td>
                   <td className="c-num">
                     <Balance paise={r.runningPaise} />
                   </td>
+                  <td className="note-cell">{r.description ?? ''}</td>
                 </tr>
               ))}
+              {st.rows.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="empty">
+                    No entries.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
+          )}
         </div>
       </div>
       <ShortcutBar
         items={[
-          { keys: '↑ ↓ Enter', label: 'open entry' },
+          { keys: '↑ ↓ Enter', label: 'receipt' },
           { keys: 'Alt+D', label: 'dates' },
           { keys: 'Ctrl+A', label: 'all dates' },
           { keys: 'Ctrl+P', label: 'print statement' },
           { keys: 'Alt+F', label: 'PDF' },
           { keys: 'F2', label: 'edit party' },
-          { keys: 'Alt+P', label: 'payment in' },
-          { keys: 'Alt+O', label: 'payment out' },
+          { keys: 'Alt+P', label: 'money received' },
+          { keys: 'Alt+O', label: 'money paid' },
           { keys: 'Esc', label: 'back' },
         ]}
       />

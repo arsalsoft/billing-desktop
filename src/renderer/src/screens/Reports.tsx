@@ -12,6 +12,8 @@ import { DownloadButton } from '../components/Download';
 import { DateField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
+import { rowClick, useShowEntry } from '../components/entries';
+import { PrivacyButton } from '../privacy';
 import { useUi, type Route } from '../ui';
 import { billRoute } from '../bill-routes';
 import { isBillKind } from '../../../shared/bill-kinds';
@@ -210,9 +212,11 @@ function ReportView({ id, dueFilter: initialDue, itemId, preset }: { id: ReportI
   };
   useKeys({ 'ctrl+shift+p': () => print(), 'ctrl+p': () => print() });
 
+  const showEntry = useShowEntry();
   const open = (target: unknown) => {
     if (typeof target !== 'string') return;
     const [kind, entryId] = target.split(':');
+    if (showEntry(kind, entryId)) return;
     const routes: Record<string, Route> = {
       sale: { name: 'sale', id: entryId },
       purchase: { name: 'purchase', id: entryId },
@@ -235,6 +239,7 @@ function ReportView({ id, dueFilter: initialDue, itemId, preset }: { id: ReportI
           <small className="muted">{t?.rangeText}</small>
         </div>
         <div className="report-inputs">
+          <PrivacyButton />
           {needs('range') && <DateRange value={range} onChange={changeRange} />}
           {needs('asOf') && (
             <label className="field inline">
@@ -419,8 +424,7 @@ export function ReportTable({ t, rows, onOpen }: { t: ExportTable; rows?: Export
             <tr
               key={i}
               className={`${typeof r._style === 'string' ? `r-${r._style}` : ''} ${r._open ? 'r-open' : ''}`}
-              onDoubleClick={() => open(r._open)}
-              title={r._open ? keyHint('Double-click to open') : undefined}
+              {...rowClick(() => open(r._open))}
             >
               {t.columns.map((c) => (
                 <td key={c.key} className={`${numeric(c) ? 'c-num' : ''} ${c.type === 'money' && typeof r[c.key] === 'number' && (r[c.key] as number) < 0 ? 'neg' : ''}`}>

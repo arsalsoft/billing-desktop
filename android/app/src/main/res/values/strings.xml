@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">ArsalSoft Billing</string>
-    <string name="title_activity_main">ArsalSoft Billing</string>
+    <string name="app_name">BillNest</string>
+    <string name="title_activity_main">BillNest</string>
     <string name="package_name">com.arsalsoft.billing</string>
     <string name="custom_url_scheme">com.arsalsoft.billing</string>
 </resources>

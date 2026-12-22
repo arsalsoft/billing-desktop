@@ -56,7 +56,7 @@ describe('close the day', () => {
     const value = (label: string) => t.rows.find((r) => r.label === label)?.amount;
     expect(value('Bills')).toBe(60000);
     expect(value('Credit given (left unpaid)')).toBe(15000);
-    expect(value('Payments in')).toBe(12000);
+    expect(value('Received from parties')).toBe(12000);
     expect(value('Cash expected in the drawer')).toBe(40500);
     expect(value('Cash counted')).toBe(40500);
     expect(t.rows.find((r) => r.label === 'Difference')).toBeTruthy();

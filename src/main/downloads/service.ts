@@ -10,7 +10,7 @@ import { receiptShop } from '../../db/queries/receipt';
 import { WINDOW_TITLE } from '../../shared/brand';
 import type { DownloadFormat, DownloadResult } from '../../shared/ipc';
 import { renderReportHtml } from '../../shared/receipt/report-render';
-import { fontUrls, htmlToPdf, printWithDialog } from '../printing';
+import { fontUrls, htmlToPdf, PrintError, printWithDialog } from '../printing';
 import { tableToCsv, tableToXlsx } from './files';
 
 const settingsFile = () => join(app.getPath('userData'), 'downloads.json');
@@ -100,7 +100,7 @@ export function registerDownloadHandlers(
       const ok = await printWithDialog(renderReportHtml(table, receiptShop(db), fontUrls()));
       return { ok };
     } catch (err) {
-      return { ok: false, error: `Could not print: ${(err as Error).message}` };
+      return { ok: false, error: err instanceof PrintError ? err.message : `Could not print: ${(err as Error).message}` };
     }
   });
   ipcMain.handle('download:folder', () => downloadFolder());

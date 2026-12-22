@@ -82,7 +82,7 @@ A lost phone:
    the device ids of the phones it keeps (column A of the "devices" tab in the Sync sheet), sign
    and publish. Other phones keep working. (Or block the whole shop for a moment.)
 2. End the old Google access: the owner opens their Google Account > Security > Third-party
-   connections and removes ArsalSoft Billing. Getting a new token alone does not end the old one.
+   connections and removes BillNest ("ArsalSoft Billing" on Google's page). Getting a new token alone does not end the old one.
 3. Desktop: Settings > Backup > Connect again. The phone pass is made again by itself (a new
    token); collect it as above.
 4. Build a new shop APK from the new pass and install it over the app on the kept phones (their

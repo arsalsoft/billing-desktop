@@ -4,11 +4,12 @@ import { TXN_LABELS } from '../../../shared/api-types';
 import { formatAmount, formatDate } from '../../../shared/format';
 import { api } from '../api';
 import { Money, PageHeader, ShortcutBar, StatusTag, useRowNav } from '../components/common';
+import { receiptOf, rowClick } from '../components/entries';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
-import { Modal, useUi, type BillsTab } from '../ui';
+import { Modal, useUi, type BillsTab, type Route } from '../ui';
 import { useReceipts, type ReceiptAction } from '../printing';
 import { Kbd } from '../shortcut-labels';
 import { useAuth } from '../auth';
@@ -17,8 +18,8 @@ import { CAN } from '../platform';
 const TABS: { tab: BillsTab; label: string; key: string }[] = [
   { tab: 'sale', label: 'Sales', key: '1' },
   { tab: 'purchase', label: 'Purchases', key: '2' },
-  { tab: 'payment_in', label: 'Payments in', key: '3' },
-  { tab: 'payment_out', label: 'Payments out', key: '4' },
+  { tab: 'payment_in', label: 'Money received', key: '3' },
+  { tab: 'payment_out', label: 'Money paid', key: '4' },
   { tab: 'deleted', label: 'Deleted', key: '5' },
 ];
 
@@ -59,10 +60,11 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
     };
   }, [txnType, tab, from, to, party, status, limit]);
 
+  // a click shows the receipt; "Open to change" there opens the entry
   const open = (r: BillRow) => {
-    if (r.txnType === 'sale') ui.go({ name: 'sale', id: r.id });
-    else if (r.txnType === 'purchase') ui.go({ name: 'purchase', id: r.id });
-    else ui.go({ name: 'payment', kind: r.txnType === 'payment_in' ? 'in' : 'out', id: r.id });
+    const route: Route =
+      r.txnType === 'sale' || r.txnType === 'purchase' ? { name: r.txnType, id: r.id } : { name: 'payment', kind: r.txnType === 'payment_in' ? 'in' : 'out', id: r.id };
+    ui.showReceipt(receiptOf(r.txnType, r.id)!, route);
   };
   const rows = list?.rows ?? [];
   const nav = useRowNav(rows, open);
@@ -167,8 +169,8 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
             <select value={deletedType} onChange={(e) => setDeletedType(e.target.value as typeof deletedType)}>
               <option value="sale">Sales</option>
               <option value="purchase">Purchases</option>
-              <option value="payment_in">Payments in</option>
-              <option value="payment_out">Payments out</option>
+              <option value="payment_in">Money received</option>
+              <option value="payment_out">Money paid</option>
             </select>
           </label>
         )}
@@ -223,7 +225,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
             </thead>
             <tbody ref={nav.tableRef}>
               {rows.map((r, i) => (
-                <tr key={r.id} className={i === nav.sel ? 'sel' : ''} onClick={() => nav.setSel(i)} onDoubleClick={() => open(r)}>
+                <tr key={r.id} className={i === nav.sel ? 'sel' : ''} {...rowClick(() => open(r), () => nav.setSel(i))}>
                   <td>{formatDate(r.txnDate)}</td>
                   <td>{r.refNumber ?? ''}</td>
                   {tab === 'deleted' && <td>{TXN_LABELS[r.txnType]}</td>}
@@ -290,7 +292,7 @@ export function BillsScreen({ tab: initial }: { tab?: BillsTab }) {
           { keys: 'Alt+D', label: 'dates' },
           { keys: 'Ctrl+L', label: 'to list' },
           { keys: '↑ ↓', label: 'select' },
-          { keys: 'Enter', label: 'open' },
+          { keys: 'Enter', label: 'receipt' },
           { keys: 'Ctrl+P', label: 'reprint selected' },
           { keys: 'Ctrl+G', label: 'chart' },
           { keys: 'Alt+F', label: 'PDF' },

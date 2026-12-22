@@ -298,7 +298,7 @@ marked sent only after Google confirms.
 
 ### Drive layout (made by the app)
 
-    ArsalSoft Billing - <shop name>/
+    BillNest - <shop name>/   ("ArsalSoft Billing - <shop name>" when made before 0.3.0; found by its id, so it may be renamed)
       _sync/Sync                     tabs: changes, devices
       2026/
         12 December/
@@ -383,7 +383,7 @@ Connecting to a Drive this computer has not written to sends the whole history a
 The main process writes it as Excel (`exceljs`: money and quantities as numbers, dates as
 dates), PDF (A4 through the receipt print engine: the shop's name and logo, range,
 filters, page numbers, no software branding) or CSV (Records only, with a byte-order mark so
-Excel keeps Urdu). Files go to the download folder (default `Documents/ArsalSoft Billing/Downloads`,
+Excel keeps Urdu). Files go to the download folder (default `Documents/BillNest/Downloads`,
 changeable; kept in `<app data folder>/downloads.json`) with names like
 `Sales 2026-12-01 to 2026-12-18.xlsx`.
 

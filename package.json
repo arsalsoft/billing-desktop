@@ -1,9 +1,9 @@
 {
   "name": "shop-billing",
-  "productName": "ArsalSoft Billing",
+  "productName": "BillNest",
   "version": "0.2.7",
   "private": true,
-  "description": "Billing by ArsalSoft: billing and stock for the shop.",
+  "description": "BillNest: billing and stock for the shop.",
   "author": "Arslan",
   "type": "module",
   "main": "./out/main/index.js",

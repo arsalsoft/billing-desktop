@@ -5,6 +5,7 @@ import { formatAmount, formatDate } from '../../../shared/format';
 import { api } from '../api';
 import { billRoute } from '../bill-routes';
 import { Money, PageHeader, ShortcutBar, StatusTag, useRowNav } from '../components/common';
+import { rowClick } from '../components/entries';
 import { DateRange, useDateRange } from '../components/DateRange';
 import { DownloadButton } from '../components/Download';
 import { useKeys } from '../keys';
@@ -14,11 +15,14 @@ import { Kbd } from '../shortcut-labels';
 import { useAuth } from '../auth';
 import { useUi } from '../ui';
 
-/** Estimates, sale orders, delivery challans, purchase orders, sale and purchase returns. */
+/** Every paper the shop makes: sale and purchase bills, estimates, orders, challans and returns. */
+const TABS: BillKind[] = ['sale', 'purchase', ...DOCUMENT_KINDS];
+const TAB_LABEL: Partial<Record<BillKind, string>> = { sale: 'Sale bills', purchase: 'Purchase bills' };
+
 export function DocumentsScreen({ tab: initial }: { tab?: BillKind }) {
   const ui = useUi();
   const { isOwner } = useAuth();
-  const [tab, setTab] = useState<BillKind>(initial && DOCUMENT_KINDS.includes(initial) ? initial : 'estimate');
+  const [tab, setTab] = useState<BillKind>(initial && TABS.includes(initial) ? initial : 'sale');
   const [range, setRange] = useDateRange('documents', 'this_month');
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [list, setList] = useState<BillList | null>(null);
@@ -34,12 +38,12 @@ export function DocumentsScreen({ tab: initial }: { tab?: BillKind }) {
   }, [tab, range.from, range.to]);
 
   const rows = (list?.rows ?? []).filter((r) => !onlyOpen || r.docStatus !== 'converted');
-  const open = (r: BillRow) => ui.go(billRoute(tab, r.id));
+  const open = (r: BillRow) => ui.showReceipt({ kind: 'sale', id: r.id }, billRoute(tab, r.id));
   const nav = useRowNav(rows, open);
   const receipts = useReceipts();
 
   useKeys({
-    ...Object.fromEntries(DOCUMENT_KINDS.map((k, i) => [`alt+${i + 1}`, () => setTab(k)])),
+    ...Object.fromEntries(TABS.map((k, i) => [`alt+${i + 1}`, () => setTab(k)])),
     'ctrl+n': () => ui.go(billRoute(tab)),
     'ctrl+l': () => tableRef.current?.focus(),
     'ctrl+p': () => nav.selected && receipts.print({ kind: 'sale', id: nav.selected.id }),
@@ -55,9 +59,9 @@ export function DocumentsScreen({ tab: initial }: { tab?: BillKind }) {
         </button>
       </PageHeader>
       <div className="tabs" role="tablist">
-        {DOCUMENT_KINDS.map((k, i) => (isOwner || BILL_KINDS[k].side === 'customer') && (
+        {TABS.map((k, i) => (isOwner || BILL_KINDS[k].side === 'customer') && (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            {BILL_KINDS[k].plural} <Kbd>Alt+{i + 1}</Kbd>
+            {TAB_LABEL[k] ?? BILL_KINDS[k].plural} <Kbd>Alt+{i + 1}</Kbd>
           </button>
         ))}
       </div>
@@ -71,7 +75,9 @@ export function DocumentsScreen({ tab: initial }: { tab?: BillKind }) {
         <span className="muted small">
           {info.document
             ? `No stock or balance change. Convert to a ${info.convertsTo} from the ${info.label.toLowerCase()}.`
-            : info.side === 'customer'
+            : !info.returnOf
+              ? 'Click a bill to see its receipt.'
+              : info.side === 'customer'
               ? 'Credit note: stock comes back, the customer owes less (or is paid back).'
               : 'Debit note: stock goes back, the shop owes the supplier less (or gets money back).'}
         </span>
@@ -85,13 +91,13 @@ export function DocumentsScreen({ tab: initial }: { tab?: BillKind }) {
                 <th>No.</th>
                 <th>Party</th>
                 <th className="c-num">Total</th>
-                {!info.document && <th className="c-num">{info.side === 'customer' ? 'Paid back' : 'Received back'}</th>}
+                {!info.document && <th className="c-num">{!info.returnOf ? (tab === 'sale' ? 'Received' : 'Paid') : info.side === 'customer' ? 'Paid back' : 'Received back'}</th>}
                 <th>Status</th>
               </tr>
             </thead>
             <tbody ref={nav.tableRef}>
               {rows.map((r, i) => (
-                <tr key={r.id} className={i === nav.sel ? 'sel' : ''} onClick={() => nav.setSel(i)} onDoubleClick={() => open(r)}>
+                <tr key={r.id} className={i === nav.sel ? 'sel' : ''} {...rowClick(() => open(r), () => nav.setSel(i))}>
                   <td>{formatDate(r.txnDate)}</td>
                   <td>{r.refNumber ?? ''}</td>
                   <td>{r.partyName}</td>
@@ -131,9 +137,9 @@ export function DocumentsScreen({ tab: initial }: { tab?: BillKind }) {
       </div>
       <ShortcutBar
         items={[
-          { keys: 'Alt+1..6', label: 'kinds' },
+          { keys: 'Alt+1..8', label: 'kinds' },
           { keys: 'Ctrl+N', label: 'new' },
-          { keys: '↑ ↓ Enter', label: 'open' },
+          { keys: '↑ ↓ Enter', label: 'receipt' },
           { keys: 'Ctrl+P', label: 'print selected' },
           { keys: 'Alt+D', label: 'dates' },
         ]}

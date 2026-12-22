@@ -28,6 +28,10 @@ hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0; }
 .iname { display: flex; gap: 1.2mm; align-items: baseline; }
 .iname .tx { flex: 1; min-width: 0; font-weight: 700; } /* item names stand out on faint thermal paper */
 .irow { display: flex; justify-content: space-between; gap: 2mm; }
+.sub { padding-left: 3mm; }
+.sub .tx { flex: 1; min-width: 0; }
+.st { font-weight: 700; }
+.block { font-weight: 700; margin-top: 2mm; }
 .ihead { display: flex; justify-content: space-between; font-weight: 700; }
 .kv td { padding: 0.3mm 0; }
 .kv td.num { padding-left: 2mm; }
@@ -40,7 +44,7 @@ hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0; }
 .cancelled-row td { text-decoration: line-through; }
 </style></head>
 <body class="thermal paper-thermal80">
-<div class="logo"><img src="data:image/png;base64,iVBORw0KGgo=" alt=""></div><div class="shop"><span class="tx" dir="auto">Sample Traders</span></div><div class="c">0300-0000000</div><div class="c"><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div>
+<div class="shop"><span class="tx" dir="auto">Sample Traders</span></div><div class="c">0300-0000000</div><div class="c"><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div>
 <div class="title">Payment Receipt</div>
 
 <div class="meta"><span>No. 358</span><span>18/12/2026 12:46</span></div>
@@ -99,12 +103,15 @@ body { font-size: 12px; line-height: 1.35; }
 .sign { margin-top: 18mm; display: flex; justify-content: flex-end; break-inside: avoid; }
 .sign div { border-top: 1px solid #000; width: 60mm; text-align: center; padding-top: 1mm; }
 .footer { text-align: center; margin-top: 6mm; }
+.lines .sub td { padding: 0 1.5mm 1.2mm; }
+.lines .has-items td { border-bottom: 0; }
+.block { font-weight: 700; margin: 4mm 0 1mm; }
 .amount-big { font-size: 22px; font-weight: 700; }
 .cancelled-row td { text-decoration: line-through; }
 </style></head>
 <body class="page paper-a4">
 <header class="ph">
-<div class="logo"><img src="data:image/png;base64,iVBORw0KGgo=" alt=""></div>
+
 <div class="shopblock"><div class="shop"><span class="tx" dir="auto">Sample Traders</span></div>
 
 <div>0300-0000000</div>
@@ -147,6 +154,10 @@ hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0; }
 .iname { display: flex; gap: 1.2mm; align-items: baseline; }
 .iname .tx { flex: 1; min-width: 0; font-weight: 700; } /* item names stand out on faint thermal paper */
 .irow { display: flex; justify-content: space-between; gap: 2mm; }
+.sub { padding-left: 3mm; }
+.sub .tx { flex: 1; min-width: 0; }
+.st { font-weight: 700; }
+.block { font-weight: 700; margin-top: 2mm; }
 .ihead { display: flex; justify-content: space-between; font-weight: 700; }
 .kv td { padding: 0.3mm 0; }
 .kv td.num { padding-left: 2mm; }
@@ -159,7 +170,7 @@ hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0; }
 .cancelled-row td { text-decoration: line-through; }
 </style></head>
 <body class="thermal paper-thermal58">
-<div class="logo"><img src="data:image/png;base64,iVBORw0KGgo=" alt=""></div><div class="shop"><span class="tx" dir="auto">Sample Traders</span></div><div class="c">0300-0000000</div><div class="c"><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div>
+<div class="shop"><span class="tx" dir="auto">Sample Traders</span></div><div class="c">0300-0000000</div><div class="c"><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div>
 <div class="title">Invoice</div>
 
 <div class="meta"><span>No. 3614</span><span>18/12/2026 12:30</span></div>
@@ -205,6 +216,10 @@ hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0; }
 .iname { display: flex; gap: 1.2mm; align-items: baseline; }
 .iname .tx { flex: 1; min-width: 0; font-weight: 700; } /* item names stand out on faint thermal paper */
 .irow { display: flex; justify-content: space-between; gap: 2mm; }
+.sub { padding-left: 3mm; }
+.sub .tx { flex: 1; min-width: 0; }
+.st { font-weight: 700; }
+.block { font-weight: 700; margin-top: 2mm; }
 .ihead { display: flex; justify-content: space-between; font-weight: 700; }
 .kv td { padding: 0.3mm 0; }
 .kv td.num { padding-left: 2mm; }
@@ -217,7 +232,7 @@ hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0; }
 .cancelled-row td { text-decoration: line-through; }
 </style></head>
 <body class="thermal paper-thermal80">
-<div class="logo"><img src="data:image/png;base64,iVBORw0KGgo=" alt=""></div><div class="shop"><span class="tx" dir="auto">Sample Traders</span></div><div class="c">0300-0000000</div><div class="c"><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div>
+<div class="shop"><span class="tx" dir="auto">Sample Traders</span></div><div class="c">0300-0000000</div><div class="c"><span class="tx" dir="auto">Shop 1, Main Bazaar</span></div>
 <div class="title">Invoice</div>
 
 <div class="meta"><span>No. 3614</span><span>18/12/2026 12:30</span></div>
@@ -281,12 +296,15 @@ body { font-size: 12px; line-height: 1.35; }
 .sign { margin-top: 18mm; display: flex; justify-content: flex-end; break-inside: avoid; }
 .sign div { border-top: 1px solid #000; width: 60mm; text-align: center; padding-top: 1mm; }
 .footer { text-align: center; margin-top: 6mm; }
+.lines .sub td { padding: 0 1.5mm 1.2mm; }
+.lines .has-items td { border-bottom: 0; }
+.block { font-weight: 700; margin: 4mm 0 1mm; }
 .amount-big { font-size: 22px; font-weight: 700; }
 .cancelled-row td { text-decoration: line-through; }
 </style></head>
 <body class="page paper-a4">
 <header class="ph">
-<div class="logo"><img src="data:image/png;base64,iVBORw0KGgo=" alt=""></div>
+
 <div class="shopblock"><div class="shop"><span class="tx" dir="auto">Sample Traders</span></div>
 
 <div>0300-0000000</div>
@@ -294,8 +312,9 @@ body { font-size: 12px; line-height: 1.35; }
 <div class="docblock"><div class="title">Statement</div><div>01/12/2026 to 31/12/2026</div></div>
 </header>
 <div class="billto"><b>Party:</b> <span class="tx" dir="auto">Test Customer</span></div>
-<table class="lines"><thead><tr><th>Date</th><th>Entry</th><th>No.</th><th>Note</th><th class="num">Amount</th><th class="num">Owes more</th><th class="num">Owes less</th><th class="num">Balance</th></tr></thead><tbody><tr><td>01/12/2026</td><td colspan="6"><i>Balance brought forward</i></td><td class="num">1,000.00</td></tr><tr><td>02/12/2026</td><td>Sale invoice</td><td>10</td><td><span class="tx" dir="auto"></span></td><td class="num">500.00</td><td class="num">500.00</td><td class="num"></td><td class="num">1,500.00</td></tr><tr><td>03/12/2026</td><td>Payment receipt</td><td>5</td><td><span class="tx" dir="auto">part</span></td><td class="num">200.00</td><td class="num"></td><td class="num">200.00</td><td class="num">1,300.00</td></tr></tbody></table>
-<div class="bottom"><div class="left"></div><table class="kv totals"><tr class=""><td>Brought forward</td><td class="num">Rs 1,000.00</td></tr><tr class="big"><td>Closing balance</td><td class="num">Rs 1,300.00</td></tr></table></div>
+<table class="lines"><thead><tr><th>Date</th><th>Entry</th><th>No.</th><th>Note</th><th class="num">Amount</th><th class="num">Paid</th><th class="num">Balance</th></tr></thead><tbody><tr><td>01/12/2026</td><td colspan="5"><i>Balance brought forward</i></td><td class="num">1,000.00</td></tr><tr class="has-items"><td>02/12/2026</td><td>Sale invoice</td><td>10</td><td><span class="tx" dir="auto"></span></td><td class="num">500.00</td><td class="num">0.00</td><td class="num">1,500.00</td></tr><tr class="sub"><td></td><td colspan="6"><span class="tx" dir="auto">Test Soap</span> 10 Pcs x 40.00 = 400.00<br><span class="tx" dir="auto">Test Rice</span> 2.50 Kg x 60.00 = 150.00<br>Discount -50.00</td></tr><tr class=""><td>03/12/2026</td><td>Payment receipt</td><td>5</td><td><span class="tx" dir="auto">part</span></td><td class="num">200.00</td><td class="num"></td><td class="num">1,300.00</td></tr></tbody></table>
+<div class="block">Items bought</div><table class="lines"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num">Bills</th><th class="num">Last date</th><th class="num">Amount</th></tr></thead><tbody><tr><td><span class="tx" dir="auto">Test Soap</span></td><td class="num">10 Pcs</td><td class="num">1</td><td class="num">02/12/2026</td><td class="num">400.00</td></tr><tr><td><span class="tx" dir="auto">Test Rice</span></td><td class="num">2.50 Kg</td><td class="num">1</td><td class="num">02/12/2026</td><td class="num">150.00</td></tr></tbody></table>
+<div class="bottom"><div class="left"></div><table class="kv totals"><tr class=""><td>Brought forward</td><td class="num">Rs 1,000.00</td></tr><tr class=""><td>Bills (1)</td><td class="num">Rs 500.00</td></tr><tr class=""><td>Received</td><td class="num">Rs 200.00</td></tr><tr class="big"><td>Closing balance</td><td class="num">Rs 1,300.00</td></tr></table></div>
 <div class="sign"><div>Authorized Signatory</div></div>
 </body></html>"
 `;

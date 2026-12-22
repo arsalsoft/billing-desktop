@@ -1,3 +1,4 @@
+import type { EntryItem, PartyItemTotal, PartyTotals } from '../api-types';
 import { BILL_KINDS, type BillKind } from '../bill-kinds';
 // What a receipt shows. Built from the database in the main process (src/db/queries/receipt.ts),
 // turned into HTML by render.ts (used for printing, PDF and the settings preview).
@@ -15,7 +16,8 @@ export const PAPERS: { paper: Paper; label: string; thermal: boolean; widthMm: n
 export const isThermal = (p: Paper) => p === 'thermal80' || p === 'thermal58';
 
 export interface ReceiptShow {
-  logo: boolean;
+  /** The shop's logo. Off unless switched on here (up to 0.2.7 it was `logo`, on for every shop). */
+  shopLogo: boolean;
   phone: boolean;
   address: boolean;
   previousBalance: boolean;
@@ -30,6 +32,8 @@ export interface ReceiptSettings {
   paper: Paper;
   copies: number;
   printAfterSave: boolean;
+  /** The receipt opens on the screen after a bill or payment is saved. */
+  showAfterSave: boolean;
   /** Printer names from the system list; null = system default printer. */
   thermalPrinter: string | null;
   pagePrinter: string | null;
@@ -45,10 +49,11 @@ export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
   paper: 'thermal80',
   copies: 1,
   printAfterSave: true,
+  showAfterSave: true,
   thermalPrinter: null,
   pagePrinter: null,
   show: {
-    logo: true,
+    shopLogo: false,
     phone: true,
     address: true,
     previousBalance: true,
@@ -73,9 +78,12 @@ export function withReceiptDefaults(s: Partial<ReceiptSettings> | null | undefin
     paper,
     copies,
     printAfterSave: typeof s?.printAfterSave === 'boolean' ? s.printAfterSave : d.printAfterSave,
+    showAfterSave: typeof s?.showAfterSave === 'boolean' ? s.showAfterSave : d.showAfterSave,
     thermalPrinter: typeof s?.thermalPrinter === 'string' && s.thermalPrinter ? s.thermalPrinter : null,
     pagePrinter: typeof s?.pagePrinter === 'string' && s.pagePrinter ? s.pagePrinter : null,
-    show: { ...d.show, ...(s?.show ?? {}) },
+    show: Object.fromEntries(
+      Object.entries(d.show).map(([k, v]) => [k, typeof s?.show?.[k as keyof ReceiptShow] === 'boolean' ? s.show[k as keyof ReceiptShow] : v]),
+    ) as unknown as ReceiptShow,
     titles: { ...d.titles, ...(s?.titles ?? {}) },
     headerLine: typeof s?.headerLine === 'string' ? s.headerLine : d.headerLine,
     terms: typeof s?.terms === 'string' ? s.terms : d.terms,
@@ -152,8 +160,23 @@ export interface StatementReceipt {
   from: string;
   to: string;
   openingPaise: number;
-  rows: { date: string; label: string; number: string | null; note: string | null; amountPaise: number; effectPaise: number; runningPaise: number }[];
+  rows: {
+    date: string;
+    txnType: string;
+    label: string;
+    number: string | null;
+    note: string | null;
+    amountPaise: number;
+    /** Taken or paid with this bill; null where it says nothing new (payments, opening balance) */
+    paidPaise: number | null;
+    effectPaise: number;
+    runningPaise: number;
+    items: EntryItem[];
+  }[];
   closingPaise: number;
+  totals: PartyTotals;
+  /** Everything bought in the range, per item */
+  items: PartyItemTotal[];
   cancelled: false;
 }
 

@@ -1,7 +1,9 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 
 // Doors into the main process: app info, api calls by name, and receipts (print / PDF).
 contextBridge.exposeInMainWorld('shop', {
+  /** Everything on the screen bigger (1 = as designed) */
+  setZoom: (factor: number) => webFrame.setZoomFactor(Math.min(2, Math.max(0.5, Number(factor) || 1))),
   appInfo: () => ipcRenderer.invoke('app:info'),
   problem: () => ipcRenderer.invoke('app:problem'),
   importOld: () => ipcRenderer.invoke('data:importOld'),
@@ -85,5 +87,6 @@ contextBridge.exposeInMainWorld('shop', {
     print: (req: unknown, opts?: unknown) => ipcRenderer.invoke('receipt:print', req, opts),
     pdf: (req: unknown, opts?: unknown) => ipcRenderer.invoke('receipt:pdf', req, opts),
     share: (req: unknown, opts?: unknown) => ipcRenderer.invoke('receipt:share', req, opts),
+    openPdf: () => ipcRenderer.invoke('receipt:openPdf'),
   },
 });

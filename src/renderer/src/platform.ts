@@ -22,6 +22,8 @@ export interface Capabilities {
   computerSettings: boolean;
   /** Keyboard hints: key labels and the key bar, "(Ctrl+F)" in boxes, "Double-click to open". */
   keyHints: boolean;
+  /** A mouse and a big screen: one click opens a row (on the phone src/phone/touch.ts turns a tap into that). */
+  mouse: boolean;
 }
 
 export const capabilitiesFor = (phone: boolean): Capabilities => ({
@@ -31,6 +33,7 @@ export const capabilitiesFor = (phone: boolean): Capabilities => ({
   reminders: !phone,
   computerSettings: !phone,
   keyHints: !phone,
+  mouse: !phone,
 });
 
 export const CAN: Capabilities = capabilitiesFor(IS_PHONE);

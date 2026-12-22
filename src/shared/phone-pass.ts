@@ -73,13 +73,13 @@ export function choosePass(
   if (fresh && !fresh.ok) return fresh;
   if (fresh?.ok) {
     if (old?.ok && old.pass.shopId !== fresh.pass.shopId) {
-      return { ok: false, error: `This app is for ${fresh.pass.shopName}, but this phone already has ${old.pass.shopName}'s data. Call ArsalSoft.` };
+      return { ok: false, error: `This app is for ${fresh.pass.shopName}, but this phone already has ${old.pass.shopName}'s data. Call support.` };
     }
     const same = old?.ok && phonePassText(old.pass) === phonePassText(fresh.pass);
     return { ok: true, pass: fresh.pass, keep: !same };
   }
   if (old?.ok) return { ok: true, pass: old.pass, keep: false };
-  return { ok: false, error: "This app is not set up for a shop yet. Install your shop's app from ArsalSoft." };
+  return { ok: false, error: "This app is not set up for a shop yet. Install your shop's app from support." };
 }
 
 /** The desktop's pass for its phones; an error text when the desktop is not ready to make one. */
@@ -92,7 +92,7 @@ export function buildPhonePass(o: {
   spreadsheetId: string | null;
   now: string;
 }): { ok: true; pass: PhonePass } | { ok: false; error: string } {
-  if (!o.shopId) return { ok: false, error: 'This computer has no shop code yet. Call ArsalSoft.' };
+  if (!o.shopId) return { ok: false, error: 'This computer has no shop code yet. Call support.' };
   if (!o.client || !o.refreshToken) return { ok: false, error: 'Connect Google Drive first (Settings > Backup).' };
   if (!o.folderId || !o.spreadsheetId) return { ok: false, error: 'Wait for the first backup to Google Drive to finish, then try again.' };
   const r = parsePhonePass(

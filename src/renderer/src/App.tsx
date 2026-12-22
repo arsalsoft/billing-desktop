@@ -10,6 +10,7 @@ import { PaymentForm } from './screens/PaymentForm';
 import { ReportsScreen } from './screens/Reports';
 import { SaleForm, SaleTabs } from './screens/SaleForm';
 import { ExpenseForm } from './screens/ExpenseForm';
+import { ExpensesScreen } from './screens/Expenses';
 import { RecordsScreen } from './screens/Records';
 import { DocumentsScreen } from './screens/Documents';
 import { CashBankScreen } from './screens/CashBank';
@@ -20,6 +21,8 @@ import { AuthGate, useAuth } from './auth';
 import { UpdateBanner } from './updates';
 import { backupDot, useBackupStatus } from './backup';
 import { Kbd } from './shortcut-labels';
+import { usePrivacy } from './privacy';
+import { ReceiptView } from './components/ReceiptView';
 import { IS_PHONE } from './platform';
 import type { BackupStatus } from '../../shared/ipc';
 
@@ -42,40 +45,49 @@ interface NavItem {
   match: Route['name'][];
   /** Not for a salesman (purchase prices, profit, money, settings) */
   ownerOnly?: boolean;
+  /** Used all day: above the line */
+  main?: boolean;
 }
 
 /** Screens a salesman cannot open. */
-const OWNER_SCREENS: Route['name'][] = ['purchase', 'expense', 'records', 'reports', 'settings', 'cashbank', 'itemForm'];
+const OWNER_SCREENS: Route['name'][] = ['purchase', 'expense', 'expenses', 'records', 'reports', 'settings', 'cashbank', 'itemForm'];
 
 const NAV: NavItem[] = [
-  { keys: 'Alt+H', combo: 'alt+h', label: 'Home', route: { name: 'home' }, match: ['home'] },
-  { keys: 'Alt+S', combo: 'alt+s', label: 'New sale', route: { name: 'sale' }, match: ['sale'] },
-  { keys: 'Alt+P', combo: 'alt+p', label: 'Payment in', route: { name: 'payment', kind: 'in' }, match: [] },
-  { keys: 'Alt+O', combo: 'alt+o', label: 'Payment out', route: { name: 'payment', kind: 'out' }, match: [], ownerOnly: true },
-  { keys: 'Alt+U', combo: 'alt+u', label: 'Purchase', route: { name: 'purchase' }, match: ['purchase'], ownerOnly: true },
-  { keys: 'Alt+X', combo: 'alt+x', label: 'Expense', route: { name: 'expense' }, match: ['expense'], ownerOnly: true },
-  { keys: 'Alt+Q', combo: 'alt+q', label: 'Documents', route: { name: 'documents' }, match: ['documents', 'doc'] },
-  { keys: 'Alt+K', combo: 'alt+k', label: 'Cash & bank', route: { name: 'cashbank' }, match: ['cashbank'], ownerOnly: true },
+  { keys: 'Alt+H', combo: 'alt+h', label: 'Home', route: { name: 'home' }, match: ['home'], main: true },
+  { keys: 'Alt+S', combo: 'alt+s', label: 'New sale', route: { name: 'sale' }, match: ['sale'], main: true },
+  { keys: 'Alt+I', combo: 'alt+i', label: 'Items', route: { name: 'items' }, match: ['items', 'item', 'itemForm'], main: true },
+  { keys: 'Alt+N', combo: 'alt+n', label: 'Parties', route: { name: 'parties' }, match: ['parties', 'party', 'partyForm'], main: true },
+  { keys: 'Alt+R', combo: 'alt+r', label: 'Reports', route: { name: 'reports' }, match: ['reports'], ownerOnly: true, main: true },
+  { keys: 'Alt+P', combo: 'alt+p', label: 'Payments', route: { name: 'payment', kind: 'in' }, match: ['payment'] },
+  { keys: 'Alt+X', combo: 'alt+x', label: 'Expenses', route: { name: 'expenses' }, match: ['expenses', 'expense'], ownerOnly: true },
   { keys: 'Alt+E', combo: 'alt+e', label: 'Records', route: { name: 'records' }, match: ['records'], ownerOnly: true },
   { keys: 'Alt+B', combo: 'alt+b', label: 'Bills', route: { name: 'bills' }, match: ['bills'] },
-  { keys: 'Alt+N', combo: 'alt+n', label: 'Parties', route: { name: 'parties' }, match: ['parties', 'party', 'partyForm'] },
-  { keys: 'Alt+I', combo: 'alt+i', label: 'Items', route: { name: 'items' }, match: ['items', 'item', 'itemForm'] },
-  { keys: 'Alt+R', combo: 'alt+r', label: 'Reports', route: { name: 'reports' }, match: ['reports'], ownerOnly: true },
+  { keys: 'Alt+U', combo: 'alt+u', label: 'Purchase', route: { name: 'purchase' }, match: ['purchase'], ownerOnly: true },
+  { keys: 'Alt+Q', combo: 'alt+q', label: 'Documents', route: { name: 'documents' }, match: ['documents', 'doc'] },
+  { keys: 'Alt+K', combo: 'alt+k', label: 'Cash & bank', route: { name: 'cashbank' }, match: ['cashbank'], ownerOnly: true },
   { keys: 'Alt+T', combo: 'alt+t', label: 'Settings', route: { name: 'settings' }, match: ['settings'], ownerOnly: true },
 ];
+/** Keys that go straight to a screen without a menu entry of its own. */
+const MORE_KEYS: Pick<NavItem, 'combo' | 'route' | 'ownerOnly'>[] = [{ combo: 'alt+o', route: { name: 'payment', kind: 'out' }, ownerOnly: true }];
 
-function isActive(n: NavItem, r: Route): boolean {
-  if (r.name === 'payment' && n.route.name === 'payment') return r.kind === n.route.kind;
-  return n.match.includes(r.name);
+const isActive = (n: NavItem, r: Route): boolean => n.match.includes(r.name);
+/** The first entry below the line. */
+const afterLine = (items: NavItem[], i: number): boolean => i > 0 && !items[i].main && !!items[i - 1].main;
+
+/** The receipt over whatever screen is open (after a save, or from Records, Bills and Parties). */
+function ShownReceipt() {
+  const ui = useUi();
+  return ui.shownReceipt && ui.receipt ? <ReceiptView shown={ui.shownReceipt} onClose={ui.closeReceipt} /> : null;
 }
 
 function Shell() {
   const ui = useUi();
   const auth = useAuth();
   const { route } = ui;
+  const privacy = usePrivacy();
   const nav = NAV.filter((n) => auth.isOwner || !n.ownerOnly);
-  const navRef = useRef(nav);
-  navRef.current = nav;
+  const navRef = useRef<Pick<NavItem, 'combo' | 'route'>[]>(nav);
+  navRef.current = [...nav, ...MORE_KEYS.filter((n) => auth.isOwner || !n.ownerOnly)];
 
   // App-wide shortcuts on window. Screens listen on document, so they see keys first.
   const uiRef = useRef(ui);
@@ -104,8 +116,8 @@ function Shell() {
           <img src={logo} alt={PRODUCT_NAME} />
         </div>
         <ul>
-          {nav.map((n) => (
-            <li key={n.combo}>
+          {nav.map((n, i) => (
+            <li key={n.combo} className={afterLine(nav, i) ? 'after-line' : ''}>
               <button type="button" className={isActive(n, route) ? 'active' : ''} onClick={() => ui.go(n.route)}>
                 <span>{n.label}</span>
                 <Kbd>{n.keys}</Kbd>
@@ -125,11 +137,12 @@ function Shell() {
             </div>
           )}
           <BackupDot />
-          <div>{PRODUCT_NAME}</div>
-          <div>v{ui.info?.version}</div>
+          <div>
+            {PRODUCT_NAME} <span className="mono">v{ui.info?.version}</span>
+          </div>
         </div>
       </nav>
-      <main className="content" key={ui.routeKey}>
+      <main className={`content ${privacy && route.name !== 'settings' ? 'privacy-on' : ''}`} key={ui.routeKey}>
         <UpdateBanner />
         {!ui.lookups || !ui.settings || !ui.receipt ? (
           <div className="loading">Loading…</div>
@@ -139,6 +152,7 @@ function Shell() {
           <Screen route={route} />
         )}
       </main>
+      <ShownReceipt />
     </div>
   );
 }
@@ -159,6 +173,8 @@ function Screen({ route }: { route: Route }) {
       return <DocumentsScreen tab={route.tab} />;
     case 'cashbank':
       return <CashBankScreen />;
+    case 'expenses':
+      return <ExpensesScreen />;
     case 'expense':
       return <ExpenseForm id={route.id} />;
     case 'records':
@@ -225,14 +241,15 @@ function usePhoneSync(): PhoneSync | null {
 const PHONE_TABS: { label: string; route: Route; match: Route['name'][] }[] = [
   { label: 'Home', route: { name: 'home' }, match: ['home'] },
   { label: 'New sale', route: { name: 'sale' }, match: ['sale'] },
-  { label: 'Parties', route: { name: 'parties' }, match: ['parties', 'party', 'partyForm'] },
   { label: 'Items', route: { name: 'items' }, match: ['items', 'item', 'itemForm'] },
+  { label: 'Parties', route: { name: 'parties' }, match: ['parties', 'party', 'partyForm'] },
 ];
 
 function PhoneShell() {
   const ui = useUi();
   const auth = useAuth();
   const sync = usePhoneSync();
+  const privacy = usePrivacy();
   const [more, setMore] = useState(false);
   const { route } = ui;
   useEffect(() => {
@@ -266,7 +283,7 @@ function PhoneShell() {
   const onTab = PHONE_TABS.some((t) => t.match.includes(route.name));
   return (
     <div className="phone-shell">
-      <main className="content" key={ui.routeKey}>
+      <main className={`content ${privacy && ui.route.name !== 'settings' ? 'privacy-on' : ''}`} key={ui.routeKey}>
         <UpdateBanner />
         {!ui.lookups || !ui.settings || !ui.receipt ? (
           <div className="loading">Loading…</div>
@@ -277,6 +294,7 @@ function PhoneShell() {
         )}
       </main>
       {more && <MoreMenu sync={sync} go={go} />}
+      <ShownReceipt />
       <nav className="tabbar" aria-label="Main">
         {PHONE_TABS.map((t) => (
           <button key={t.label} type="button" className={!more && t.match.includes(route.name) ? 'active' : ''} onClick={() => go(t.route)}>
@@ -299,8 +317,8 @@ function MoreMenu({ sync, go }: { sync: PhoneSync; go: (r: Route) => void }) {
   return (
     <div className="more-menu" role="menu">
       <ul>
-        {items.map((n) => (
-          <li key={n.label}>
+        {items.map((n, i) => (
+          <li key={n.label} className={afterLine(items, i) ? 'after-line' : ''}>
             <button type="button" onClick={() => go(n.route)}>
               {n.label}
             </button>
@@ -336,7 +354,7 @@ function FirstSync({ s }: { s: PhoneSync }) {
         {s.state === 'offline' ? (
           <p>Connect to the internet. The first time, the phone gets the shop's data from Google Drive; after that it also works offline.</p>
         ) : s.state === 'signed-out' ? (
-          <p className="lock-error">This app's access to the shop's Drive has ended. Call ArsalSoft for a new app.</p>
+          <p className="lock-error">This app's access to the shop's Drive has ended. Call support for a new app.</p>
         ) : s.state === 'error' ? (
           <p className="lock-error">{s.lastError ?? 'Something went wrong.'}</p>
         ) : (

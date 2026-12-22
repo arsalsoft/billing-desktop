@@ -65,10 +65,24 @@ const statementDoc = (): StatementReceipt => ({
   to: '2026-12-31',
   openingPaise: 100000,
   rows: [
-    { date: '2026-12-02', label: 'Sale invoice', number: '10', note: null, amountPaise: 50000, effectPaise: 50000, runningPaise: 150000 },
-    { date: '2026-12-03', label: 'Payment receipt', number: '5', note: 'part', amountPaise: 20000, effectPaise: -20000, runningPaise: 130000 },
+    {
+      date: '2026-12-02', txnType: 'sale', label: 'Sale invoice', number: '10', note: null, amountPaise: 50000, paidPaise: 0, effectPaise: 50000, runningPaise: 150000,
+      items: [
+        { name: 'Test Soap', quantityMilli: 10000, unitShort: 'Pcs', pricePaise: 4000, totalPaise: 40000 },
+        { name: 'Test Rice', quantityMilli: 2500, unitShort: 'Kg', pricePaise: 6000, totalPaise: 15000 },
+      ],
+    },
+    { date: '2026-12-03', txnType: 'payment_in', label: 'Payment receipt', number: '5', note: 'part', amountPaise: 20000, paidPaise: null, effectPaise: -20000, runningPaise: 130000, items: [] },
   ],
   closingPaise: 130000,
+  totals: {
+    sales: { count: 1, totalPaise: 50000 }, saleReturns: { count: 0, totalPaise: 0 }, purchases: { count: 0, totalPaise: 0 }, purchaseReturns: { count: 0, totalPaise: 0 },
+    receivedPaise: 20000, paidPaise: 0,
+  },
+  items: [
+    { side: 'sold', itemId: 'i1', name: 'Test Soap', unitShort: 'Pcs', quantityMilli: 10000, totalPaise: 40000, bills: 1, lastDate: '2026-12-02' },
+    { side: 'sold', itemId: 'i2', name: 'Test Rice', unitShort: 'Kg', quantityMilli: 2500, totalPaise: 15000, bills: 1, lastDate: '2026-12-02' },
+  ],
   cancelled: false,
 });
 
@@ -91,19 +105,20 @@ describe('receipt HTML', () => {
     ]) {
       expect(t, part).toContain(part);
     }
-    expect(html(saleDoc())).toContain(`<img src="${LOGO}"`);
+    // the shop's logo is off unless the shop switches it on
+    expect(html(saleDoc())).not.toContain('<img');
+    expect(html(saleDoc(), { ...S, show: { ...S.show, shopLogo: true } })).toContain(`<img src="${LOGO}"`);
   });
 
   it('never shows the software maker', () => {
     for (const paper of ['thermal80', 'thermal58', 'a4', 'a5'] as const) {
       for (const doc of [saleDoc(), paymentDoc(), statementDoc()]) {
-        expect(html(doc, S, paper)).not.toMatch(/arsal|soft/i);
+        expect(html(doc, S, paper)).not.toMatch(/arsal|soft|billnest/i);
       }
     }
   });
 
   it('hides each block when switched off', () => {
-    expect(html(saleDoc(), hide('logo'))).not.toContain('<img');
     expect(text(html(saleDoc(), hide('phone')))).not.toContain('0300-0000000');
     expect(text(html(saleDoc(), hide('address')))).not.toContain('Main Bazaar');
     expect(text(html(saleDoc(), hide('previousBalance')))).not.toContain('Previous balance');
@@ -112,6 +127,15 @@ describe('receipt HTML', () => {
     expect(text(html(saleDoc(), hide('terms')))).not.toContain('Thanks for doing');
     expect(text(html(saleDoc(), hide('unit')))).not.toContain(' Bag ');
     expect(text(html(saleDoc(), hide('unit'), 'a4'))).not.toMatch(/Qty Unit/);
+  });
+
+  it("a party's record lists what was on every bill, the discount on it, and what was bought in all", () => {
+    for (const paper of ['thermal80', 'a4'] as const) {
+      const t = text(html(statementDoc(), S, paper));
+      for (const part of ['Test Soap', '10 Pcs', 'Test Rice', '2.50 Kg', 'Discount -50.00', 'Items bought', 'Bills (1) Rs 500.00', 'Received Rs 200.00', 'Closing balance Rs 1,300.00']) {
+        expect(t, `${paper}: ${part}`).toContain(part);
+      }
+    }
   });
 
   it('signature only on A4; titles, header line and footer can be changed', () => {
@@ -195,7 +219,7 @@ describe('receipt HTML', () => {
       expect(t).toContain('Previous balance Rs 5,000.00 (we owe)');
       expect(t).toContain('Total balance now Rs 7,270.00 (we owe)');
       expect(t).not.toContain('You save');
-      expect(html(doc, S, paper)).not.toMatch(/arsal|soft/i);
+      expect(html(doc, S, paper)).not.toMatch(/arsal|soft|billnest/i);
     }
     expect(text(html(doc, { ...S, titles: { ...S.titles, purchase: 'Supplier Bill' } }))).toContain('Supplier Bill');
     expect(receiptFileName(doc, S)).toBe('Purchase 3614.pdf');
@@ -221,10 +245,10 @@ describe('receipt HTML snapshots', () => {
 describe('receipt settings', () => {
   it('fills defaults and rejects bad values', () => {
     expect(withReceiptDefaults(null)).toEqual(S);
-    const w = withReceiptDefaults({ paper: 'weird' as never, copies: 50, show: { logo: false } as never });
+    const w = withReceiptDefaults({ paper: 'weird' as never, copies: 50, show: { phone: false } as never });
     expect(w.paper).toBe('thermal80');
     expect(w.copies).toBe(1);
-    expect(w.show).toEqual({ ...S.show, logo: false });
+    expect(w.show).toEqual({ ...S.show, phone: false });
   });
 });
 

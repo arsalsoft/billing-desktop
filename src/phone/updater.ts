@@ -150,7 +150,7 @@ export class PhoneUpdater {
     const may = mayInstall(this.d.unsavedWork());
     if (!may.ok) return may;
     const r = await this.d.install(this.ready.path);
-    if (r.needsPermission) return { ok: false, message: 'Allow "Install unknown apps" for ArsalSoft Billing in the screen that opened, then tap Install again.' };
+    if (r.needsPermission) return { ok: false, message: 'Allow "Install unknown apps" for BillNest in the screen that opened, then tap Install again.' };
     return r.started ? { ok: true } : { ok: false, message: 'The installer did not open. Try again.' };
   }
 }

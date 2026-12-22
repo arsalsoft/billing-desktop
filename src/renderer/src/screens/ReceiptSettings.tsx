@@ -11,7 +11,7 @@ import { useUi } from '../ui';
 import { Kbd } from '../shortcut-labels';
 
 const SHOW_LABELS: { key: keyof ReceiptShow; label: string }[] = [
-  { key: 'logo', label: 'Logo' },
+  { key: 'shopLogo', label: "Shop's logo" },
   { key: 'phone', label: 'Phone' },
   { key: 'address', label: 'Address' },
   { key: 'previousBalance', label: 'Previous balance and total balance' },
@@ -63,7 +63,7 @@ export function ReceiptTab() {
   const [frameHeight, setFrameHeight] = useState(600);
 
   useEffect(() => {
-    window.shop.receipt.printers().then(setPrinters);
+    window.shop.receipt.printers().then((all) => setPrinters(all.filter((p) => !p.virtual)));
   }, []);
 
   // Preview the newest real entry, or a made-up one.
@@ -103,7 +103,7 @@ export function ReceiptTab() {
     <label className="field">
       <span>{label}</span>
       <select value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
-        <option value="">System default printer</option>
+        <option value="">The connected printer (automatic)</option>
         {printers.map((p) => (
           <option key={p.name} value={p.name}>
             {p.displayName}
@@ -141,11 +141,15 @@ export function ReceiptTab() {
             <input type="checkbox" checked={s.printAfterSave} onChange={(e) => set({ printAfterSave: e.target.checked })} /> Print right after saving
             a new bill or payment (no preview)
           </label>
+          <label className="check">
+            <input type="checkbox" checked={s.showAfterSave} onChange={(e) => set({ showAfterSave: e.target.checked })} /> Show the receipt on the screen
+            after saving a new bill or payment
+          </label>
           <div className="row">
             {printerOptions(s.thermalPrinter, (v) => set({ thermalPrinter: v }), 'Thermal printer')}
             {printerOptions(s.pagePrinter, (v) => set({ pagePrinter: v }), 'A4 / A5 printer')}
           </div>
-          {printers.length === 0 && <p className="warn-text">No printer is installed on this computer. PDF and Share still work.</p>}
+          {printers.length === 0 && <p className="warn-text">No printer is connected to this computer. The receipt on the screen, PDF and Share still work.</p>}
         </section>
         <section className="card">
           <h2>Show on the receipt</h2>
@@ -169,13 +173,13 @@ export function ReceiptTab() {
               <input value={s.titles.purchase} onChange={(e) => set({ titles: { ...s.titles, purchase: e.target.value } })} />
             </label>
             <label className="field">
-              <span>Payment in title</span>
+              <span>Money received title</span>
               <input value={s.titles.paymentIn} onChange={(e) => set({ titles: { ...s.titles, paymentIn: e.target.value } })} />
             </label>
           </div>
           <div className="row">
             <label className="field">
-              <span>Payment out title</span>
+              <span>Money paid title</span>
               <input value={s.titles.paymentOut} onChange={(e) => set({ titles: { ...s.titles, paymentOut: e.target.value } })} />
             </label>
             <label className="field">

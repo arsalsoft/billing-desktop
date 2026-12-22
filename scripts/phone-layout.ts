@@ -133,28 +133,54 @@ export async function widthTour(app: ElectronApplication, page: Page, out: strin
     ['parties', () => tap('Parties', '.tabbar')],
     ['party', firstRow],
     ['party-statement', async () => {
-      await tap('Statement', '.pc-actions');
+      await tap('Full record', '.pc-actions');
       await page.waitForTimeout(400);
     }],
-    ['items', () => tap('Items', '.tabbar')],
+    ['party-receipt', async () => {
+      await tap('Show receipt', '.statement-actions');
+      await page.waitForSelector('.receipt-view iframe', { timeout: 15_000 });
+      await page.waitForTimeout(500);
+    }],
+    ['items', async () => {
+      await tap('Close', '.receipt-view');
+      await tap('Items', '.tabbar');
+    }],
     ['item', firstRow],
+    ['item-form', () => tap('New item', '.page-actions')],
     ['more', () => tap('More', '.tabbar')],
     ['bills', async () => {
       await tap('Bills', '.more-menu');
       await page.waitForTimeout(300);
     }],
-    ['bill-open', async () => {
+    ['bill-receipt', async () => {
+      // one tap shows the receipt, to show or to take a picture of
       await openFirstRow();
+      await page.waitForSelector('.receipt-view iframe', { timeout: 15_000 });
+      await page.waitForTimeout(500);
+    }],
+    ['bill-open', async () => {
+      await tap('Open to change', '.receipt-view');
       await page.waitForSelector('.sale-screen', { timeout: 15_000 });
     }],
-    ['payment-in', more('Payment in')],
-    ['payment-out', more('Payment out')],
+    ['payments', more('Payments')],
+    ['money-paid', async () => {
+      await page.locator('.pay-kind .pay-out').click();
+      await page.waitForTimeout(300);
+    }],
     ['purchase', more('Purchase')],
-    ['expense', more('Expense')],
+    ['expenses', more('Expenses')],
+    ['expense', () => tap('Add expense', '.page-actions')],
     ['documents', more('Documents')],
     ['cash-bank', more('Cash & bank')],
     ['records', more('Records')],
-    ['reports', more('Reports')],
+    ['records-privacy', async () => {
+      await page.locator('.privacy-btn').first().click();
+      await page.waitForTimeout(300);
+    }],
+    ['reports', async () => {
+      await page.locator('.privacy-btn').first().click();
+      await more('Reports')();
+    }],
     ['report-open', async () => {
       await page.locator('.report-list li li', { hasText: 'Day book' }).first().click();
       await page.waitForTimeout(600);

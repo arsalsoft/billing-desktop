@@ -25,15 +25,19 @@ export const SYNCED_TABLES = [
   'audit_log',
   'day_closings',
   'item_price_history',
+  'item_batches',
 ] as const;
 
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
+
+/** Synced tables added after 0.2.4 (item_price_history in 0.2.5, item_batches in 0.3.0). */
+const ADDED_LATER: readonly string[] = ['item_price_history', 'item_batches'];
 
 /**
  * The synced tables app versions up to 0.2.4 knew (before item_price_history). A device that kept
  * no list of the tables it read with (sync store `tables_read_with`) read with these.
  */
-export const TABLES_BEFORE_PRICE_HISTORY: readonly string[] = SYNCED_TABLES.filter((t) => t !== 'item_price_history');
+export const TABLES_BEFORE_PRICE_HISTORY: readonly string[] = SYNCED_TABLES.filter((t) => !ADDED_LATER.includes(t));
 
 /** Columns the data service owns. Callers may not set them directly. */
 export const SYNC_COLUMNS = ['id', 'created_at', 'updated_at', 'deleted_at', 'device_id', 'version'] as const;

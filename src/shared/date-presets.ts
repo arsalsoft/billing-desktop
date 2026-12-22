@@ -10,6 +10,11 @@ export type Preset =
   | 'last_month'
   | 'this_year'
   | 'last_year'
+  /** Counted back from today, today included */
+  | 'last_2_days'
+  | 'last_1_week'
+  | 'last_1_month'
+  | 'last_2_months'
   | 'all'
   | 'custom';
 
@@ -26,6 +31,16 @@ export const PRESETS: { preset: Preset; label: string }[] = [
   { preset: 'custom', label: 'Custom' },
 ];
 
+/** One-click ranges counted back from today (the Expenses screen shows them as buttons). */
+export const QUICK_PRESETS: { preset: Preset; label: string }[] = [
+  { preset: 'today', label: 'Today' },
+  { preset: 'last_2_days', label: '2 days' },
+  { preset: 'last_1_week', label: '1 week' },
+  { preset: 'last_1_month', label: '1 month' },
+  { preset: 'last_2_months', label: '2 months' },
+  { preset: 'all', label: 'All dates' },
+];
+
 /** A chosen range. from / to null = no limit (All dates). */
 export interface DateRangeValue {
   preset: Preset;
@@ -34,6 +49,8 @@ export interface DateRangeValue {
 }
 
 const day = (y: number, m: number, d: number) => isoDate(new Date(y, m, d));
+/** The day after the same day n months ago: 22 Dec -> 23 Nov, so today makes a full month. */
+const monthsBack = (y: number, m: number, d: number, n: number) => day(y, m - n, Math.min(d, new Date(y, m - n + 1, 0).getDate()) + 1);
 
 /** The dates of a preset for a given today (local time). Custom keeps what it has. */
 export function presetRange(preset: Preset, today: Date = new Date(), custom?: { from: string | null; to: string | null }): DateRangeValue {
@@ -58,6 +75,14 @@ export function presetRange(preset: Preset, today: Date = new Date(), custom?: {
       return { preset, from: day(y, 0, 1), to: day(y, 11, 31) };
     case 'last_year':
       return { preset, from: day(y - 1, 0, 1), to: day(y - 1, 11, 31) };
+    case 'last_2_days':
+      return { preset, from: day(y, m, d - 1), to: day(y, m, d) };
+    case 'last_1_week':
+      return { preset, from: day(y, m, d - 6), to: day(y, m, d) };
+    case 'last_1_month':
+      return { preset, from: monthsBack(y, m, d, 1), to: day(y, m, d) };
+    case 'last_2_months':
+      return { preset, from: monthsBack(y, m, d, 2), to: day(y, m, d) };
     case 'all':
       return { preset, from: null, to: null };
     case 'custom':
@@ -72,7 +97,7 @@ export function rangeProblem(from: string | null, to: string | null): string | n
 }
 
 export function presetLabel(p: Preset): string {
-  return PRESETS.find((x) => x.preset === p)?.label ?? p;
+  return [...PRESETS, ...QUICK_PRESETS].find((x) => x.preset === p)?.label ?? p;
 }
 
 /** "This month (01/12/2026 – 31/12/2026)", "All dates" */

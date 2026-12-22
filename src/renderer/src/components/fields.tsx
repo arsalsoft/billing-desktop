@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useState, type InputHTMLAttributes } from 'react';
 import {
-  formatDate, formatPercent, formatTime, moneyInputText, parseDate, parseMoney, parsePercent, parseQty,
+  formatDate, formatPercent, formatTime, isoDate, moneyInputText, parseDate, parseMoney, parsePercent, parseQty,
   parseTime, qtyInputText,
 } from '../../../shared/format';
 
@@ -62,14 +62,26 @@ export const PercentField = makeScaledField((v) => (v === 0 ? '' : formatPercent
 interface DateProps extends Base {
   value: string;
   onValue: (iso: string) => void;
+  /** May be left empty ('') */
+  optional?: boolean;
+  /** Also takes MM/YYYY, as printed on packs: the first or last day of that month */
+  month?: 'first' | 'last';
+}
+
+/** "12/2027" -> '2027-12-01' or '2027-12-31' */
+function parseMonth(text: string, which: 'first' | 'last'): string | null {
+  const m = /^\s*(\d{1,2})[/.-](\d{4})\s*$/.exec(text);
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > 12) return null;
+  return isoDate(new Date(Number(m[2]), which === 'first' ? Number(m[1]) - 1 : Number(m[1]), which === 'first' ? 1 : 0));
 }
 
 /** DD/MM/YYYY text box. */
-export const DateField = forwardRef<HTMLInputElement, DateProps>(function DateField({ value, onValue, className, ...rest }, ref) {
+export const DateField = forwardRef<HTMLInputElement, DateProps>(function DateField({ value, onValue, optional, month, className, ...rest }, ref) {
+  const parse = (t: string) => (optional && !t.trim() ? '' : (month && parseMonth(t, month)) || parseDate(t));
   const [text, setText] = useState(formatDate(value));
   const [bad, setBad] = useState(false);
   useEffect(() => {
-    if (parseDate(text) !== value) setText(formatDate(value));
+    if (parse(text) !== value) setText(formatDate(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   return (
@@ -81,9 +93,9 @@ export const DateField = forwardRef<HTMLInputElement, DateProps>(function DateFi
       value={text}
       onChange={(e) => {
         setText(e.target.value);
-        const iso = parseDate(e.target.value);
+        const iso = parse(e.target.value);
         setBad(iso === null);
-        if (iso) onValue(iso);
+        if (iso !== null) onValue(iso);
       }}
       onFocus={(e) => e.target.select()}
       onBlur={() => {

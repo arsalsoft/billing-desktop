@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AppInfo, AppSettings, Lookups } from '../../shared/api-types';
-import type { ReceiptSettings } from '../../shared/receipt/types';
+import type { ReceiptRequest, ReceiptSettings } from '../../shared/receipt/types';
 import { api } from './api';
 import { saleTabs } from './sale-tabs';
 import type { ReportId } from '../../shared/report-catalog';
@@ -18,6 +18,7 @@ export type Route =
   | { name: 'doc'; kind: BillKind; id?: string }
   | { name: 'documents'; tab?: BillKind }
   | { name: 'cashbank' }
+  | { name: 'expenses' }
   | { name: 'expense'; id?: string }
   | { name: 'records'; kinds?: RecordKind[] }
   | { name: 'payment'; kind: 'in' | 'out'; id?: string; partyId?: string }
@@ -78,6 +79,10 @@ interface Ui {
   back: () => void;
   toast: (text: string, kind?: Toast['kind'], action?: ToastAction | ToastAction[]) => void;
   confirm: (title: string, opts?: { body?: ReactNode; yes?: string; danger?: boolean }) => Promise<boolean>;
+  /** Shows a receipt on the screen; `open` is the screen where the entry can be changed. */
+  showReceipt: (req: ReceiptRequest, open?: Route) => void;
+  shownReceipt: { req: ReceiptRequest; open?: Route } | null;
+  closeReceipt: () => void;
   /** Runs a request; shows its error as a toast and returns undefined on failure. */
   run: <T>(p: Promise<T>) => Promise<T | undefined>;
   /** A form with unsaved changes sets this; leaving the screen asks first. */
@@ -107,6 +112,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [ask, setAsk] = useState<ConfirmRequest | null>(null);
+  const [shownReceipt, setShownReceipt] = useState<Ui['shownReceipt']>(null);
   const toastId = useRef(0);
   const guard = useRef<(() => boolean) | null>(null);
   const leaving = useRef(false);
@@ -181,6 +187,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
     },
     toast,
     confirm,
+    shownReceipt,
+    showReceipt: (req, open) => setShownReceipt({ req, open }),
+    closeReceipt: () => setShownReceipt(null),
     run,
   };
 
@@ -247,7 +256,7 @@ function ConfirmDialog({ req, onDone }: { req: ConfirmRequest; onDone: (ok: bool
 }
 
 /** A dialog. Esc closes it; keys inside it do not reach the screen behind. */
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, wide, className }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; className?: string }) {
   return (
     <div
       className="modal-backdrop"
@@ -259,7 +268,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
         }
       }}
     >
-      <div className={wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={['modal', wide ? 'modal-wide' : '', className ?? ''].filter(Boolean).join(' ')} role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         {children}
       </div>

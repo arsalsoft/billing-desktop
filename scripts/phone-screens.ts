@@ -263,6 +263,13 @@ try {
   await shot(page, 'new-sale-filled');
   await page.keyboard.press('Control+s');
   await page.waitForSelector('.home-screen');
+  // the receipt of the new bill fills the screen: to show, or to take a picture of
+  const slip = await page.waitForSelector('.receipt-view iframe', { timeout: 5_000 }).then(() => true, () => false);
+  note(`  the receipt shows after saving: ${slip ? 'yes' : 'NO'}`);
+  if (!slip) process.exitCode = 1;
+  await page.waitForTimeout(500);
+  await shot(page, 'receipt-after-sale');
+  await tap(page, 'Close', '.receipt-view');
   // the phone's own bill (the made-up shop also has bills with later dates)
   const bill = await page.evaluate(async () => {
     const r = await window.shop.call('listBills', [{ txnType: 'sale', limit: 100000 }]);
@@ -309,14 +316,20 @@ try {
   await tap(page, 'Bills', '.more-menu');
   await page.waitForSelector('table.list');
   await shot(page, 'bills');
-  // a list without a card: one tap opens the bill
+  // a list without a card: one tap shows the bill's receipt, and the bill opens from there
   const firstBill = page.locator('table.list tbody tr').first();
   const firstNo = (await firstBill.locator('td').nth(1).textContent())?.trim();
   await firstBill.click();
+  const receiptShown = await page.waitForSelector('.receipt-view iframe', { timeout: 5_000 }).then(() => true, () => false);
+  note(`  Bills: one tap on bill ${firstNo} shows its receipt: ${receiptShown ? 'yes' : 'NO'}`);
+  if (!receiptShown) process.exitCode = 1;
+  await page.waitForTimeout(500);
+  await shot(page, 'bill-receipt');
+  await tap(page, 'Open to change', '.receipt-view');
   const billOpened = await page.waitForSelector('.sale-screen', { timeout: 5_000 }).then(() => true, () => false);
-  note(`  Bills: one tap on bill ${firstNo} opens it: ${billOpened ? 'yes' : 'NO'}`);
+  note(`  Bills: "Open to change" opens bill ${firstNo}: ${billOpened ? 'yes' : 'NO'}`);
   if (!billOpened) process.exitCode = 1;
-  await shot(page, 'bill-one-tap');
+  await shot(page, 'bill-opened');
   const quietBill = await page.evaluate(() => !(document.activeElement instanceof HTMLInputElement) && !document.querySelector('.search-list'));
   note(`  The opened bill shows with the keyboard down: ${quietBill ? 'yes' : 'NO'}`);
   if (!quietBill) process.exitCode = 1;

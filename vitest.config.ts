@@ -18,6 +18,7 @@ const SHARED_DATA_TESTS = [
   'tests/catch-up-dated-stock.test.ts',
   'tests/phone-sync.test.ts',
   'tests/item-profit.test.ts',
+  'tests/batches-and-records.test.ts',
 ];
 
 const common = {

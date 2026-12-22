@@ -204,7 +204,7 @@ describe('records', () => {
     const t = buildExportTable(s.db, { kind: 'records', filter: { from: '2030-01-01', to: '2030-01-31' } });
     expect(t.rows).toHaveLength(0);
     const csv = tableToCsv(t).toString('utf8');
-    expect(csv.startsWith('\ufeffDate,Time,Type,No.,Party / item,Amount')).toBe(true);
+    expect(csv.startsWith('\ufeffDate,Time,Type,No.,Party / item,Items,Amount')).toBe(true);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load((await tableToXlsx(t, 'Made Up Store')) as never);
     expect(wb.worksheets[0].getRow(5).getCell(1).value).toBe('Date');

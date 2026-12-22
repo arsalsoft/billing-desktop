@@ -1,4 +1,5 @@
-import type { ItemInput, SaveResult, StockAdjustInput } from '../../shared/api-types';
+import type { ItemBatch, ItemInput, SaveResult, StockAdjustInput } from '../../shared/api-types';
+import { formatDate } from '../../shared/format';
 import type { DataService, Row } from '../data-service';
 import type { Db } from '../open';
 import { FlowError, checkVersion, clean, refreshAll, requireDate } from './common';
@@ -14,7 +15,7 @@ export function saveItem(db: Db, ds: DataService, input: ItemInput): SaveResult 
     else if (input.version !== undefined) throw new FlowError('This item no longer exists.');
 
     const name = clean(input.name);
-    if (!name) throw new FlowError('Enter the item name.');
+    if (!name) throw new FlowError('Enter the brand name.');
     if (input.salePricePaise < 0 || input.purchasePricePaise < 0) throw new FlowError('Prices cannot be negative.');
     if (input.openingStockMilli < 0 || input.minStockMilli < 0) throw new FlowError('Stock numbers cannot be negative.');
     if (input.openingStockMilli > 0) requireDate(input.openingStockDate, 'opening stock date');
@@ -61,9 +62,33 @@ export function saveItem(db: Db, ds: DataService, input: ItemInput): SaveResult 
         ds.update('stock_adjustments', first.id, values);
       }
     }
+    if (input.batches) saveBatches(db, ds, item.id, input.batches);
     refreshAll(db, ds, [], [item.id]);
     return { id: item.id, refNumber: null, duplicate: false, warnings: [] };
   });
+}
+
+/** Makes the item's batches exactly these: new ones added, changed ones saved, the rest removed. */
+function saveBatches(db: Db, ds: DataService, itemId: string, batches: ItemBatch[]): void {
+  const wanted = batches
+    .map((b) => ({ id: b.id, batch_no: clean(b.batchNo), issue_date: b.issueDate || null, expiry_date: b.expiryDate || null }))
+    .filter((b) => b.batch_no || b.issue_date || b.expiry_date);
+  for (const b of wanted) {
+    if (b.issue_date) requireDate(b.issue_date, 'issue date');
+    if (b.expiry_date) requireDate(b.expiry_date, 'expiry date');
+    if (b.issue_date && b.expiry_date && b.expiry_date < b.issue_date) {
+      throw new FlowError(`The expiry date ${formatDate(b.expiry_date)} is before the issue date ${formatDate(b.issue_date)}.`);
+    }
+  }
+  const saved = db.prepare(`SELECT * FROM item_batches WHERE item_id = ? AND deleted_at IS NULL`).all(itemId) as Row[];
+  for (const s of saved) if (!wanted.some((b) => b.id === s.id)) ds.softDelete('item_batches', s.id);
+  for (const { id, ...values } of wanted) {
+    const old = saved.find((s) => s.id === id);
+    if (!old) ds.insert('item_batches', { id, item_id: itemId, ...values });
+    else if (old.batch_no !== values.batch_no || old.issue_date !== values.issue_date || old.expiry_date !== values.expiry_date) {
+      ds.update('item_batches', id, values);
+    }
+  }
 }
 
 export function deleteItem(db: Db, ds: DataService, id: string): void {

@@ -1,6 +1,6 @@
 {
   "appId": "com.arsalsoft.billing",
-  "appName": "ArsalSoft Billing",
+  "appName": "BillNest",
   "webDir": "dist-phone",
   "android": {
     "allowMixedContent": false,

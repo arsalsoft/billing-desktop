@@ -21,7 +21,7 @@ mkdirSync(outDir, { recursive: true });
   await w.waitForSelector('.sidebar');
   await w.evaluate(async () => {
     const r = await window.shop.call('receiptSettings', []);
-    await window.shop.call('saveReceiptSettings', [{ ...r.value, printAfterSave: false }]);
+    await window.shop.call('saveReceiptSettings', [{ ...r.value, printAfterSave: false, showAfterSave: false }]);
   });
   await first.close();
 }
@@ -120,6 +120,14 @@ const addItem = async (name, qty) => {
   await page.waitForTimeout(150);
 };
 const rowWithNumber = (n) => page.locator('tbody tr', { has: page.locator('td:nth-child(2)', { hasText: new RegExp(`^${n}$`) }) }).first();
+/** One click on a bill shows its receipt; "Open to change" there opens the bill. */
+const openBill = async (n) => {
+  await rowWithNumber(n).click();
+  await page.waitForSelector('.receipt-view iframe');
+  await page.click('.receipt-view button:has-text("Open to change")');
+  await page.waitForSelector('.sale-screen');
+  await page.waitForTimeout(300);
+};
 const lastBill = async () => (await call('listBills', { txnType: 'sale', limit: 1 })).rows[0];
 
 // -------------------------------------------- sale 1: credit party, 6.666 %
@@ -186,15 +194,13 @@ await key('Control+s');
 await page.waitForTimeout(600);
 const pays = await call('listBills', { txnType: 'payment_in', limit: 1 });
 const pay = await call('payment', pays.rows[0].id);
-note(`Payment in: no. ${pay.refNumber}, amount ${rs(pay.amountPaise)}, linked to ${pay.links.length} bill(s) oldest first: ${pay.links.map((l) => `${l.refNumber} ${rs(l.amountPaise)}`).join(', ')}`);
+note(`Money received: no. ${pay.refNumber}, amount ${rs(pay.amountPaise)}, linked to ${pay.links.length} bill(s) oldest first: ${pay.links.map((l) => `${l.refNumber} ${rs(l.amountPaise)}`).join(', ')}`);
 
 // ----------------------------------------- edit sale 1: quantity 3 -> 5
 await key('Alt+b');
 await page.waitForSelector('.tabs');
 await page.waitForTimeout(300);
-await rowWithNumber(sale1.refNumber).dblclick();
-await page.waitForSelector('.sale-screen');
-await page.waitForTimeout(300);
+await openBill(sale1.refNumber);
 await page.getByLabel('Quantity line 1').focus();
 await type('5');
 await shot('06-sale-edit');
@@ -204,9 +210,7 @@ const sale1b = await call('bill', sale1.id);
 note(`Edit sale 1: quantity now ${sale1b.lines[0].quantityMilli / 1000}, total ${rs(sale1b.totalPaise)} (was ${rs(sale1.totalPaise)}), status ${sale1b.status}`);
 
 // ------------------------------------------------- delete sale 2 (walk-in)
-await rowWithNumber(sale2.refNumber).dblclick();
-await page.waitForSelector('.sale-screen');
-await page.waitForTimeout(300);
+await openBill(sale2.refNumber);
 await key('Alt+Delete');
 await page.waitForSelector('.modal');
 await shot('07-delete-confirm');
@@ -223,6 +227,8 @@ await shot('09-bills-sales');
 await key('Alt+1');
 await page.waitForTimeout(300);
 await rowWithNumber(sale1.refNumber).click();
+await page.waitForSelector('.receipt-view iframe');
+await page.waitForTimeout(300);
 await key('Control+p'); // reprint from the list: this computer has no printer -> clear message
 await page.waitForTimeout(800);
 await shot('09b-bills-print-message');
@@ -230,6 +236,7 @@ const printers = await page.evaluate(() => window.shop.receipt.printers());
 note(`Printers on this computer: ${printers.length ? printers.map((p) => p.displayName).join(', ') : 'none'}`);
 const toastText = await page.locator('.toast').allTextContents();
 note(`Reprint message: ${toastText.join(' | ')}`);
+await key('Escape');
 const pdfDir = process.env.HANDCHECK_PDF_DIR;
 if (pdfDir) {
   for (const paper of ['thermal80', 'a4']) {

@@ -1,7 +1,13 @@
 // Names and colors shown in the app. Change them here (and productName in package.json).
-export const PRODUCT_NAME = 'Billing by ArsalSoft';
-export const WINDOW_TITLE = 'ArsalSoft Billing';
-export const COMPANY = 'ArsalSoft';
+export const PRODUCT_NAME = 'BillNest';
+export const WINDOW_TITLE = 'BillNest';
+/** Who to call ("Call support"). */
+export const COMPANY = 'support';
+/**
+ * The app's data folder in %APPDATA%. It keeps the name of the first versions, so a shop's data,
+ * sign-ins and settings stay where they are whatever the app is called.
+ */
+export const DATA_FOLDER = 'ArsalSoft Billing';
 
 export const COLORS = {
   navy: '#1E3A8A',
@@ -11,5 +17,5 @@ export const COLORS = {
   white: '#FFFFFF',
 } as const;
 
-/** Phone number shown on the lock screen ("Call ArsalSoft"). Arslan fills this in. */
+/** Phone number shown on the lock screen ("Call support"). Arslan fills this in. */
 export const ARSALSOFT_PHONE = '';

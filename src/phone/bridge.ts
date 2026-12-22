@@ -229,7 +229,7 @@ export async function startPhone(o: {
       onChanged: (cb) => license.onChanged(cb),
     },
     call: async (method, args) => {
-      if (!unlockedNow()) return { ok: false, error: "This shop's licence is turned off. Call ArsalSoft." };
+      if (!unlockedNow()) return { ok: false, error: "This shop's licence is turned off. Call support." };
       return client.ask({ op: 'call', method, args });
     },
     backup: {
@@ -258,6 +258,7 @@ export async function startPhone(o: {
       print: notHere,
       pdf: notHere,
       share: notHere,
+      openPdf: async () => undefined,
     },
   };
   return { bridge, client, license, updater, info, syncStatus };

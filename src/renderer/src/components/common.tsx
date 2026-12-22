@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatAmount } from '../../../shared/format';
 import { Kbd, useShowShortcuts } from '../shortcut-labels';
 import { CAN } from '../platform';
+import { PrivacyButton } from '../privacy';
 
 /** Money for display: "Rs 1,234.50". */
 export function Money({ paise, className, sign }: { paise: number; className?: string; sign?: boolean }) {
@@ -47,14 +48,18 @@ export function ShortcutBar({ items }: { items: Shortcut[] }) {
   );
 }
 
-export function PageHeader({ title, children, sub }: { title: string; sub?: ReactNode; children?: ReactNode }) {
+/** Title and buttons of a screen. The Privacy button is on every screen with names or amounts (privacy={false}: not here). personal: the title is a name, blurred too. */
+export function PageHeader({ title, children, sub, privacy = true, personal }: { title: string; sub?: ReactNode; children?: ReactNode; privacy?: boolean; personal?: boolean }) {
   return (
-    <header className="page-header">
+    <header className={`page-header ${personal ? 'has-name' : ''}`}>
       <div>
         <h1>{title}</h1>
         {sub && <div className="sub">{sub}</div>}
       </div>
-      <div className="page-actions">{children}</div>
+      <div className="page-actions">
+        {privacy && <PrivacyButton />}
+        {children}
+      </div>
     </header>
   );
 }

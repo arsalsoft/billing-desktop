@@ -3,6 +3,7 @@ import { BILL_KINDS } from '../bill-kinds';
 // Thermal: exact paper width, no margins, any length. A4 / A5: page margins, the
 // lines table header repeats on every page. Shop details only; no software branding.
 
+import { qtyText } from '../entry-items';
 import { formatAmount, formatDate, formatPercent, formatQty, formatTime } from '../format';
 import type { PaymentReceipt, Paper, ReceiptDoc, ReceiptSettings, SaleReceipt, StatementReceipt } from './types';
 import { billTitleOf, isThermal } from './types';
@@ -71,6 +72,10 @@ hr { border: 0; border-top: 1px dashed #000; margin: 1.5mm 0; }
 .iname { display: flex; gap: 1.2mm; align-items: baseline; }
 .iname .tx { flex: 1; min-width: 0; font-weight: 700; } /* item names stand out on faint thermal paper */
 .irow { display: flex; justify-content: space-between; gap: 2mm; }
+.sub { padding-left: 3mm; }
+.sub .tx { flex: 1; min-width: 0; }
+.st { font-weight: 700; }
+.block { font-weight: 700; margin-top: 2mm; }
 .ihead { display: flex; justify-content: space-between; font-weight: 700; }
 .kv td { padding: 0.3mm 0; }
 .kv td.num { padding-left: 2mm; }
@@ -112,6 +117,9 @@ body { font-size: ${paper === 'a4' ? 12 : 11}px; line-height: 1.35; }
 .sign { margin-top: 18mm; display: flex; justify-content: flex-end; break-inside: avoid; }
 .sign div { border-top: 1px solid #000; width: 60mm; text-align: center; padding-top: 1mm; }
 .footer { text-align: center; margin-top: 6mm; }
+.lines .sub td { padding: 0 1.5mm 1.2mm; }
+.lines .has-items td { border-bottom: 0; }
+.block { font-weight: 700; margin: 4mm 0 1mm; }
 .amount-big { font-size: 22px; font-weight: 700; }
 .cancelled-row td { text-decoration: line-through; }
 `
@@ -131,7 +139,7 @@ ${body}
 function shopHeaderThermal(doc: ReceiptDoc, s: ReceiptSettings): string {
   const shop = doc.shop;
   return [
-    s.show.logo && shop.logoDataUrl ? `<div class="logo"><img src="${esc(shop.logoDataUrl)}" alt=""></div>` : '',
+    s.show.shopLogo && shop.logoDataUrl ? `<div class="logo"><img src="${esc(shop.logoDataUrl)}" alt=""></div>` : '',
     `<div class="shop">${txt(shop.name)}</div>`,
     s.headerLine ? `<div class="c">${txt(s.headerLine)}</div>` : '',
     s.show.phone && shop.phone ? `<div class="c">${esc(shop.phone)}</div>` : '',
@@ -142,7 +150,7 @@ function shopHeaderThermal(doc: ReceiptDoc, s: ReceiptSettings): string {
 function shopHeaderPage(doc: ReceiptDoc, s: ReceiptSettings, title: string, meta: string): string {
   const shop = doc.shop;
   return `<header class="ph">
-${s.show.logo && shop.logoDataUrl ? `<div class="logo"><img src="${esc(shop.logoDataUrl)}" alt=""></div>` : ''}
+${s.show.shopLogo && shop.logoDataUrl ? `<div class="logo"><img src="${esc(shop.logoDataUrl)}" alt=""></div>` : ''}
 <div class="shopblock"><div class="shop">${txt(shop.name)}</div>
 ${s.headerLine ? `<div>${txt(s.headerLine)}</div>` : ''}
 ${s.show.phone && shop.phone ? `<div>${esc(shop.phone)}</div>` : ''}
@@ -296,6 +304,35 @@ function paymentBody(doc: PaymentReceipt, s: ReceiptSettings, paper: Paper): str
 
 // -------------------------------------------------------------- statement
 
+/** Number of bills, what was bought, returned and paid in the range. */
+function statementTotals(doc: StatementReceipt): string {
+  const t = doc.totals;
+  const line = (label: string, x: { count: number; totalPaise: number }) => (x.count ? row(`${label} (${x.count})`, rs(x.totalPaise)) : '');
+  return [
+    row('Brought forward', bal(doc.openingPaise)),
+    line('Bills', t.sales),
+    line('Returned', t.saleReturns),
+    line('Bought from them', t.purchases),
+    line('Sent back to them', t.purchaseReturns),
+    t.receivedPaise ? row('Received', rs(t.receivedPaise)) : '',
+    t.paidPaise ? row('Paid to them', rs(t.paidPaise)) : '',
+    row('Closing balance', bal(doc.closingPaise), 'big'),
+  ].join('');
+}
+
+/** The per-item lists: what the party bought, and what the shop bought from them. */
+const itemTotals = (doc: StatementReceipt) =>
+  [
+    { title: 'Items bought', rows: doc.items.filter((i) => i.side === 'sold') },
+    { title: 'Items bought from them', rows: doc.items.filter((i) => i.side === 'bought') },
+  ].filter((b) => b.rows.length);
+
+const money = (paise: number | null) => (paise === null ? '' : amt(paise));
+
+/** A discount on the whole bill (and round off): the items of an entry then add up to more than the entry. */
+const offBill = (r: StatementReceipt['rows'][number]): number =>
+  r.items.length && r.items.every((i) => i.totalPaise !== null) ? r.amountPaise - r.items.reduce((a, i) => a + i.totalPaise!, 0) : 0;
+
 function statementBody(doc: StatementReceipt, s: ReceiptSettings, paper: Paper): string {
   const thermal = isThermal(paper);
   const period = `${formatDate(doc.from)} to ${formatDate(doc.to)}`;
@@ -303,9 +340,20 @@ function statementBody(doc: StatementReceipt, s: ReceiptSettings, paper: Paper):
   if (thermal) {
     const rows = doc.rows
       .map(
-        (r) => `<div class="it"><div class="irow"><span>${formatDate(r.date)} ${esc(r.label)} ${esc(r.number ?? '')}</span><span class="num">${
-          r.effectPaise < 0 ? '-' : ''
-        }${amt(Math.abs(r.effectPaise))}</span></div><div class="irow"><span></span><span class="num">= ${amt(r.runningPaise)}</span></div></div>`,
+        (r) => `<div class="it"><div class="irow st"><span>${formatDate(r.date)} ${esc(r.label)} ${esc(r.number ?? '')}</span><span class="num">${amt(
+          r.amountPaise,
+        )}</span></div>${r.items
+          .map((i) => `<div class="irow sub">${txt(i.name)}<span class="num">${esc(qtyText(i))}${i.totalPaise === null ? '' : ` = ${amt(i.totalPaise)}`}</span></div>`)
+          .join('')}${offBill(r) ? `<div class="irow sub"><span>Discount</span><span class="num">${amt(offBill(r))}</span></div>` : ''}${r.paidPaise ? `<div class="irow sub"><span>Paid</span><span class="num">${amt(r.paidPaise)}</span></div>` : ''}${
+          r.note ? `<div class="sub">${txt(r.note)}</div>` : ''
+        }<div class="irow sub"><span>Balance</span><span class="num">${amt(r.runningPaise)}</span></div></div>`,
+      )
+      .join('');
+    const bought = itemTotals(doc)
+      .map(
+        (b) => `<hr><div class="block">${b.title}</div>${b.rows
+          .map((i) => `<div class="irow">${txt(i.name)}<span class="num">${esc(qtyText(i))} = ${amt(i.totalPaise)}</span></div>`)
+          .join('')}`,
       )
       .join('');
     return [
@@ -314,33 +362,42 @@ function statementBody(doc: StatementReceipt, s: ReceiptSettings, paper: Paper):
       `<div>${party}</div><div>${period}</div><hr>`,
       `<table class="kv">${row('Brought forward', bal(doc.openingPaise))}</table>`,
       rows,
+      bought,
       '<hr>',
-      `<table class="kv">${row('Closing balance', bal(doc.closingPaise), 'big')}</table>`,
+      `<table class="kv">${statementTotals(doc)}</table>`,
       closingBlocks({ ...s, show: { ...s.show, terms: false } }, paper),
     ].join('\n');
   }
-  const head = `<tr><th>Date</th><th>Entry</th><th>No.</th><th>Note</th><th class="num">Amount</th><th class="num">Owes more</th><th class="num">Owes less</th><th class="num">Balance</th></tr>`;
+  const head = `<tr><th>Date</th><th>Entry</th><th>No.</th><th>Note</th><th class="num">Amount</th><th class="num">Paid</th><th class="num">Balance</th></tr>`;
   const body = [
-    `<tr><td>${formatDate(doc.from)}</td><td colspan="6"><i>Balance brought forward</i></td><td class="num">${amt(doc.openingPaise)}</td></tr>`,
+    `<tr><td>${formatDate(doc.from)}</td><td colspan="5"><i>Balance brought forward</i></td><td class="num">${amt(doc.openingPaise)}</td></tr>`,
     ...doc.rows.map(
       (r) =>
-        `<tr><td>${formatDate(r.date)}</td><td>${esc(r.label)}</td><td>${esc(r.number ?? '')}</td><td>${txt(r.note ?? '')}</td><td class="num">${amt(
-          r.amountPaise,
-        )}</td><td class="num">${r.effectPaise > 0 ? amt(r.effectPaise) : ''}</td><td class="num">${
-          r.effectPaise < 0 ? amt(-r.effectPaise) : ''
-        }</td><td class="num">${amt(r.runningPaise)}</td></tr>`,
+        `<tr class="${r.items.length ? 'has-items' : ''}"><td>${formatDate(r.date)}</td><td>${esc(r.label)}</td><td>${esc(r.number ?? '')}</td><td>${txt(
+          r.note ?? '',
+        )}</td><td class="num">${amt(r.amountPaise)}</td><td class="num">${money(r.paidPaise)}</td><td class="num">${amt(r.runningPaise)}</td></tr>${
+          r.items.length
+            ? `<tr class="sub"><td></td><td colspan="6">${r.items
+                .map((i) => `${txt(i.name)} ${esc(qtyText(i))}${i.pricePaise === null ? '' : ` x ${amt(i.pricePaise)} = ${money(i.totalPaise)}`}`)
+                .join('<br>')}${offBill(r) ? `<br>Discount ${amt(offBill(r))}` : ''}</td></tr>`
+            : ''
+        }`,
     ),
   ].join('');
+  const bought = itemTotals(doc)
+    .map(
+      (b) => `<div class="block">${b.title}</div><table class="lines"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num">Bills</th><th class="num">Last date</th><th class="num">Amount</th></tr></thead><tbody>${b.rows
+        .map((i) => `<tr><td>${txt(i.name)}</td><td class="num">${esc(qtyText(i))}</td><td class="num">${i.bills}</td><td class="num">${formatDate(i.lastDate)}</td><td class="num">${amt(i.totalPaise)}</td></tr>`)
+        .join('')}</tbody></table>`,
+    )
+    .join('');
   const meta = `<div>${period}</div>`;
   return [
     shopHeaderPage(doc, s, s.titles.statement, meta),
     `<div class="billto"><b>Party:</b> ${party}</div>`,
     `<table class="lines"><thead>${head}</thead><tbody>${body}</tbody></table>`,
-    `<div class="bottom"><div class="left"></div><table class="kv totals">${row('Brought forward', bal(doc.openingPaise))}${row(
-      'Closing balance',
-      bal(doc.closingPaise),
-      'big',
-    )}</table></div>`,
+    bought,
+    `<div class="bottom"><div class="left"></div><table class="kv totals">${statementTotals(doc)}</table></div>`,
     closingBlocks({ ...s, show: { ...s.show, terms: false } }, paper),
   ].join('\n');
 }

@@ -86,7 +86,7 @@ export class LicenseManager {
   /** Saves the shop code typed on the lock screen. */
   setShopCode(code: string): void {
     const id = String(code ?? '').trim().toLowerCase();
-    if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(id)) throw new Error('Type the shop code ArsalSoft gave you (letters and numbers).');
+    if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(id)) throw new Error('Type the shop code support gave you (letters and numbers).');
     if (!this.opts.shopFile) throw new Error('No place to keep the shop code.');
     writeFileSync(this.opts.shopFile, JSON.stringify({ shopId: id }, null, 1));
   }

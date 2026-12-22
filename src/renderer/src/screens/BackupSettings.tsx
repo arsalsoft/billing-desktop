@@ -39,7 +39,7 @@ export function BackupTab() {
           <p className="backup-state">
             <span className={`dot dot-${dot.color}`} /> Backup is off while testing.
           </p>
-          <p className="muted">The shop's own data is safe and not changed by testing. Its backup goes on by itself when ArsalSoft turns testing off.</p>
+          <p className="muted">The shop's own data is safe and not changed by testing. Its backup goes on by itself when support turns testing off.</p>
         </section>
       </div>
     );
@@ -52,7 +52,7 @@ export function BackupTab() {
         <section className="card">
           <h2>Google Drive backup</h2>
           <p className="backup-state">
-            <span className={`dot dot-${dot.color}`} /> Backup not set up on this computer, call ArsalSoft.
+            <span className={`dot dot-${dot.color}`} /> Backup not set up on this computer, call support.
           </p>
           <p className="muted">The app works normally. Every change is kept and will be sent once backup is set up.</p>
           <p className="muted small">{s.waiting} changes waiting.</p>

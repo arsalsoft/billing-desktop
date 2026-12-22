@@ -1,7 +1,7 @@
 // The app's folders and spreadsheets in the owner's Drive. Every id is kept locally, so
 // nothing is ever searched for by name (drive.file sees only files this app made).
 //
-//   ArsalSoft Billing - <shop>/
+//   BillNest - <shop>/  ("ArsalSoft Billing - <shop>" when made by the first versions; found by its id)
 //     _sync/Sync                 tabs: changes, devices
 //     2026/12 December/18/<shop> 2026-12-18   tabs: Sales, Payments, Items, Parties, Other
 import type { GoogleApi } from './google-api';
@@ -9,7 +9,7 @@ import { DAY_HEADERS, DAY_TABS, monthFolderName } from './daysheet';
 import { CHANGES_HEADER, DEVICES_HEADER } from './rows';
 import type { SyncStore } from './sync-store';
 
-export const ROOT_PREFIX = 'ArsalSoft Billing - ';
+export const ROOT_PREFIX = 'BillNest - ';
 
 export class DriveLayout {
   constructor(

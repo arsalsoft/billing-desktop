@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { CatalogRow, ItemDetail, ItemHistoryRow, ItemRow } from '../../../shared/api-types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CatalogRow, ItemBatch, ItemDetail, ItemHistoryRow, ItemRow } from '../../../shared/api-types';
 import { formatAmount, formatDate, formatQty, isoDate } from '../../../shared/format';
 import { api, newId } from '../api';
 import { Money, PageHeader, ShortcutBar, useRowNav } from '../components/common';
@@ -8,12 +8,32 @@ import { useKeys } from '../keys';
 import { Modal, useUi } from '../ui';
 import { FORM_KEYS } from '../../../shared/shortcuts';
 import { DateRange, useDateRange } from '../components/DateRange';
+import { rowClick, useShowEntry } from '../components/entries';
 import { DownloadButton } from '../components/Download';
 import { Kbd } from '../shortcut-labels';
 import { useAuth } from '../auth';
 import { presetRange } from '../../../shared/date-presets';
 import type { ExportTable } from '../../../db/exports';
 import type { PriceHistoryRow } from '../../../db/price-history';
+
+// ------------------------------------------------------------- batches
+
+/** Within this many days an expiry date is shown as a warning. */
+const SOON_DAYS = 30;
+const soonDate = () => {
+  const d = new Date();
+  return isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + SOON_DAYS));
+};
+const expiryClass = (iso: string | null) => (!iso ? '' : iso < isoDate() ? 'expired' : iso <= soonDate() ? 'expiring' : '');
+
+function Expiry({ date }: { date: string }) {
+  const cls = expiryClass(date);
+  return (
+    <span className={cls}>
+      {cls === 'expired' ? 'Expired' : 'Expiry'} {formatDate(date)}
+    </span>
+  );
+}
 
 // ---------------------------------------------------------------- list
 
@@ -49,7 +69,9 @@ function ItemsPanes({ low, id: initialId }: { low?: boolean; id?: string }) {
   const { isOwner } = useAuth();
   const [search, setSearch] = useState('');
   const [lowOnly, setLowOnly] = useState(!!low);
-  const [rows, setRows] = useState<ItemRow[]>([]);
+  const [expiring, setExpiring] = useState(false);
+  const [all, setRows] = useState<ItemRow[]>([]);
+  const rows = useMemo(() => (expiring ? all.filter((r) => expiryClass(r.expiryDate)).sort((a, b) => a.expiryDate!.localeCompare(b.expiryDate!)) : all), [all, expiring]);
   const [loaded, setLoaded] = useState(false);
   const [reload, setReload] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -98,7 +120,7 @@ function ItemsPanes({ low, id: initialId }: { low?: boolean; id?: string }) {
             ref={searchRef}
             autoFocus
             className="search"
-            placeholder="Search name, code or category"
+            placeholder="Search name, code, category or batch"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
@@ -115,6 +137,9 @@ function ItemsPanes({ low, id: initialId }: { low?: boolean; id?: string }) {
             <label className="check">
               <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock only <Kbd>Ctrl+L</Kbd>
             </label>
+            <label className="check">
+              <input type="checkbox" checked={expiring} onChange={(e) => setExpiring(e.target.checked)} /> Expiring soon
+            </label>
           </div>
           <div className="table-wrap">
             <table className="list pane-list" tabIndex={0} ref={tableRef} onKeyDown={nav.onKeyDown} aria-label="Items">
@@ -127,7 +152,15 @@ function ItemsPanes({ low, id: initialId }: { low?: boolean; id?: string }) {
               <tbody ref={nav.tableRef}>
                 {rows.map((it, i) => (
                   <tr key={it.id} className={i === nav.sel ? 'sel' : ''} onClick={() => nav.setSel(i)} onDoubleClick={() => ui.go({ name: 'item', id: it.id })}>
-                    <td className="ellipsis">{it.name}</td>
+                    <td className="ellipsis">
+                      {it.name}
+                      {(it.expiryDate || it.batchNos) && (
+                        <small className="batch-line">
+                          {it.expiryDate && <Expiry date={it.expiryDate} />}
+                          {it.batchNos && <span className="muted">Batch {it.batchNos}</span>}
+                        </small>
+                      )}
+                    </td>
                     <td className={`c-num ${it.lowStock ? 'low' : ''}`}>
                       {formatQty(it.stockMilli)} <small className="muted">{it.unitShort ?? ''}</small>
                     </td>
@@ -136,7 +169,7 @@ function ItemsPanes({ low, id: initialId }: { low?: boolean; id?: string }) {
                 {loaded && rows.length === 0 && (
                   <tr>
                     <td colSpan={2} className="empty">
-                      {lowOnly ? 'No item is at or below its minimum.' : 'No item found.'}
+                      {expiring ? 'No item has expired or expires in the next 30 days.' : lowOnly ? 'No item is at or below its minimum.' : 'No item found.'}
                     </td>
                   </tr>
                 )}
@@ -200,14 +233,15 @@ function ItemPane({ itemId, onChanged }: { itemId: string; onChanged: () => void
     'ctrl+j': () => setAdjusting(true),
   });
 
+  const showEntry = useShowEntry();
+
   if (!item) return <section className="card pane-right" />;
   const unit = ui.lookups!.units.find((u) => u.id === item.unitId)?.shortName ?? '';
   const category = ui.lookups!.categories.find((c) => c.id === item.categoryId)?.name;
   const rows = [...history].reverse(); // newest first
   const open = (r: ItemHistoryRow) => {
     if (!r.txnId) return;
-    if (r.txnType === 'sale') ui.go({ name: 'sale', id: r.txnId });
-    else if (r.txnType === 'purchase') ui.go({ name: 'purchase', id: r.txnId });
+    if (r.txnType) showEntry(r.txnType, r.txnId);
   };
   const isLow = item.stockMilli <= item.minStockMilli;
   return (
@@ -251,6 +285,18 @@ function ItemPane({ itemId, onChanged }: { itemId: string; onChanged: () => void
             </div>
           )}
         </dl>
+        {item.batches.length > 0 && (
+          <div className="item-batches">
+            <h3>Batches</h3>
+            <ul>
+              {item.batches.map((b) => (
+                <li key={b.id}>
+                  {b.batchNo && <b>{b.batchNo}</b>} {b.issueDate && <span className="muted">Issue {formatDate(b.issueDate)}</span>} {b.expiryDate && <Expiry date={b.expiryDate} />}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {isOwner && profit && (
           <div className="item-profit">
             <h3>Profit this month</h3>
@@ -325,7 +371,7 @@ function ItemPane({ itemId, onChanged }: { itemId: string; onChanged: () => void
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} onDoubleClick={() => open(r)}>
+                <tr key={r.id} className={r.txnId ? 'r-click' : ''} {...rowClick(() => open(r))}>
                   <td>{r.label}</td>
                   <td className="ellipsis">{r.partyName ?? ''}</td>
                   <td>{formatDate(r.date)}</td>
@@ -679,6 +725,8 @@ function AdjustDialog({ item, unit, onClose }: { item: ItemDetail; unit: string;
 
 // ---------------------------------------------------------------- form
 
+const emptyBatch = (): ItemBatch => ({ id: newId(), batchNo: null, issueDate: null, expiryDate: null });
+
 export function ItemForm({ id }: { id?: string }) {
   const ui = useUi();
   const [itemId] = useState(() => id ?? newId());
@@ -692,6 +740,7 @@ export function ItemForm({ id }: { id?: string }) {
   const [opening, setOpening] = useState(0);
   const [openingDate, setOpeningDate] = useState(isoDate);
   const [minStock, setMinStock] = useState(0);
+  const [batches, setBatches] = useState<ItemBatch[]>(() => (id ? [] : [emptyBatch()]));
   const [stock, setStock] = useState<number | null>(null);
   const [loading, setLoading] = useState(!!id);
   const [dirty, setDirty] = useState(false);
@@ -724,6 +773,7 @@ export function ItemForm({ id }: { id?: string }) {
         setOpeningDate(i.openingStockDate ?? isoDate());
         setMinStock(i.minStockMilli);
         setStock(i.stockMilli);
+        setBatches(i.batches.length ? i.batches : [emptyBatch()]);
       }
       setLoading(false);
       requestAnimationFrame(() => nameRef.current?.focus());
@@ -735,8 +785,19 @@ export function ItemForm({ id }: { id?: string }) {
     set(v);
   };
 
+  const setBatch = (batchId: string, patch: Partial<ItemBatch>) => touch(setBatches)(batches.map((b) => (b.id === batchId ? { ...b, ...patch } : b)));
+  const removeBatch = (batchId: string) => {
+    const left = batches.filter((b) => b.id !== batchId);
+    touch(setBatches)(left.length ? left : [emptyBatch()]);
+  };
+
   const save = async () => {
     if (saving.current) return;
+    if (!name.trim()) {
+      ui.toast('Enter the brand name.', 'error');
+      nameRef.current?.focus();
+      return;
+    }
     saving.current = true;
     const r = await ui.run(
       api.saveItem({
@@ -751,6 +812,7 @@ export function ItemForm({ id }: { id?: string }) {
         openingStockMilli: opening,
         openingStockDate: openingDate,
         minStockMilli: minStock,
+        batches,
       }),
     );
     saving.current = false;
@@ -775,7 +837,7 @@ export function ItemForm({ id }: { id?: string }) {
       <section className="card narrow">
         <div className="row">
           <label className="field grow">
-            <span>Name *</span>
+            <span>Brand name *</span>
             <input ref={nameRef} value={name} onChange={(e) => touch(setName)(e.target.value)} />
           </label>
           <label className="field">
@@ -831,6 +893,34 @@ export function ItemForm({ id }: { id?: string }) {
             <QtyField value={minStock} onValue={touch(setMinStock)} />
           </label>
         </div>
+      </section>
+      <section className="card narrow batch-card">
+        <h2>Batch</h2>
+        {batches.map((b, i) => (
+          <div className="row batch-row" key={b.id}>
+            <label className="field grow">
+              <span>Batch number</span>
+              <input value={b.batchNo ?? ''} onChange={(e) => setBatch(b.id, { batchNo: e.target.value })} aria-label={`Batch number ${i + 1}`} />
+            </label>
+            <label className="field">
+              <span>Issue date</span>
+              <DateField value={b.issueDate ?? ''} optional month="first" onValue={(d) => setBatch(b.id, { issueDate: d || null })} />
+            </label>
+            <label className="field">
+              <span>Expiry date</span>
+              <DateField value={b.expiryDate ?? ''} optional month="last" onValue={(d) => setBatch(b.id, { expiryDate: d || null })} />
+            </label>
+            <button type="button" className="btn btn-small" onClick={() => removeBatch(b.id)} disabled={batches.length === 1 && !b.batchNo && !b.issueDate && !b.expiryDate}>
+              Remove
+            </button>
+          </div>
+        ))}
+        <div>
+          <button type="button" className="btn btn-small" onClick={() => touch(setBatches)([...batches, emptyBatch()])}>
+            Add another batch
+          </button>
+        </div>
+        <p className="muted small">All of these may be left empty. A month as printed on the pack works too, e.g. 12/2027.</p>
       </section>
       <ShortcutBar items={[{ keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
     </div>

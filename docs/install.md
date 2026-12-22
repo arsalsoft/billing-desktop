@@ -1,4 +1,4 @@
-# Installing ArsalSoft Billing
+# Installing BillNest
 
 Windows 10 version 1909 (build 18363) or newer, 64-bit. No admin rights needed: the app
 installs for the signed-in Windows user.
@@ -35,14 +35,15 @@ internet", so SmartScreen does not stop them.
 
 | What | Where |
 |---|---|
-| The app | `%LOCALAPPDATA%\Programs\shop-billing\ArsalSoft Billing.exe` |
-| Shortcuts | Desktop and Start menu: "ArsalSoft Billing" |
-| Shop data (database) | `%APPDATA%\ArsalSoft Billing\shop-billing.db` |
+| The app | `%LOCALAPPDATA%\Programs\shop-billing\BillNest.exe` |
+| Shortcuts | Desktop and Start menu: "BillNest" |
+| Shop data (database) | `%APPDATA%\ArsalSoft Billing\shop-billing.db` (the app's first name; the folder keeps it so no data ever moves) |
 | Shop code / last verified shop list | `%APPDATA%\ArsalSoft Billing\shop.json`, `license\license-state.json` |
 | Google Drive sign-in (encrypted) | `%APPDATA%\ArsalSoft Billing\google-token.bin` |
 | Google client file (setup day) | `%APPDATA%\ArsalSoft Billing\google-client.json` |
 | Safety copies (before updates) | `%APPDATA%\ArsalSoft Billing\safety\` (last 5 kept) |
-| Downloads | `Documents\ArsalSoft Billing\Downloads\` (changeable) |
+| Receipt PDFs | `Documents\BillNest\Receipts\` |
+| Downloads | `Documents\BillNest\Downloads\` (changeable; a folder chosen before stays) |
 
 The program folder is named `shop-billing` (the package name the first version was built
 with). It stays that way: changing it would make updates install a second copy.

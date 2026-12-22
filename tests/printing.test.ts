@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { healthFromOptions, healthFromWindowsText } from '../src/main/printer-status';
+import { healthFromOptions, healthFromWindowsText, isVirtualPrinter } from '../src/main/printer-status';
 import { resetNoPrinterNotice, takeNoPrinterNotice } from '../src/renderer/src/printing';
 
 describe('printer status', () => {
@@ -20,6 +20,13 @@ describe('printer status', () => {
     expect(healthFromWindowsText('Error')).toBe('error');
     expect(healthFromWindowsText('PaperOut')).toBe('error');
     expect(healthFromWindowsText('')).toBe('unknown');
+  });
+});
+
+describe('printers that only make a file', () => {
+  it('are never printed to: Windows would ask for a folder and a file name on every receipt', () => {
+    for (const p of ['Microsoft Print to PDF', 'Microsoft XPS Document Writer', 'Fax', 'OneNote (Desktop)', 'Send To OneNote 2016', 'AnyDesk Printer']) expect(isVirtualPrinter(p), p).toBe(true);
+    for (const p of ['BlackCopper 80mm Series', 'EPSON TM-T20II Receipt', 'POS-80', 'HP LaserJet 1020', 'XP-58', 'XP-80C']) expect(isVirtualPrinter(p), p).toBe(false);
   });
 });
 

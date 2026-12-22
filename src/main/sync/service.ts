@@ -167,7 +167,7 @@ export class BackupService {
 
   async connect(): Promise<BackupStatus> {
     const client = this.client();
-    if (!client) throw new Error('Backup is not set up on this computer. Call ArsalSoft.');
+    if (!client) throw new Error('Backup is not set up on this computer. Call support.');
     if (this.connecting) throw new Error('Sign-in is already open in the browser.');
     this.connecting = true;
     const loop = await startLoopback();

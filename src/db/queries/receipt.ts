@@ -70,14 +70,19 @@ export function buildReceipt(db: Db, req: ReceiptRequest): ReceiptDoc | undefine
       openingPaise: st.openingPaise,
       rows: st.rows.map((r) => ({
         date: r.date,
+        txnType: r.txnType,
         label: TXN_LABELS[r.txnType] ?? r.txnType,
         number: r.refNumber,
         note: r.description,
         amountPaise: r.totalPaise,
+        paidPaise: isBillKind(r.txnType) && BILL_KINDS[r.txnType].money ? r.paidPaise : null,
         effectPaise: r.effectPaise,
         runningPaise: r.runningPaise,
+        items: r.items,
       })),
       closingPaise: st.closingPaise,
+      totals: st.totals,
+      items: st.items,
       cancelled: false,
     };
   }

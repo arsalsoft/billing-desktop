@@ -117,6 +117,8 @@ const typeSale = async (itemName) => {
 const save = async () => {
   await page.keyboard.press('Control+s');
   await page.waitForTimeout(900);
+  // the receipt of the saved bill is on the screen
+  if (await page.locator('.receipt-view').count()) await page.keyboard.press('Escape');
 };
 const bannerShows = () => page.locator('.banner-testing').count().then((n) => n === 1);
 

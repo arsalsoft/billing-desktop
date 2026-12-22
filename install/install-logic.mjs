@@ -35,10 +35,10 @@ export function checkSha512(fileBytes, expectedBase64) {
 /**
  * Where the installed app is, the way install.ps1 looks for it:
  * a) desktop / start menu shortcut target, b) the uninstall entry (InstallLocation, then
- * DisplayIcon without ",0"), c) Programs\shop-billing, then Programs\ArsalSoft Billing.
+ * DisplayIcon without ",0"), c) Programs\shop-billing, then Programs\BillNest.
  * exists(path) tells whether a file is there. Paths are Windows paths.
  */
-export function findAppExe({ appName = 'ArsalSoft Billing', shortcutTargets = [], uninstallEntries = [], localAppData, exists }) {
+export function findAppExe({ appName = 'BillNest', shortcutTargets = [], uninstallEntries = [], localAppData, exists }) {
   const exe = `${appName}.exe`;
   const join = (a, b) => `${a.replace(/[\\/]+$/, '')}\\${b}`;
   for (const t of shortcutTargets) if (t && exists(t)) return t;

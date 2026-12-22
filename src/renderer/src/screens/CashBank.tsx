@@ -5,6 +5,7 @@ import { formatAmount, formatDate, isoDate } from '../../../shared/format';
 import { api, newId } from '../api';
 import { Money, PageHeader, ShortcutBar, useRowNav } from '../components/common';
 import { DateRange, useDateRange } from '../components/DateRange';
+import { useShowEntry } from '../components/entries';
 import { DownloadButton } from '../components/Download';
 import { DateField, MoneyField } from '../components/fields';
 import { useKeys } from '../keys';
@@ -65,12 +66,11 @@ function Accounts() {
     await ui.reloadLookups();
     setReload((n) => n + 1);
   };
+  const showEntry = useShowEntry();
   const openEntry = (target: unknown) => {
     if (typeof target !== 'string') return;
     const [kind, id] = target.split(':');
-    const routes: Record<string, Route> = { sale: { name: 'sale', id }, purchase: { name: 'purchase', id }, expense: { name: 'expense', id } };
-    if (routes[kind]) ui.go(routes[kind]);
-    else if (['sale_return', 'purchase_return'].includes(kind)) ui.go({ name: 'doc', kind: kind as 'sale_return', id });
+    if (!showEntry(kind, id) && kind === 'expense') ui.go({ name: 'expense', id });
   };
 
   useKeys({
@@ -307,7 +307,7 @@ function MoneyDialog({ accounts, initial, selected, onClose }: { accounts: Accou
 }
 
 const STATUS_WORD = { open: 'Open', deposited: 'Deposited', cleared: 'Cleared' } as const;
-const ENTRY_WORD: Record<string, string> = { sale: 'Sale', payment_in: 'Payment in', purchase_return: 'Purchase return', purchase: 'Purchase', payment_out: 'Payment out', sale_return: 'Sale return' };
+const ENTRY_WORD: Record<string, string> = { sale: 'Sale', payment_in: 'Money received', purchase_return: 'Purchase return', purchase: 'Purchase', payment_out: 'Money paid', sale_return: 'Sale return' };
 
 function Cheques() {
   const ui = useUi();

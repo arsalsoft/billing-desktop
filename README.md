@@ -1,4 +1,4 @@
-# Billing by ArsalSoft
+# BillNest
 
 Desktop billing and stock app for the shop (Windows 10).
 Electron + React + TypeScript, SQLite through better-sqlite3.
@@ -55,7 +55,16 @@ See `docs/data-and-sync.md`. Screenshots against a fake Google server (never rea
 
 ## Records, purchases, expenses, downloads
 
-Records (Alt+E), Purchase (Alt+U), Expense (Alt+X). Every list and report has Download
+Records (Alt+E), Purchase (Alt+U), Expenses (Alt+X), Payments (Alt+P received, Alt+O paid). One click
+on a bill or payment in any list shows its receipt on the screen (`src/renderer/src/components/ReceiptView.tsx`),
+also right after saving (Settings > Receipt); "Open to change" there opens the entry. Privacy
+(Ctrl+H, `src/renderer/src/privacy.tsx`) blurs names, items and amounts on every screen. Items keep
+batches (number, issue and expiry date; table `item_batches`). Every main screen at the shop
+laptop's size, on a copy of a database:
+
+    node scripts/screens-tour.mjs <copy .db> <screenshot folder>
+
+Every list and report has Download
 (Ctrl+Shift+D): Excel or PDF, CSV on Records. Samples and screenshots with a made-up shop:
 
     node scripts/records-check.mjs <samples folder> <screenshot folder>

@@ -1,7 +1,9 @@
 // Records: every entry in a date range in one list (bills, payments, expenses, stock
 // adjustments, opening balances), with filters, search and totals.
+import type { EntryItem } from '../../shared/api-types';
 import type { Db } from '../open';
 import { likeArg } from './common';
+import { itemsOf } from './entry-items';
 
 export type RecordKind =
   | 'sale' | 'sale_return' | 'purchase' | 'purchase_return' | 'payment_in' | 'payment_out' | 'expense' | 'stock' | 'opening'
@@ -15,8 +17,8 @@ export const RECORD_KIND_LABELS: Record<RecordKind, string> = {
   sale_return: 'Sale return',
   purchase: 'Purchase',
   purchase_return: 'Purchase return',
-  payment_in: 'Payment in',
-  payment_out: 'Payment out',
+  payment_in: 'Money received',
+  payment_out: 'Money paid',
   expense: 'Expense',
   stock: 'Stock adjustment',
   opening: 'Opening balance',
@@ -31,6 +33,8 @@ export interface RecordFilter {
   partyId?: string | null;
   itemId?: string | null;
   paymentTypeId?: string | null;
+  /** Expenses of this category only */
+  expenseCategoryId?: string | null;
   status?: 'paid' | 'partial' | 'unpaid' | null;
   includeDeleted?: boolean;
   search?: string | null;
@@ -61,6 +65,8 @@ export interface RecordRow {
   /** For opening the entry: the party (bills, payments, opening balances) or item (stock). */
   partyId: string | null;
   itemId: string | null;
+  /** What was on the bill (bills, returns and documents; empty for the rest) */
+  items: EntryItem[];
 }
 
 export interface RecordTotals {
@@ -79,6 +85,8 @@ export interface RecordList {
   ms: number;
 }
 
+const HAS_ITEMS = new Set<RecordKind>(['sale', 'sale_return', 'purchase', 'purchase_return', 'document']);
+
 const KIND_SQL = `CASE
   WHEN t.txn_type = 'party_opening_balance' THEN 'opening'
   WHEN t.txn_type IN ('estimate', 'sale_order', 'purchase_order', 'delivery_challan') THEN 'document'
@@ -93,14 +101,15 @@ export function listRecords(db: Db, f: RecordFilter = {}): RecordList {
   const t0 = performance.now();
   const kinds = f.kinds?.length ? f.kinds : null;
   const wantTxns = !kinds || kinds.some((k) => k !== 'stock' && k !== 'money');
-  const wantMoves = !kinds || kinds.includes('money');
-  const wantAdj = !kinds || kinds.includes('stock') || kinds.includes('opening');
+  const wantMoves = (!kinds || kinds.includes('money')) && !f.expenseCategoryId;
+  const wantAdj = (!kinds || kinds.includes('stock') || kinds.includes('opening')) && !f.expenseCategoryId;
   const params = {
     from: f.from ?? null,
     to: f.to ?? null,
     party: f.partyId ?? null,
     item: f.itemId ?? null,
     pay: f.paymentTypeId ?? null,
+    category: f.expenseCategoryId ?? null,
     status: f.status ?? null,
     deleted: f.includeDeleted ? 1 : 0,
     like: f.search?.trim() ? likeArg(f.search.trim()) : null,
@@ -126,10 +135,13 @@ export function listRecords(db: Db, f: RecordFilter = {}): RecordList {
         ${kindList ? `AND ${KIND_SQL} IN (${kindList})` : ''}
         AND (@party IS NULL OR t.party_id = @party)
         AND (@pay IS NULL OR t.payment_type_id = @pay)
+        AND (@category IS NULL OR t.expense_category_id = @category)
         AND (@status IS NULL OR (t.txn_type IN ('sale', 'purchase') AND t.payment_status = @status))
         AND (@item IS NULL OR EXISTS (SELECT 1 FROM transaction_lines l WHERE l.transaction_id = t.id AND l.item_id = @item AND l.deleted_at IS NULL))
         AND (@like IS NULL OR t.ref_number LIKE @like ESCAPE '\\' OR t.description LIKE @like ESCAPE '\\'
-             OR t.party_display_name LIKE @like ESCAPE '\\' OR p.name LIKE @like ESCAPE '\\' OR c.name LIKE @like ESCAPE '\\')`);
+             OR t.party_display_name LIKE @like ESCAPE '\\' OR p.name LIKE @like ESCAPE '\\' OR c.name LIKE @like ESCAPE '\\'
+             OR EXISTS (SELECT 1 FROM transaction_lines l LEFT JOIN items i ON i.id = l.item_id
+                        WHERE l.transaction_id = t.id AND l.deleted_at IS NULL AND COALESCE(i.name, l.description) LIKE @like ESCAPE '\\'))`);
   }
   if (wantAdj) {
     const adjKinds = kinds ? [kinds.includes('stock') ? `'add','reduce'` : '', kinds.includes('opening') ? `'opening_stock'` : ''].filter(Boolean).join(',') : null;
@@ -166,17 +178,19 @@ export function listRecords(db: Db, f: RecordFilter = {}): RecordList {
   const dir = f.oldestFirst ? 'ASC' : 'DESC';
   const all = db
     .prepare(`SELECT * FROM (${parts.join(' UNION ALL ')}) ORDER BY date ${dir}, COALESCE(timeSeconds, 0) ${dir}, created ${dir}`)
-    .all(params) as (Omit<RecordRow, 'deleted'> & { deleted: number; created: string })[];
+    .all(params) as (Omit<RecordRow, 'deleted' | 'items'> & { deleted: number; created: string })[];
 
   const totals = emptyTotals();
   const rows: RecordRow[] = [];
   for (const r of all) {
-    const row: RecordRow = { ...r, deleted: r.deleted === 1, amountPaise: Math.round(r.amountPaise) };
+    const row: RecordRow = { ...r, deleted: r.deleted === 1, amountPaise: Math.round(r.amountPaise), items: [] };
     delete (row as { created?: string }).created;
     if (!row.deleted) addToTotals(totals, row);
     if (f.limit === undefined || rows.length < f.limit) rows.push(row);
   }
   totals.netPaise = totals.moneyInPaise - totals.moneyOutPaise - totals.expensesPaise;
+  const items = itemsOf(db, rows.filter((r) => r.source === 'txn' && HAS_ITEMS.has(r.kind)).map((r) => r.id));
+  for (const r of rows) r.items = items.get(r.id) ?? [];
   return { rows, totals, ms: Math.round(performance.now() - t0) };
 }
 

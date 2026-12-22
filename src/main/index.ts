@@ -16,7 +16,7 @@ import { ensurePriceHistory } from '../db/price-history';
 import { checkPin, listUsers, loginRequired } from '../db/flows/users';
 import { safetyCopyBeforeMigrate } from './update/safety';
 import type { AppInfo } from '../shared/api-types';
-import { PRODUCT_NAME, WINDOW_TITLE } from '../shared/brand';
+import { DATA_FOLDER, PRODUCT_NAME, WINDOW_TITLE } from '../shared/brand';
 import { isoDate } from '../shared/format';
 import { registerReceiptHandlers } from './receipts';
 import { registerDownloadHandlers } from './downloads/service';
@@ -34,6 +34,10 @@ import type { ShopMode } from '../shared/shop-list-core';
 import type { BackupStatus } from '../shared/ipc';
 
 tuneNetwork();
+
+// The data stays in the folder it always had (brand.ts), not in one named after the app.
+// Scripts give their own folder with --user-data-dir.
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), DATA_FOLDER));
 
 let db: Db | null = null;
 let ds: DataService | null = null;
@@ -61,7 +65,7 @@ const wantedMode = (): ShopMode => license.status.mode ?? 'live';
 /** ArsalSoft changed the mode while the shop is open: it switches once no bill is open. */
 const modeWaiting = () => !!db && license.status.unlocked && wantedMode() !== openMode;
 const isTesting = () => openMode === 'testing';
-const TESTING_PROBLEM = 'Testing could not be started, call ArsalSoft.';
+const TESTING_PROBLEM = 'Testing could not be started, call support.';
 const NOT_IN_TESTING = 'Not while testing: this is for the shop\'s own data.';
 
 const safetyDir = () => (isTesting() ? testingPaths(livePath()).safety : join(app.getPath('userData'), 'safety'));
@@ -137,7 +141,7 @@ function openShop(): void {
   } catch (err) {
     // The data stays exactly as it was (migrations run in one transaction). No sync starts.
     console.error(err);
-    shopProblem = err instanceof MigrationError ? 'Update problem, call ArsalSoft.' : `The shop data could not be opened, call ArsalSoft. (${(err as Error).message})`;
+    shopProblem = err instanceof MigrationError ? 'Update problem, call support.' : `The shop data could not be opened, call support. (${(err as Error).message})`;
     db = null;
     return;
   }
@@ -457,7 +461,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     const loggedIn = () => unlocked() && !(needsLogin() && !session);
-    registerReceiptHandlers(() => (loggedIn() ? db : null), () => win);
+    registerReceiptHandlers(() => (loggedIn() ? db : null), () => win, (doc) => (currentSession()?.role === 'salesman' ? (forSalesman('receiptDoc', doc) as typeof doc) : doc));
     // A salesman downloads only sale lists, parties and statements (no purchase prices or reports).
     registerDownloadHandlers(() => (loggedIn() ? db : null), () => win, (req) =>
       currentSession()?.role === 'salesman' && !['bills', 'parties', 'statement'].includes(req.kind) && !(req.kind === 'report' && req.id === 'daySummary')
@@ -500,7 +504,7 @@ if (!app.requestSingleInstanceLock()) {
       pickTarget: async (fileName) => {
         // scripts (never the installed app) save without the dialog
         if (!app.isPackaged && process.env.ARSALSOFT_DEV_PASS_FILE) return process.env.ARSALSOFT_DEV_PASS_FILE;
-        const folder = join(app.getPath('documents'), 'ArsalSoft import');
+        const folder = join(app.getPath('documents'), WINDOW_TITLE);
         mkdirSync(folder, { recursive: true });
         if (!win) return null;
         const r = await dialog.showSaveDialog(win, {

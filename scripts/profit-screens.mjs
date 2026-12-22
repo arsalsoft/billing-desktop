@@ -92,7 +92,7 @@ try {
 
   // a row opens Item profit details for the same dates
   const first = await page.locator('.report-table tbody tr').first().locator('td').first().textContent();
-  await page.locator('.report-table tbody tr').first().dblclick();
+  await page.locator('.report-table tbody tr').first().click();
   await page.waitForSelector('text=Item profit details');
   await page.waitForSelector('.report-table tbody tr');
   await page.waitForTimeout(500);
@@ -101,9 +101,9 @@ try {
   check(filters.includes(`Item: ${first.trim()}`), `details for ${first.trim()}`);
   const r = await page.evaluate(() => window.shop.download.run({ kind: 'report', id: 'itemProfitDetails', params: { from: null, to: null, itemId: null } }, 'xlsx'));
   check(!!r, 'Item profit details download');
-  // a row opens its bill
-  await page.locator('.report-table tbody tr').first().dblclick();
-  await page.waitForSelector('.sale-screen', { timeout: 5000 }).then(() => check(true, 'a details row opens its bill'), () => check(false, 'a details row opens its bill'));
+  // a click on a row shows its bill's receipt
+  await page.locator('.report-table tbody tr').first().click();
+  await page.waitForSelector('.receipt-view iframe', { timeout: 5000 }).then(() => check(true, 'a details row shows its receipt'), () => check(false, 'a details row shows its receipt'));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
 

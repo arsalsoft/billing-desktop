@@ -1,7 +1,8 @@
-import type { PartyDetail, PartyOption, PartyRow, PartyStatement, StatementRow } from '../../shared/api-types';
+import type { PartyDetail, PartyItemTotal, PartyOption, PartyRow, PartyStatement, PartyTotals, StatementRow } from '../../shared/api-types';
 import { balanceEffectSql } from '../ledger';
 import type { Db } from '../open';
 import { likeArg } from './common';
+import { itemsOf } from './entry-items';
 
 const OPTION_COLS = `p.id, p.name, p.phone, p.current_balance_paise AS balancePaise,
   (SELECT days FROM payment_terms pt WHERE pt.id = p.payment_term_id) AS paymentTermDays,
@@ -98,7 +99,47 @@ export function partyRates(db: Db, partyId: string): Record<string, number> {
   return out;
 }
 
-/** Bills and payments of a party between two dates, with a running balance. */
+/** What the party bought from and sold to the shop in the range, per item (returns taken off). */
+function partyItems(db: Db, partyId: string, from: string, to: string): PartyItemTotal[] {
+  const sign = `CASE WHEN t.txn_type IN ('sale_return', 'purchase_return') THEN -1 ELSE 1 END`;
+  return db
+    .prepare(
+      `SELECT CASE WHEN t.txn_type IN ('sale', 'sale_return') THEN 'sold' ELSE 'bought' END AS side, l.item_id AS itemId,
+              COALESCE(i.name, l.description, '') AS name, u.short_name AS unitShort,
+              SUM((${sign}) * (l.quantity_milli + l.free_quantity_milli)) AS quantityMilli, SUM((${sign}) * l.total_paise) AS totalPaise,
+              COUNT(DISTINCT CASE WHEN t.txn_type IN ('sale', 'purchase') THEN t.id END) AS bills, MAX(t.txn_date) AS lastDate
+       FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id
+       LEFT JOIN items i ON i.id = l.item_id LEFT JOIN units u ON u.id = COALESCE(l.unit_id, i.base_unit_id)
+       WHERE t.party_id = ? AND t.deleted_at IS NULL AND l.deleted_at IS NULL AND t.txn_date BETWEEN ? AND ?
+         AND t.txn_type IN ('sale', 'sale_return', 'purchase', 'purchase_return')
+       GROUP BY side, COALESCE(l.item_id, l.description), u.id ORDER BY side DESC, totalPaise DESC, name COLLATE NOCASE`,
+    )
+    .all(partyId, from, to) as PartyItemTotal[];
+}
+
+const MONEY_IN = new Set(['sale', 'payment_in', 'purchase_return']);
+const MONEY_OUT = new Set(['purchase', 'payment_out', 'sale_return']);
+
+function partyTotals(rows: StatementRow[]): PartyTotals {
+  const of = (type: string) => {
+    const list = rows.filter((r) => r.txnType === type);
+    return { count: list.length, totalPaise: list.reduce((a, r) => a + r.totalPaise, 0) };
+  };
+  const paid = (types: Set<string>) => rows.reduce((a, r) => a + (types.has(r.txnType) ? r.paidPaise : 0), 0);
+  return {
+    sales: of('sale'),
+    saleReturns: of('sale_return'),
+    purchases: of('purchase'),
+    purchaseReturns: of('purchase_return'),
+    receivedPaise: paid(MONEY_IN),
+    paidPaise: paid(MONEY_OUT),
+  };
+}
+
+/**
+ * The party's whole record between two dates: every bill (with its items), return and payment
+ * with a running balance, the totals, and what was bought per item.
+ */
 export function partyStatement(db: Db, partyId: string, from: string, to: string): PartyStatement | undefined {
   const p = db.prepare(`SELECT id, name, phone, deleted_at FROM parties WHERE id = ?`).get(partyId) as
     | { id: string; name: string; phone: string | null; deleted_at: string | null }
@@ -114,17 +155,18 @@ export function partyStatement(db: Db, partyId: string, from: string, to: string
   ).b;
   const raw = db
     .prepare(
-      `SELECT t.id, t.txn_type AS txnType, t.txn_date AS date, t.ref_number AS refNumber, t.description,
-              t.total_paise AS totalPaise, ${balanceEffectSql('t')} AS effectPaise
-       FROM transactions t
+      `SELECT t.id, t.txn_type AS txnType, t.txn_date AS date, t.txn_time_seconds AS timeSeconds, t.ref_number AS refNumber, t.description,
+              t.total_paise AS totalPaise, t.paid_paise AS paidPaise, ${balanceEffectSql('t')} AS effectPaise, pt.name AS paymentType
+       FROM transactions t LEFT JOIN payment_types pt ON pt.id = t.payment_type_id
        WHERE t.party_id = ? AND t.deleted_at IS NULL AND t.txn_date BETWEEN ? AND ?
        ORDER BY t.txn_date, t.txn_time_seconds, t.created_at, t.rowid`,
     )
-    .all(partyId, from, to) as Omit<StatementRow, 'runningPaise'>[];
+    .all(partyId, from, to) as Omit<StatementRow, 'runningPaise' | 'items'>[];
+  const items = itemsOf(db, raw.map((r) => r.id));
   let running = opening;
-  const rows = raw.map((r) => {
+  const rows: StatementRow[] = raw.map((r) => {
     running += r.effectPaise;
-    return { ...r, runningPaise: running };
+    return { ...r, runningPaise: running, items: items.get(r.id) ?? [] };
   });
   return {
     party: { id: p.id, name: p.name, phone: p.phone, deleted: p.deleted_at !== null },
@@ -133,5 +175,7 @@ export function partyStatement(db: Db, partyId: string, from: string, to: string
     openingPaise: opening,
     rows,
     closingPaise: running,
+    totals: partyTotals(rows),
+    items: partyItems(db, partyId, from, to),
   };
 }

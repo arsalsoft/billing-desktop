@@ -1,8 +1,8 @@
-# Windows installer for ArsalSoft Billing (NSIS, x64, per user, no admin needed).
+# Windows installer for BillNest (NSIS, x64, per user, no admin needed).
 # Built and published by .github/workflows/release.yml on a version tag.
 appId: com.arsalsoft.billing
-productName: ArsalSoft Billing
-copyright: ArsalSoft
+productName: BillNest
+copyright: BillNest
 directories:
   output: release
   buildResources: resources
@@ -30,11 +30,11 @@ win:
 nsis:
   oneClick: true
   perMachine: false
-  # Shop data lives in %APPDATA%\ArsalSoft Billing\ and stays when the app is removed.
+  # Shop data lives in %APPDATA%\ArsalSoft Billing\ (the first name, kept) and stays when the app is removed.
   deleteAppDataOnUninstall: false
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  shortcutName: ArsalSoft Billing
+  shortcutName: BillNest
   installerIcon: resources/icon.ico
   uninstallerIcon: resources/icon.ico
   artifactName: ArsalSoft-Billing-Setup-${version}.${ext}

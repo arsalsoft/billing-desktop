@@ -1,7 +1,7 @@
 // IPC for receipts: printers list, print, save as PDF, share (PDF + open folder).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron';
+import { app, clipboard, ipcMain, shell, type BrowserWindow } from 'electron';
 import type { Db } from '../db/open';
 import { buildReceipt, getReceiptSettings } from '../db/queries/receipt';
 import { renderReceiptHtml } from '../shared/receipt/render';
@@ -18,7 +18,7 @@ export type ReceiptResult = { ok: true; path?: string; warning?: string } | { ok
 export interface ReceiptCallOptions {
   /** Use this paper instead of the one in settings. */
   paper?: Paper;
-  /** PDF only: write here instead of asking (must be an absolute .pdf path). */
+  /** PDF only: write here instead of the receipts folder (must be an absolute .pdf path). */
   filePath?: string;
 }
 
@@ -35,15 +35,32 @@ function paperFor(doc: ReceiptDoc, settings: ReceiptSettings, override?: Paper):
 function prepare(getDb: () => Db | null, req: ReceiptRequest, override?: Paper) {
   const db = getDb();
   if (!db) throw new PrintError('This computer is not activated.');
-  const doc = buildReceipt(db, req);
-  if (!doc) throw new PrintError('This entry was not found.');
+  const built = buildReceipt(db, req);
+  if (!built) throw new PrintError('This entry was not found.');
+  const doc = visible(built);
   const settings = getReceiptSettings(db);
   const paper = paperFor(doc, settings, override);
   const html = renderReceiptHtml(doc, settings, { paper, fonts: fontUrls() });
   return { doc, settings, paper, html };
 }
 
-async function savePdf(getDb: () => Db | null, req: ReceiptRequest, opts: ReceiptCallOptions, ask: boolean): Promise<string | null> {
+/** Writes the file; when the old one is open in a PDF reader (Windows locks it), under the next free name. */
+function writePdf(file: string, data: Buffer): string {
+  try {
+    writeFileSync(file, data);
+    return file;
+  } catch (err) {
+    if (!['EBUSY', 'EPERM', 'EACCES'].includes((err as NodeJS.ErrnoException).code ?? '') || !existsSync(file)) throw err;
+  }
+  let n = 2;
+  const other = () => file.replace(/\.pdf$/i, ` (${n}).pdf`);
+  while (existsSync(other())) n++;
+  writeFileSync(other(), data);
+  return other();
+}
+
+/** Saves the PDF in the receipts folder; nobody is asked for a name or a folder. */
+async function savePdf(getDb: () => Db | null, req: ReceiptRequest, opts: ReceiptCallOptions = {}): Promise<string> {
   const { doc, settings, paper, html } = prepare(getDb, req, opts.paper);
   let file = opts.filePath;
   if (file !== undefined && (!isAbsolute(file) || !file.toLowerCase().endsWith('.pdf'))) {
@@ -52,17 +69,13 @@ async function savePdf(getDb: () => Db | null, req: ReceiptRequest, opts: Receip
   if (!file) {
     const dir = receiptsDir();
     mkdirSync(dir, { recursive: true });
-    const name = receiptFileName(doc, settings);
-    if (ask) {
-      const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-      const r = await dialog.showSaveDialog(win, { defaultPath: join(dir, name), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
-      if (r.canceled || !r.filePath) return null;
-      file = r.filePath;
-    } else file = join(dir, name);
+    file = join(dir, receiptFileName(doc, settings));
   }
-  writeFileSync(file, await htmlToPdf(html, paper));
-  return file;
+  return writePdf(file, await htmlToPdf(html, paper));
 }
+
+/** What the person at the screen may see of a receipt (a salesman: no purchase prices). */
+let visible: (doc: ReceiptDoc) => ReceiptDoc = (doc) => doc;
 
 const fail = (err: unknown): ReceiptResult => {
   if (!(err instanceof PrintError)) console.error(err);
@@ -72,7 +85,9 @@ const fail = (err: unknown): ReceiptResult => {
 };
 
 /** getDb returns null while the app is locked: then nothing prints. */
-export function registerReceiptHandlers(getDb: () => Db | null, mainWindow: () => BrowserWindow | null): void {
+export function registerReceiptHandlers(getDb: () => Db | null, mainWindow: () => BrowserWindow | null, view: (doc: ReceiptDoc) => ReceiptDoc): void {
+  visible = view;
+  let lastPdf: string | null = null;
   ipcMain.handle('receipt:printers', () => listPrinters(mainWindow()));
 
   // WhatsApp reminders (sent by hand): for each party a statement PDF from its oldest unpaid
@@ -90,7 +105,7 @@ export function registerReceiptHandlers(getDb: () => Db | null, mainWindow: () =
       mkdirSync(folder, { recursive: true });
       for (const r of list) {
         const name = `${r.name.replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 60) || 'party'} statement.pdf`;
-        await savePdf(getDb, { kind: 'statement', partyId: r.partyId, from: oldest.get(r.partyId) ?? today, to: today }, { filePath: join(folder, name) }, false);
+        await savePdf(getDb, { kind: 'statement', partyId: r.partyId, from: oldest.get(r.partyId) ?? today, to: today }, { filePath: join(folder, name) });
       }
       const text = list.length === 1 ? list[0].message : list.map((r) => `${r.name}${r.phone ? ` (${r.phone})` : ''}\n${r.message}`).join('\n\n----------\n\n');
       writeFileSync(join(folder, 'messages.txt'), text, 'utf8');
@@ -116,8 +131,8 @@ export function registerReceiptHandlers(getDb: () => Db | null, mainWindow: () =
 
   ipcMain.handle('receipt:pdf', async (_e, req: ReceiptRequest, opts: ReceiptCallOptions = {}): Promise<ReceiptResult> => {
     try {
-      const path = await savePdf(getDb, req, opts, true);
-      return path ? { ok: true, path } : { ok: false, error: '' }; // '' = cancelled, nothing to show
+      lastPdf = await savePdf(getDb, req, opts);
+      return { ok: true, path: lastPdf };
     } catch (err) {
       return fail(err);
     }
@@ -125,11 +140,16 @@ export function registerReceiptHandlers(getDb: () => Db | null, mainWindow: () =
 
   ipcMain.handle('receipt:share', async (_e, req: ReceiptRequest, opts: ReceiptCallOptions = {}): Promise<ReceiptResult> => {
     try {
-      const path = (await savePdf(getDb, req, { paper: opts.paper }, false))!;
-      shell.showItemInFolder(path);
-      return { ok: true, path };
+      lastPdf = await savePdf(getDb, req, { paper: opts.paper });
+      shell.showItemInFolder(lastPdf);
+      return { ok: true, path: lastPdf };
     } catch (err) {
       return fail(err);
     }
+  });
+
+  // The PDF just made, opened with the computer's own PDF reader (never a path from the screen).
+  ipcMain.handle('receipt:openPdf', async () => {
+    if (lastPdf && existsSync(lastPdf)) await shell.openPath(lastPdf);
   });
 }

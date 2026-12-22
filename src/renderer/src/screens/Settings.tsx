@@ -17,6 +17,7 @@ import { ReceiptTab } from './ReceiptSettings';
 import { DEFAULT_REMINDER, REMINDER_WORDS } from '../../../shared/reminder';
 import { UpdatesAbout } from '../updates';
 import { BackupTab } from './BackupSettings';
+import { setTextSize, TEXT_SIZES, textSize } from '../text-size';
 import { Kbd, setShowShortcutLabels, useShowShortcuts } from '../shortcut-labels';
 
 type Tab = 'business' | 'bills' | 'receipt' | 'data' | 'backup' | 'general' | 'users' | 'audit' | 'phones';
@@ -52,7 +53,7 @@ export function SettingsScreen() {
   });
   return (
     <div className="screen form-screen">
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" privacy={false} />
       <div className="tabs" role="tablist">
         {TABS.filter((t) => shownTab(t.tab)).map((t) => (
           <button key={t.tab} type="button" role="tab" aria-selected={tab === t.tab} className={tab === t.tab ? 'active' : ''} onClick={() => setTab(t.tab)}>
@@ -178,9 +179,9 @@ function BusinessTab() {
             {lic?.devUnlocked
               ? 'Development (not activated)'
               : lic?.source === 'list'
-                ? `On, by ArsalSoft's list: ${lic.shopName ?? lic.shopId} (${lic.shopId}) · list version ${lic.listVersion}`
+                ? `On: ${lic.shopName ?? lic.shopId} (${lic.shopId}) · list version ${lic.listVersion}`
                 : lic?.license
-                  ? `${lic.license.shopName} (${lic.license.shopId}) · activation key (until ArsalSoft's list is reached)`
+                  ? `${lic.license.shopName} (${lic.license.shopId}) · activation key (until the shop list is reached)`
                   : ''}
           </dd>
           {lic?.listCheckedAt && (
@@ -445,6 +446,7 @@ function DataTab() {
 function GeneralTab() {
   const show = useShowShortcuts();
   const lang = currentLang();
+  const [size, setSize] = useState(textSize);
   return (
     <div className="form-grid">
       <ReminderSettings />
@@ -463,6 +465,14 @@ function GeneralTab() {
       {CAN.keyHints && (
       <section className="card">
         <h2>Screen</h2>
+        <div className="segmented" role="radiogroup" aria-label="Text size">
+          {TEXT_SIZES.map((t) => (
+            <label key={t.id}>
+              <input type="radio" checked={size === t.id} onChange={() => { setTextSize(t.id); setSize(t.id); }} /> {t.label}
+            </label>
+          ))}
+        </div>
+        <p className="muted small">Text size: makes everything on this computer's screen bigger.</p>
         <label className="check">
           <input type="checkbox" checked={show} onChange={(e) => setShowShortcutLabels(e.target.checked)} /> Show keyboard shortcuts on screen
         </label>
@@ -699,7 +709,7 @@ function PhonesTab() {
       <section className="card narrow">
         <h2>Phone app</h2>
         <p>
-          The shop's phones use the same data as this computer, through Google Drive. ArsalSoft builds the shop's phone app with a phone pass
+          The shop's phones use the same data as this computer, through Google Drive. Support builds the shop's phone app with a phone pass
           made here. Install it on any number of the shop's phones: no sign-in on the phone.
         </p>
         {pass && (
@@ -714,7 +724,7 @@ function PhonesTab() {
           folder. Nothing to do here.
         </p>
         <p className="warn-text">
-          The phone pass opens the shop's data. Keep any copy private and give it only to ArsalSoft. Never post it or send it to anyone else.
+          The phone pass opens the shop's data. Keep any copy private and give it only to support. Never post it or send it to anyone else.
         </p>
         <div>
           <button type="button" className="btn" disabled={busy || !window.shop.phones} onClick={() => void make()}>

@@ -41,6 +41,8 @@ export interface PrinterEntry {
   isDefault: boolean;
   offline: boolean;
   health: 'ok' | 'offline' | 'error' | 'unknown';
+  /** Makes a file instead of paper (Print to PDF, XPS, Fax): not offered */
+  virtual: boolean;
 }
 
 /** What the preload script exposes as window.shop. */
@@ -134,6 +136,8 @@ export interface ShopBridge {
     /** Save a copy… of the phone pass where the owner picks. */
     makePass(): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
   };
+  /** Makes everything on the screen bigger (desktop only). */
+  setZoom?(factor: number): void;
   /** 'phone' in the phone app; not set on the desktop. */
   platform?: 'phone';
   receipt: {
@@ -141,6 +145,8 @@ export interface ShopBridge {
     print(req: ReceiptRequest, opts?: ReceiptCallOptions): Promise<ReceiptResult>;
     pdf(req: ReceiptRequest, opts?: ReceiptCallOptions): Promise<ReceiptResult>;
     share(req: ReceiptRequest, opts?: ReceiptCallOptions): Promise<ReceiptResult>;
+    /** Opens the PDF made last. */
+    openPdf(): Promise<void>;
   };
 }
 

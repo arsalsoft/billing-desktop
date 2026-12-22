@@ -1,6 +1,8 @@
 // What a salesman may do (the owner may do everything). Checked in the main process for every
 // request, so the screens cannot get round it; the screens also hide what is not allowed.
+import type { PartyStatement } from '../shared/api-types';
 import { BILL_KINDS, isBillKind } from '../shared/bill-kinds';
+import type { ReceiptDoc } from '../shared/receipt/types';
 
 export type Role = 'owner' | 'salesman';
 export interface Session {
@@ -63,7 +65,20 @@ export function forSalesman(method: string, value: unknown): unknown {
     // prices on purchase lines and stock adjustments are purchase prices
     return value.map((r: Record<string, unknown>) => (r.kind === 'adjustment' || (isBillKind(r.txnType) && BILL_KINDS[r.txnType].side === 'supplier') ? { ...r, pricePaise: null } : r));
   }
+  if (method === 'partyStatement' && value) return withoutSupplierPrices(value as PartyStatement);
+  if (method === 'receiptDoc' && (value as ReceiptDoc | null)?.kind === 'statement') {
+    return withoutSupplierPrices(value as Extract<ReceiptDoc, { kind: 'statement' }>);
+  }
   return hidePurchasePrices(value);
+}
+
+/** A party's record without the prices on supplier bills. */
+function withoutSupplierPrices<T extends { rows: { txnType: string; items: { pricePaise: number | null; totalPaise: number | null }[] }[]; items: { side: 'sold' | 'bought' }[] }>(st: T): T {
+  return {
+    ...st,
+    rows: st.rows.map((r) => (isBillKind(r.txnType) && BILL_KINDS[r.txnType].side === 'supplier' ? { ...r, items: r.items.map((i) => ({ ...i, pricePaise: null, totalPaise: null })) } : r)),
+    items: st.items.filter((i) => i.side === 'sold'),
+  };
 }
 
 /** A copy of a reply without purchase prices (for a salesman). */
