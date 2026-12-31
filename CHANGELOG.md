@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.1 (2026-12-31)
+
+- New sale: the item list is big and shows every item; its scroll bar works
+- New sale: a Description box under the customer's name instead of the Note. It grows as you type and shows on the receipt
+- Save buttons are at the bottom right on every form, on the phone too, and always in sight
+- Records is now in the main part of the menu, Reports is below the line
+- New item: Unit before Category, and Opening stock above the prices
+- Bigger names and boxes on every form
+
 ## 0.3.0 (2026-12-22)
 
 - New name: the software is now called BillNest. All your data stays exactly as it was
