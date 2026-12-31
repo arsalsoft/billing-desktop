@@ -16,7 +16,7 @@ const SHOW_LABELS: { key: keyof ReceiptShow; label: string }[] = [
   { key: 'address', label: 'Address' },
   { key: 'previousBalance', label: 'Previous balance and total balance' },
   { key: 'youSave', label: '"You save" line' },
-  { key: 'note', label: 'Bill note' },
+  { key: 'note', label: 'Description / note' },
   { key: 'terms', label: 'Terms text' },
   { key: 'signature', label: 'Signature line (A4)' },
   { key: 'unit', label: 'Unit column' },

@@ -8,8 +8,8 @@ const OPTION_COLS = `p.id, p.name, p.phone, p.current_balance_paise AS balancePa
   (SELECT days FROM payment_terms pt WHERE pt.id = p.payment_term_id) AS paymentTermDays,
   CASE WHEN p.credit_limit_enabled = 1 THEN p.credit_limit_paise END AS creditLimitPaise`;
 
-/** Party search for the bill screens: name or phone, best matches first. */
-export function searchParties(db: Db, text: string, limit = 20): PartyOption[] {
+/** Party search for the bill screens: name or phone, best matches first. Every match, so the whole list can be scrolled. */
+export function searchParties(db: Db, text: string, limit = 2000): PartyOption[] {
   const t = text.trim();
   return db
     .prepare(

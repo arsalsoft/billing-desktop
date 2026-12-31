@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogRow, ItemBatch, ItemDetail, ItemHistoryRow, ItemRow } from '../../../shared/api-types';
 import { formatAmount, formatDate, formatQty, isoDate } from '../../../shared/format';
 import { api, newId } from '../api';
-import { Money, PageHeader, ShortcutBar, useRowNav } from '../components/common';
+import { FormActions, Money, PageHeader, ShortcutBar, useRowNav } from '../components/common';
 import { DateField, MoneyField, QtyField } from '../components/fields';
 import { useKeys } from '../keys';
 import { Modal, useUi } from '../ui';
@@ -829,99 +829,102 @@ export function ItemForm({ id }: { id?: string }) {
   if (loading) return <div className="loading">Loading…</div>;
   return (
     <div className="screen form-screen">
-      <PageHeader title={id ? 'Edit item' : 'New item'} sub={stock !== null && `Stock now ${formatQty(stock)} (worked out from entries, not typed)`}>
+      <PageHeader title={id ? 'Edit item' : 'New item'} sub={stock !== null && `Stock now ${formatQty(stock)} (worked out from entries, not typed)`} />
+      <div className="form-scroll">
+        <section className="card narrow">
+          <div className="row">
+            <label className="field grow">
+              <span>Brand name *</span>
+              <input ref={nameRef} value={name} onChange={(e) => touch(setName)(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Code</span>
+              <input value={code} onChange={(e) => touch(setCode)(e.target.value)} />
+            </label>
+          </div>
+          <div className="row">
+            <label className="field">
+              <span>Unit</span>
+              <select value={unitId} onChange={(e) => touch(setUnitId)(e.target.value)}>
+                <option value="">None</option>
+                {ui.lookups!.units.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.shortName} — {u.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Category</span>
+              <select value={categoryId} onChange={(e) => touch(setCategoryId)(e.target.value)}>
+                <option value="">None</option>
+                {ui.lookups!.categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="row">
+            <label className="field">
+              <span>Opening stock</span>
+              <QtyField value={opening} onValue={touch(setOpening)} />
+            </label>
+            <label className="field">
+              <span>As of date</span>
+              <DateField value={openingDate} onValue={touch(setOpeningDate)} />
+            </label>
+            <label className="field">
+              <span>Minimum stock (warning)</span>
+              <QtyField value={minStock} onValue={touch(setMinStock)} />
+            </label>
+          </div>
+          <div className="row">
+            <label className="field">
+              <span>Sale price</span>
+              <MoneyField value={sale} onValue={touch(setSale)} />
+            </label>
+            <label className="field">
+              <span>Purchase price</span>
+              <MoneyField value={purchase} onValue={touch(setPurchase)} />
+            </label>
+          </div>
+        </section>
+        <section className="card narrow batch-card">
+          <div className="batch-head">
+            <h2>Batch</h2>
+            <span className="muted small">All of these may be left empty. A month as printed on the pack works too, e.g. 12/2027.</span>
+            <button type="button" className="btn btn-small" onClick={() => touch(setBatches)([...batches, emptyBatch()])}>
+              Add another batch
+            </button>
+          </div>
+          {batches.map((b, i) => (
+            <div className="row batch-row" key={b.id}>
+              <label className="field grow">
+                <span>Batch number</span>
+                <input value={b.batchNo ?? ''} onChange={(e) => setBatch(b.id, { batchNo: e.target.value })} aria-label={`Batch number ${i + 1}`} />
+              </label>
+              <label className="field">
+                <span>Issue date</span>
+                <DateField value={b.issueDate ?? ''} optional month="first" onValue={(d) => setBatch(b.id, { issueDate: d || null })} />
+              </label>
+              <label className="field">
+                <span>Expiry date</span>
+                <DateField value={b.expiryDate ?? ''} optional month="last" onValue={(d) => setBatch(b.id, { expiryDate: d || null })} />
+              </label>
+              <button type="button" className="btn btn-small" onClick={() => removeBatch(b.id)} disabled={batches.length === 1 && !b.batchNo && !b.issueDate && !b.expiryDate}>
+                Remove
+              </button>
+            </div>
+          ))}
+        </section>
+      </div>
+      <FormActions>
         <button type="button" className="btn btn-primary" onClick={save}>
           Save <Kbd>Ctrl+S</Kbd>
         </button>
-      </PageHeader>
-      <section className="card narrow">
-        <div className="row">
-          <label className="field grow">
-            <span>Brand name *</span>
-            <input ref={nameRef} value={name} onChange={(e) => touch(setName)(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Code</span>
-            <input value={code} onChange={(e) => touch(setCode)(e.target.value)} />
-          </label>
-        </div>
-        <div className="row">
-          <label className="field">
-            <span>Category</span>
-            <select value={categoryId} onChange={(e) => touch(setCategoryId)(e.target.value)}>
-              <option value="">None</option>
-              {ui.lookups!.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Unit</span>
-            <select value={unitId} onChange={(e) => touch(setUnitId)(e.target.value)}>
-              <option value="">None</option>
-              {ui.lookups!.units.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.shortName} — {u.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="row">
-          <label className="field">
-            <span>Sale price</span>
-            <MoneyField value={sale} onValue={touch(setSale)} />
-          </label>
-          <label className="field">
-            <span>Purchase price</span>
-            <MoneyField value={purchase} onValue={touch(setPurchase)} />
-          </label>
-        </div>
-        <div className="row">
-          <label className="field">
-            <span>Opening stock</span>
-            <QtyField value={opening} onValue={touch(setOpening)} />
-          </label>
-          <label className="field">
-            <span>As of date</span>
-            <DateField value={openingDate} onValue={touch(setOpeningDate)} />
-          </label>
-          <label className="field">
-            <span>Minimum stock (low stock warning)</span>
-            <QtyField value={minStock} onValue={touch(setMinStock)} />
-          </label>
-        </div>
-      </section>
-      <section className="card narrow batch-card">
-        <h2>Batch</h2>
-        {batches.map((b, i) => (
-          <div className="row batch-row" key={b.id}>
-            <label className="field grow">
-              <span>Batch number</span>
-              <input value={b.batchNo ?? ''} onChange={(e) => setBatch(b.id, { batchNo: e.target.value })} aria-label={`Batch number ${i + 1}`} />
-            </label>
-            <label className="field">
-              <span>Issue date</span>
-              <DateField value={b.issueDate ?? ''} optional month="first" onValue={(d) => setBatch(b.id, { issueDate: d || null })} />
-            </label>
-            <label className="field">
-              <span>Expiry date</span>
-              <DateField value={b.expiryDate ?? ''} optional month="last" onValue={(d) => setBatch(b.id, { expiryDate: d || null })} />
-            </label>
-            <button type="button" className="btn btn-small" onClick={() => removeBatch(b.id)} disabled={batches.length === 1 && !b.batchNo && !b.issueDate && !b.expiryDate}>
-              Remove
-            </button>
-          </div>
-        ))}
-        <div>
-          <button type="button" className="btn btn-small" onClick={() => touch(setBatches)([...batches, emptyBatch()])}>
-            Add another batch
-          </button>
-        </div>
-        <p className="muted small">All of these may be left empty. A month as printed on the pack works too, e.g. 12/2027.</p>
-      </section>
+      </FormActions>
       <ShortcutBar items={[{ keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
     </div>
   );

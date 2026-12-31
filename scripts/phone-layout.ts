@@ -53,8 +53,8 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       if (clips && el.scrollWidth > el.clientWidth + 1 && (el.textContent ?? '').trim() && onTop(el)) out.add(`text cut: ${name(el)} (${el.scrollWidth} in ${el.clientWidth})`);
     }
     // covered: a list row, card or control with something else drawn over its middle (not a
-    // pop-up, the tab bar or a message). Only where it can be seen: inside every box that clips it.
-    const overlays = '.tabbar, .more-menu, .modal-backdrop, .search-list, .date-range-panel, .toasts';
+    // pop-up, the tab bar, the save buttons over it or a message). Only where it can be seen: inside every box that clips it.
+    const overlays = '.tabbar, .form-actions, .more-menu, .modal-backdrop, .search-list, .date-range-panel, .toasts';
     for (const el of all) {
       if (!el.matches('table.list tbody tr, .card, button, input, select, textarea') || !el.closest('main') || el.closest(overlays)) continue;
       const r = el.getBoundingClientRect();
@@ -78,8 +78,8 @@ export async function layoutProblems(page: Page): Promise<string[]> {
         const a = controls[i];
         const b = controls[j];
         if (a.contains(b) || b.contains(a)) continue;
-        // the page scrolls under the tab bar: not an overlap
-        if (!!a.closest('.tabbar') !== !!b.closest('.tabbar')) continue;
+        // the page scrolls under the tab bar and the save buttons, and the More menu covers it: not an overlap
+        if (['.tabbar', '.form-actions', '.more-menu'].some((bar) => !!a.closest(bar) !== !!b.closest(bar))) continue;
         const ra = a.getBoundingClientRect();
         const rb = b.getBoundingClientRect();
         const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
@@ -147,6 +147,11 @@ export async function widthTour(app: ElectronApplication, page: Page, out: strin
     }],
     ['item', firstRow],
     ['item-form', () => tap('New item', '.page-actions')],
+    ['item-form-end', async () => {
+      // the form scrolls behind the Save button, which stays in sight
+      await page.evaluate(() => document.querySelector('.content')?.scrollTo(0, 1e6));
+      await page.waitForTimeout(300);
+    }],
     ['more', () => tap('More', '.tabbar')],
     ['bills', async () => {
       await tap('Bills', '.more-menu');

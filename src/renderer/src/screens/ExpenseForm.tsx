@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { formatAmount, isoDate, secondsNow } from '../../../shared/format';
 import { FORM_KEYS, keyLabel } from '../../../shared/shortcuts';
 import { api, newId } from '../api';
-import { PageHeader, ShortcutBar } from '../components/common';
+import { FormActions, PageHeader, ShortcutBar } from '../components/common';
 import { DateField, MoneyField, TimeField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
@@ -153,19 +153,11 @@ export function ExpenseForm({ id }: { id?: string }) {
             Restore <Kbd>Ctrl+R</Kbd>
           </button>
         ) : (
-          <>
-            {f.version !== undefined && (
-              <button type="button" className="btn btn-danger-outline" onClick={remove}>
-                Delete <Kbd>Alt+Del</Kbd>
-              </button>
-            )}
-            <button type="button" className="btn" onClick={() => save(true)}>
-              Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
+          f.version !== undefined && (
+            <button type="button" className="btn btn-danger-outline" onClick={remove}>
+              Delete <Kbd>Alt+Del</Kbd>
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => save(false)}>
-              Save <Kbd>Ctrl+S</Kbd>
-            </button>
-          </>
+          )
         )}
       </PageHeader>
       <fieldset disabled={f.deleted}>
@@ -219,6 +211,16 @@ export function ExpenseForm({ id }: { id?: string }) {
           </label>
         </section>
       </fieldset>
+      {!f.deleted && (
+        <FormActions>
+          <button type="button" className="btn" onClick={() => save(true)}>
+            Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => save(false)}>
+            Save <Kbd>Ctrl+S</Kbd>
+          </button>
+        </FormActions>
+      )}
       <ShortcutBar items={[{ keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Ctrl+Enter', label: 'save and new' }, { keys: 'Esc', label: 'back' }]} />
     </div>
   );

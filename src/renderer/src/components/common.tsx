@@ -64,6 +64,11 @@ export function PageHeader({ title, children, sub, privacy = true, personal }: {
   );
 }
 
+/** The save buttons of a form, always in sight at the bottom right (the main button last). */
+export function FormActions({ children }: { children: ReactNode }) {
+  return <footer className="form-actions">{children}</footer>;
+}
+
 /** Up/Down row selection for a list; Enter calls onOpen. Focus the returned ref to start. */
 export function useRowNav<T>(rows: T[], onOpen: (row: T) => void) {
   const [sel, setSel] = useState(0);

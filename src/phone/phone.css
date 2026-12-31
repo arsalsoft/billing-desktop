@@ -2,11 +2,11 @@
    the desktop never sees these rules. */
 
 html.phone, html.phone body, html.phone #root { height: 100%; }
-html.phone body { font-size: 17px; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+html.phone body { font-size: 18px; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 
 /* bottom tab bar */
 html.phone .phone-shell { display: flex; flex-direction: column; height: 100%; }
-html.phone .phone-shell > .content { flex: 1; min-height: 0; overflow: auto; }
+html.phone .phone-shell > .content { flex: 1; min-height: 0; overflow: auto; scroll-padding-bottom: 84px; }
 html.phone .tabbar {
   display: grid; grid-template-columns: repeat(5, 1fr); background: var(--navy);
   padding-bottom: env(safe-area-inset-bottom); flex-shrink: 0; z-index: 30;
@@ -39,7 +39,7 @@ html.phone .page-actions, html.phone .row-buttons, html.phone .filters { flex-wr
 html.phone .row { flex-direction: column; align-items: stretch; }
 html.phone .tiles { grid-template-columns: 1fr 1fr; }
 html.phone .home-grid, html.phone .home-cards, html.phone .panes, html.phone .reports-panes,
-html.phone .form-screen .form-grid, html.phone .payment-body, html.phone .sale-bottom,
+html.phone .form-screen .form-grid, html.phone .payment-body, html.phone .totals-card,
 html.phone .close-day-grid, html.phone .pay-grid { display: flex; flex-direction: column; }
 html.phone .table-wrap { overflow: visible; }
 html.phone .tabs { overflow-x: auto; white-space: nowrap; flex: none; }
@@ -49,7 +49,11 @@ html.phone .btn { min-height: 40px; }
 html.phone input, html.phone select, html.phone textarea { font-size: 17px; }
 
 /* the sale form: one column */
-html.phone .sale-top { display: flex; flex-direction: column; gap: 8px; }
+html.phone .sale-top { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+html.phone .sale-top .party-col { grid-column: 1 / -1; min-width: 0; }
+html.phone .sale-screen .page-header h1 { font-size: 19px; }
+html.phone .sale-screen .page-header > div:first-child { gap: 8px; }
+html.phone .sale-screen .mode-switch button { padding: 5px 11px; }
 html.phone .bill-tabs { overflow-x: auto; }
 html.phone .lines-card { overflow: visible; padding: 4px; }
 html.phone table.lines thead { display: none; }
@@ -95,6 +99,8 @@ html.phone table.list tr.sel { border-color: var(--blue); }
 html.phone .home-actions { margin-left: 0; width: 100%; flex-wrap: wrap; }
 html.phone .home-actions .date-range { flex: 1 1 calc(100% - 64px); min-width: 0; }
 html.phone .home-actions .date-range-btn { width: 100%; white-space: normal; text-align: left; justify-content: flex-start; }
+html.phone .date-range { max-width: 100%; }
+html.phone .date-range-btn { max-width: 100%; white-space: normal; text-align: left; }
 html.phone .privacy-label { display: none; }
 html.phone .privacy-btn { padding: 0 13px; flex: none; }
 html.phone .home-actions > .btn:not(.privacy-btn) { flex: 1 1 40%; }
@@ -147,3 +153,23 @@ html.phone .modal.receipt-view { width: 100vw; max-width: 100vw; min-width: 0; h
 html.phone .receipt-stage { padding: 6px; }
 html.phone .receipt-view .modal-actions .btn { flex: 1; justify-content: center; }
 html.phone .hc-title small { white-space: normal; }
+
+/* the save buttons stay in sight over the tab bar while the form scrolls behind them */
+html.phone .form-actions {
+  position: sticky; bottom: 0; z-index: 12; margin: auto -10px 0; padding: 8px 10px; gap: 8px;
+  box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.1);
+}
+html.phone .form-actions .btn { flex: 1; min-height: 50px; padding: 8px 10px; }
+html.phone .form-actions .btn-primary { min-width: 0; flex: 1.3; }
+html.phone .screen:has(> .form-actions) { padding-bottom: 0; }
+html.phone .form-scroll { overflow: visible; flex: none; }
+html.phone .sale-tabs-screen { height: auto; min-height: 100%; flex: 1 0 auto; }
+html.phone .sale-tabs-screen > .screen { flex: 1 0 auto; min-height: 0; }
+html.phone .toasts { inset-inline-start: 10px; right: 10px; bottom: calc(126px + env(safe-area-inset-bottom)); }
+html.phone .desc-line { flex-direction: column; gap: 3px; align-items: stretch; }
+html.phone .desc-line > span { padding-top: 0; }
+html.phone .desc-line textarea { flex: none; }
+html.phone .field > span, html.phone .desc-line > span { font-size: 17px; }
+html.phone .field input, html.phone .field select { width: 100%; min-height: 48px; }
+html.phone .field.small input, html.phone .form-screen .field.small input, html.phone .payment-screen .field.small input { width: 100%; }
+html.phone .batch-head .btn { margin-inline-start: 0; }

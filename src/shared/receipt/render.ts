@@ -229,7 +229,7 @@ function saleThermal(doc: SaleReceipt, s: ReceiptSettings, paper: Paper): string
     '<hr>',
     saleTotals(doc, s),
     youSave(doc, s) ? `<div class="save">You save ${rs(doc.discountPaise)}</div>` : '',
-    s.show.note && doc.note ? `<div class="note">Note: ${txt(doc.note)}</div>` : '',
+    s.show.note && doc.note ? `<div class="note">Description: ${txt(doc.note)}</div>` : '',
     closingBlocks(s, paper),
   ].join('\n');
 }
@@ -248,7 +248,7 @@ function salePage(doc: SaleReceipt, s: ReceiptSettings, paper: Paper): string {
   const meta = `<div>No. ${esc(doc.number)}</div><div>${when(doc.date, doc.timeSeconds)}</div>`;
   const left = [
     youSave(doc, s) ? `<div class="save">You save ${rs(doc.discountPaise)}</div>` : '',
-    s.show.note && doc.note ? `<div class="note">Note: ${txt(doc.note)}</div>` : '',
+    s.show.note && doc.note ? `<div class="note">Description: ${txt(doc.note)}</div>` : '',
     s.show.terms && s.terms ? `<div class="terms">${txt(s.terms)}</div>` : '',
   ].join('');
   return [

@@ -66,7 +66,10 @@ await key('Control+n', 'expense');
 await key('Alt+q', 'documents');
 await tabs('documents', 8);
 await key('Alt+1');
-await page.waitForTimeout(400);
+// the made-up bills have fixed dates: not always in this month
+await key('Alt+d');
+await page.locator('.date-range-panel li', { hasText: /^(All dates|تمام تاریخیں)$/ }).click();
+await page.waitForTimeout(500);
 await page.locator('.table-card tbody tr').first().click();
 await page.waitForSelector('.receipt-view iframe');
 await grab('receipt');

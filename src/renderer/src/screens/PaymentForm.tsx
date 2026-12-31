@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PartyOption, PaymentDetail, UnpaidBill } from '../../../shared/api-types';
 import { formatAmount, formatDate, isoDate, secondsNow } from '../../../shared/format';
 import { api, newId } from '../api';
-import { Balance, Money, PageHeader, ShortcutBar } from '../components/common';
+import { Balance, FormActions, Money, PageHeader, ShortcutBar } from '../components/common';
 import { DateField, MoneyField, TimeField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
@@ -304,24 +304,11 @@ export function PaymentForm({ kind: startKind, id, partyId }: { kind: 'in' | 'ou
             </button>
           </>
         ) : (
-          <>
-            {f.version !== undefined && isOwner && (
-              <button type="button" className="btn btn-danger-outline" onClick={remove}>
-                Delete <Kbd>Alt+Del</Kbd>
-              </button>
-            )}
-            {CAN.print && (
-              <button type="button" className="btn" onClick={() => receiptAction('print')}>
-                {isNew || dirty ? 'Save and print' : 'Print'} <Kbd>Ctrl+P</Kbd>
-              </button>
-            )}
-            <button type="button" className="btn" onClick={() => save(true)}>
-              Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
+          f.version !== undefined && isOwner && (
+            <button type="button" className="btn btn-danger-outline" onClick={remove}>
+              Delete <Kbd>Alt+Del</Kbd>
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => save(false)}>
-              Save <Kbd>Ctrl+S</Kbd>
-            </button>
-          </>
+          )
         )}
       </PageHeader>
 
@@ -471,6 +458,22 @@ export function PaymentForm({ kind: startKind, id, partyId }: { kind: 'in' | 'ou
             ))}
         </section>
       </fieldset>
+
+      {!f.deleted && (
+        <FormActions>
+          {CAN.print && (
+            <button type="button" className="btn" onClick={() => receiptAction('print')}>
+              {isNew || dirty ? 'Save and print' : 'Print'} <Kbd>Ctrl+P</Kbd>
+            </button>
+          )}
+          <button type="button" className="btn" onClick={() => save(true)}>
+            Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => save(false)}>
+            Save <Kbd>Ctrl+S</Kbd>
+          </button>
+        </FormActions>
+      )}
 
       <ShortcutBar
         items={[

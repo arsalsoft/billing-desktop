@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 interface Props<T> {
   value: string;
@@ -19,12 +19,30 @@ interface Props<T> {
   ariaLabel?: string;
 }
 
+/** Where the list goes: over the page (no card cuts it off), under the box, or above it when there is more room there. */
+function listPlace(box: DOMRect): CSSProperties {
+  const height = window.visualViewport?.height ?? window.innerHeight;
+  const below = height - box.bottom - 12;
+  const above = box.top - 12;
+  const up = below < 260 && above > below;
+  const width = Math.min(Math.max(box.width, 380), window.innerWidth - 16);
+  return {
+    left: Math.max(8, Math.min(box.left, window.innerWidth - width - 8)),
+    width,
+    maxHeight: Math.min(up ? above : below, 620),
+    ...(up ? { bottom: window.innerHeight - box.top + 3 } : { top: box.bottom + 3 }),
+  };
+}
+
 /** A text box that searches as you type. Up/Down to move, Enter to pick, Esc to close the list. */
 function SearchSelectInner<T>(props: Props<T>, ref: React.ForwardedRef<HTMLInputElement>) {
   const [options, setOptions] = useState<T[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const req = useRef(0);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [place, setPlace] = useState<CSSProperties>({});
   const extra = props.value.trim() ? (props.extra?.(props.value.trim()) ?? null) : null;
   const count = options.length + (extra ? 1 : 0);
 
@@ -35,10 +53,35 @@ function SearchSelectInner<T>(props: Props<T>, ref: React.ForwardedRef<HTMLInput
       if (n === req.current) {
         setOptions(list);
         setActive(0);
+        listRef.current?.scrollTo({ top: 0 });
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.value, open]);
+
+  const shown = open && count > 0;
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const put = (e?: Event) => {
+      if (e?.target === listRef.current) return; // scrolling the list itself moves nothing
+      if (boxRef.current) setPlace(listPlace(boxRef.current.getBoundingClientRect()));
+    };
+    put();
+    window.addEventListener('scroll', put, true);
+    window.addEventListener('resize', put);
+    window.visualViewport?.addEventListener('resize', put);
+    return () => {
+      window.removeEventListener('scroll', put, true);
+      window.removeEventListener('resize', put);
+      window.visualViewport?.removeEventListener('resize', put);
+    };
+  }, [shown]);
+
+  /** Up / Down: the marked row stays in sight. */
+  const move = (to: number) => {
+    setActive(to);
+    listRef.current?.children[to]?.scrollIntoView({ block: 'nearest' });
+  };
 
   const pick = (i: number) => {
     if (i < options.length) props.onPick(options[i]);
@@ -47,7 +90,7 @@ function SearchSelectInner<T>(props: Props<T>, ref: React.ForwardedRef<HTMLInput
   };
 
   return (
-    <div className={`search-select ${props.className ?? ''}`}>
+    <div className={`search-select ${props.className ?? ''}`} ref={boxRef}>
       <input
         ref={ref}
         value={props.value}
@@ -67,10 +110,10 @@ function SearchSelectInner<T>(props: Props<T>, ref: React.ForwardedRef<HTMLInput
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' && open && count > 0) {
             e.preventDefault();
-            setActive((a) => Math.min(a + 1, count - 1));
+            move(Math.min(active + 1, count - 1));
           } else if (e.key === 'ArrowUp' && open && count > 0) {
             e.preventDefault();
-            setActive((a) => Math.max(a - 1, 0));
+            move(Math.max(active - 1, 0));
           } else if (e.key === 'Enter' && !e.ctrlKey && !e.altKey) {
             if (!props.value.trim() && props.onEmptyEnter) {
               e.preventDefault();
@@ -89,8 +132,14 @@ function SearchSelectInner<T>(props: Props<T>, ref: React.ForwardedRef<HTMLInput
           props.onKeyDown?.(e);
         }}
       />
-      {open && count > 0 && (
-        <ul className="search-list" role="listbox">
+      {shown && (
+        <ul
+          ref={listRef}
+          className="search-list"
+          role="listbox"
+          style={place}
+          onMouseDown={(e) => e.preventDefault() /* the scroll bar: the box keeps the cursor, so the list stays open */}
+        >
           {options.map((o, i) => (
             <li
               key={props.optionKey(o)}

@@ -3,6 +3,8 @@
 //   npm run android:shop -- --pass <shop>-phone-pass.json
 //       The shop APK: ArsalSoft-Billing-<shop>-<version>.apk, with the phone pass inside.
 //       Made on ArsalSoft's computer only, sent to the shop only. NEVER published.
+//       With --from <update APK>: no build at all. Takes the release's update APK (same key), adds
+//       the pass and signs it again: the pass and the key never leave this computer.
 //   npm run android:generic
 //       The update APK: ArsalSoft-Billing-android-<version>.apk + android-latest.json, no shop
 //       data. Published with each GitHub release (the release workflow); installs over a shop APK.
@@ -12,7 +14,8 @@
 // Output: dist-android/ (not in git). Needs JDK 21 and the Android SDK. Run with tsx (npm scripts do).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parsePhonePass, phonePassText } from '../src/shared/phone-pass.ts';
@@ -67,13 +70,19 @@ function apkEntries(apk) {
   return execFileSync('unzip', ['-Z1', apk], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean);
 }
 
-/** Who signed the APK (SHA-256 of the certificate), from the SDK's apksigner. */
-function signer(apk, env) {
+/** A program of the SDK's newest build-tools, null when it is not there. */
+function buildTool(name, env) {
   const sdk = env.ANDROID_HOME || env.ANDROID_SDK_ROOT;
   const tools = join(sdk, 'build-tools');
   const versions = existsSync(tools) ? execFileSync('ls', [tools], { encoding: 'utf8' }).split('\n').filter(Boolean).sort() : [];
-  const apksigner = versions.length ? join(tools, versions.at(-1), process.platform === 'win32' ? 'apksigner.bat' : 'apksigner') : null;
-  if (!apksigner || !existsSync(apksigner)) return 'unknown (apksigner not found)';
+  const path = versions.length ? join(tools, versions.at(-1), name) : null;
+  return path && existsSync(path) ? path : null;
+}
+
+/** Who signed the APK (SHA-256 of the certificate), from the SDK's apksigner. */
+function signer(apk, env) {
+  const apksigner = buildTool(process.platform === 'win32' ? 'apksigner.bat' : 'apksigner', env);
+  if (!apksigner) return 'unknown (apksigner not found)';
   const out = execFileSync(apksigner, ['verify', '--print-certs', apk], { encoding: 'utf8', env });
   return /certificate SHA-256 digest: ([0-9a-f]+)/.exec(out)?.[1] ?? 'unknown';
 }
@@ -88,6 +97,47 @@ async function checkUpdateApk(apk) {
     texty.map((path) => ({ path, size: 0, read: () => execFileSync('unzip', ['-p', apk, path], { maxBuffer: 64 * 1024 * 1024 }) })),
   );
   return [...bad.map((b) => `${b}: a phone pass in the update APK`), ...problems];
+}
+
+/** The shop APK out of a finished update APK: the same app plus the shop's pass, signed again with the same key. */
+export function shopFromUpdate({ from, passFile }) {
+  const env = toolEnv();
+  if (!env.ARSALSOFT_ANDROID_KEYSTORE) throw new Error('Set ARSALSOFT_ANDROID_KEYSTORE and its passwords first.');
+  if (!existsSync(from)) throw new Error(`No such APK: ${from}`);
+  if (!passFile || !existsSync(passFile)) throw new Error('Give the phone pass: --pass <file>');
+  const r = parsePhonePass(readFileSync(passFile, 'utf8'));
+  if (!r.ok) throw new Error(`The phone pass cannot be used: ${r.error}`);
+  const version = /ArsalSoft-Billing-android-(\d+\.\d+\.\d+)\.apk$/.exec(from)?.[1];
+  if (!version) throw new Error('Give the update APK of a release (ArsalSoft-Billing-android-<version>.apk).');
+  const before = signer(from, env);
+  const [zipalign, apksigner] = [buildTool('zipalign', env), buildTool('apksigner', env)];
+  if (!zipalign || !apksigner) throw new Error('zipalign or apksigner not found in the Android SDK.');
+  const dir = mkdtempSync(join(tmpdir(), 'shop-apk-'));
+  try {
+    const apk = join(dir, 'app.apk');
+    copyFileSync(from, apk);
+    mkdirSync(join(dir, 'assets'));
+    writeFileSync(join(dir, 'assets/shop-pass.json'), phonePassText(r.pass), { mode: 0o600 });
+    execFileSync('zip', ['-q', '-X', apk, 'assets/shop-pass.json'], { cwd: dir });
+    execFileSync(zipalign, ['-P', '16', '4', apk, join(dir, 'aligned.apk')]);
+    mkdirSync(OUT, { recursive: true });
+    const dest = join(OUT, shopApkName(r.pass.shopId, version));
+    execFileSync(apksigner, [
+      'sign', '--ks', env.ARSALSOFT_ANDROID_KEYSTORE, '--ks-key-alias', env.ARSALSOFT_ANDROID_KEY_ALIAS,
+      '--ks-pass', 'env:ARSALSOFT_ANDROID_STORE_PASSWORD', '--key-pass', 'env:ARSALSOFT_ANDROID_KEY_PASSWORD',
+      '--v1-signing-enabled', 'false', '--v4-signing-enabled', 'false', '--out', dest, join(dir, 'aligned.apk'),
+    ], { env, stdio: ['ignore', 'inherit', 'inherit'] });
+    if (signer(dest, env) !== before) {
+      rmSync(dest, { force: true });
+      throw new Error('The update APK was signed with another key: a phone would refuse it.');
+    }
+    if (!apkEntries(dest).includes('assets/shop-pass.json')) throw new Error('The shop APK has no phone pass inside.');
+    console.log(`Made ${dest} from ${from}\nSigned by certificate SHA-256 ${before}`);
+    console.log('This APK holds the shop\'s phone pass: send it only to that shop. Never publish it.');
+    return dest;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export async function build({ kind, passFile }) {
@@ -155,7 +205,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.error('Usage: npx tsx scripts/android-build.mjs shop --pass <file> | generic');
     process.exit(2);
   }
-  build({ kind, passFile }).catch((err) => {
+  const fromAt = rest.indexOf('--from');
+  const from = fromAt >= 0 ? rest[fromAt + 1] : null;
+  const job = from && kind === 'shop' ? async () => shopFromUpdate({ from, passFile }) : () => build({ kind, passFile });
+  job().catch((err) => {
     console.error(err.message);
     process.exit(1);
   });

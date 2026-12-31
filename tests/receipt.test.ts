@@ -101,7 +101,7 @@ describe('receipt HTML', () => {
       'Sample Traders', '0300-0000000', 'Shop 1, Main Bazaar', 'Invoice', 'No. 3614', '18/12/2026 12:30', 'Customer: Test Customer (0311-1111111)',
       '2.00 Bag x 1,500.00', '3,000.00', 'Subtotal 3,500.00', 'Discount (6.666%) -233.31', 'Round off +0.31', 'Total Rs 3,270.00',
       'Received (Cash) 1,000.00', 'Balance of this bill Rs 2,270.00', 'Previous balance Rs 15,000.00', 'Total balance now Rs 17,270.00',
-      'You save Rs 233.31', 'Note: Deliver on Monday', 'Thanks for doing business with us!',
+      'You save Rs 233.31', 'Description: Deliver on Monday', 'Thanks for doing business with us!',
     ]) {
       expect(t, part).toContain(part);
     }

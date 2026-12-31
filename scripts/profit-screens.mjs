@@ -61,6 +61,9 @@ try {
   // Reports > Item wise profit and loss
   await page.click('.sidebar >> text=Reports');
   await page.click('.report-list li li:has-text("Item wise profit and loss")');
+  // the made-up bills have fixed dates: not always in this month
+  await page.keyboard.press('Alt+d');
+  await page.click('.date-range-panel li >> text=All dates');
   await page.waitForSelector('.report-table tbody tr');
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(out, 'desktop-01-item-profit.png') });

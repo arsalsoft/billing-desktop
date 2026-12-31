@@ -67,6 +67,19 @@ describe('batches of an item', () => {
   });
 });
 
+describe('the item and party boxes', () => {
+  it('list every match, not only the first 20', () => {
+    for (let i = 1; i <= 45; i += 1) {
+      const n = String(i).padStart(2, '0');
+      s.api.saveItem(spray({ name: `Scroll item ${n}` }));
+      s.api.saveParty(s.party({ name: `Scroll party ${n}` }));
+    }
+    expect(s.api.searchItems('scroll item')).toHaveLength(45);
+    expect(s.api.searchItems('')).toHaveLength(s.api.listItems().length);
+    expect(s.api.searchParties('scroll party')).toHaveLength(45);
+  });
+});
+
 describe('Records', () => {
   const line = (itemId: string, qty: number, price: number) => ({ itemId, quantityMilli: qty * 1000, unitId: s.ids.pcs, pricePaise: price });
 

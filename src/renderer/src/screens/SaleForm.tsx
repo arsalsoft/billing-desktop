@@ -4,7 +4,7 @@ import { unitChoices, unitRate } from '../../../shared/units';
 import { calcBill, lineTotal, type DiscountMode } from '../../../shared/bill-math';
 import { addDays, formatAmount, formatDate, formatQty, isoDate, secondsNow } from '../../../shared/format';
 import { api, newId } from '../api';
-import { Balance, Money, PageHeader, ShortcutBar, StatusTag } from '../components/common';
+import { Balance, FormActions, Money, PageHeader, ShortcutBar, StatusTag } from '../components/common';
 import { DateField, MoneyField, PercentField, QtyField, TimeField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
@@ -817,97 +817,97 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
                 Delete <Kbd>Alt+Del</Kbd>
               </button>
             )}
-            {CAN.print && (
-              <button type="button" className="btn" disabled={saving} onClick={() => receiptAction('print')}>
-                {isNew || dirty ? 'Save and print' : 'Print'} <Kbd>Ctrl+P</Kbd>
-              </button>
-            )}
-            <button type="button" className="btn" disabled={saving} onClick={() => save(true)}>
-              Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
-            </button>
-            <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>
-              Save <Kbd>Ctrl+S</Kbd>
-            </button>
           </>
         )}
       </PageHeader>
 
       <fieldset className="sale-body" disabled={readOnly}>
         <section className="sale-top card">
-          <label className="field party-field">
-            <span>{isPurchase ? 'Supplier (name or phone)' : 'Party (name or phone)'}</span>
-            <SearchSelect<PartyOption>
-              ref={partyRef}
-              value={f.partyText}
-              onChange={(t) => update({ partyText: t, party: null, nameOnBill: '', rates: {} })}
-              search={(t) => api.searchParties(t)}
-              onPick={pickParty}
-              optionKey={(p) => p.id}
-              placeholder={isPurchase ? 'Type the supplier name or phone' : isSale && f.mode === 'credit' ? 'Credit sale: type the party name or phone' : 'Type a party name or phone, or a walk-in name'}
-              renderOption={(p) => (
-                <div className="opt">
-                  <span>
-                    <b>{p.name}</b> {p.phone && <small>{p.phone}</small>}
+          <div className="party-col">
+            <label className="field party-field">
+              <span>{isPurchase ? 'Supplier (name or phone)' : 'Party (name or phone)'}</span>
+              <SearchSelect<PartyOption>
+                ref={partyRef}
+                value={f.partyText}
+                onChange={(t) => update({ partyText: t, party: null, nameOnBill: '', rates: {} })}
+                search={(t) => api.searchParties(t)}
+                onPick={pickParty}
+                optionKey={(p) => p.id}
+                placeholder={isPurchase ? 'Type the supplier name or phone' : isSale && f.mode === 'credit' ? 'Credit sale: type the party name or phone' : 'Type a party name or phone, or a walk-in name'}
+                renderOption={(p) => (
+                  <div className="opt">
+                    <span>
+                      <b>{p.name}</b> {p.phone && <small>{p.phone}</small>}
+                    </span>
+                    <Balance paise={p.balancePaise} />
+                  </div>
+                )}
+                extra={(t) => isSale && f.mode === 'credit' ? null : isPurchase ? ({
+                  label: <span>Add new supplier: <b>{t}</b></span>,
+                  pick: () => addSupplier(t),
+                }) : ({
+                  label: settings.counterPartyId ? (
+                    <span>
+                      Counter sale, name on bill: <b>{t}</b>
+                    </span>
+                  ) : (
+                    <span>
+                      Walk-in customer: <b>{t}</b>
+                    </span>
+                  ),
+                  pick: () => pickWalkIn(t),
+                })}
+                onEmptyEnter={isPurchase || (isSale && f.mode === 'credit') ? undefined : () => pickWalkIn('')}
+              />
+              <div className="party-info">
+                {isCounter ? (
+                  <span className="counter-info">
+                    <span className="tag tag-counter">Counter sale</span>
+                    <input
+                      className="name-on-bill"
+                      value={f.nameOnBill}
+                      placeholder="Customer name on bill (optional)"
+                      aria-label="Customer name on bill"
+                      onChange={(e) => update({ nameOnBill: e.target.value })}
+                    />
                   </span>
-                  <Balance paise={p.balancePaise} />
-                </div>
-              )}
-              extra={(t) => isSale && f.mode === 'credit' ? null : isPurchase ? ({
-                label: <span>Add new supplier: <b>{t}</b></span>,
-                pick: () => addSupplier(t),
-              }) : ({
-                label: settings.counterPartyId ? (
-                  <span>
-                    Counter sale, name on bill: <b>{t}</b>
-                  </span>
+                ) : f.party ? (
+                  <>
+                    Balance now <Balance paise={f.party.balancePaise} />
+                    {f.version === undefined && math.totalPaise > 0 && (
+                      <>
+                        {' '}· after this bill <Balance paise={balanceAfter} />
+                      </>
+                    )}
+                    {isSale && f.party.creditLimitPaise !== null && balanceAfter > f.party.creditLimitPaise && (
+                      <div className="warn-text">
+                        Over the credit limit of Rs {formatAmount(f.party.creditLimitPaise)} by Rs {formatAmount(balanceAfter - f.party.creditLimitPaise)} (you can still save).
+                      </div>
+                    )}
+                  </>
                 ) : (
-                  <span>
-                    Walk-in customer: <b>{t}</b>
+                  <span className="muted">
+                    {isPurchase
+                      ? 'Pick the supplier, or type a new name to add one'
+                      : isSale && f.mode === 'credit'
+                        ? 'Pick the party who will pay later'
+                        : f.partyText.trim()
+                          ? 'Walk-in (not a saved party): must be paid in full'
+                          : 'Walk-in customer'}
                   </span>
-                ),
-                pick: () => pickWalkIn(t),
-              })}
-              onEmptyEnter={isPurchase || (isSale && f.mode === 'credit') ? undefined : () => pickWalkIn('')}
-            />
-            <div className="party-info">
-              {isCounter ? (
-                <span className="counter-info">
-                  <span className="tag tag-counter">Counter sale</span>
-                  <input
-                    className="name-on-bill"
-                    value={f.nameOnBill}
-                    placeholder="Customer name on bill (optional)"
-                    aria-label="Customer name on bill"
-                    onChange={(e) => update({ nameOnBill: e.target.value })}
-                  />
-                </span>
-              ) : f.party ? (
-                <>
-                  Balance now <Balance paise={f.party.balancePaise} />
-                  {f.version === undefined && math.totalPaise > 0 && (
-                    <>
-                      {' '}· after this bill <Balance paise={balanceAfter} />
-                    </>
-                  )}
-                  {isSale && f.party.creditLimitPaise !== null && balanceAfter > f.party.creditLimitPaise && (
-                    <div className="warn-text">
-                      Over the credit limit of Rs {formatAmount(f.party.creditLimitPaise)} by Rs {formatAmount(balanceAfter - f.party.creditLimitPaise)} (you can still save).
-                    </div>
-                  )}
-                </>
-              ) : (
-                <span className="muted">
-                  {isPurchase
-                    ? 'Pick the supplier, or type a new name to add one'
-                    : isSale && f.mode === 'credit'
-                      ? 'Pick the party who will pay later'
-                      : f.partyText.trim()
-                        ? 'Walk-in (not a saved party): must be paid in full'
-                        : 'Walk-in customer'}
-                </span>
-              )}
-            </div>
-          </label>
+                )}
+              </div>
+            </label>
+            <label className="desc-line">
+              <span>Description</span>
+              <textarea
+                rows={1}
+                value={f.description}
+                placeholder="Optional. The box grows as you type."
+                onChange={(e) => update({ description: e.target.value })}
+              />
+            </label>
+          </div>
           <label className="field">
             <span>{info.number === 'typed' ? 'Supplier bill no.' : `${info.document || info.returnOf ? info.label : 'Bill'} no.`}</span>
             {info.number === 'typed' ? (
@@ -977,6 +977,7 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
                       onPick={(it) => pickItem(l.key, it)}
                       optionKey={(it) => it.id}
                       ariaLabel={`Item line ${i + 1}`}
+                      placeholder="Item (name or code)"
                       renderOption={(it) => (
                         <div className="opt">
                           <span>
@@ -1062,116 +1063,130 @@ export function SaleForm({ id, kind = 'sale', tabId, fromDoc }: { id?: string; k
         </section>
 
         <section className="sale-bottom">
-          <div className="card note-card">
-            <label className="field">
-              <span>Note</span>
-              <textarea rows={3} value={f.description} onChange={(e) => update({ description: e.target.value })} />
-            </label>
-          </div>
           <div className="card totals-card">
-            <div className="t-row">
-              <span>Subtotal</span>
-              <Money paise={math.subtotalPaise} />
-            </div>
-            <div className="t-row discount-row">
-              <span>Discount</span>
-              <span className="discount-inputs">
-                <PercentField
-                  ref={discountRef}
-                  value={f.discountMode === 'percent' ? f.discountPctMilli : math.discountPctMilli}
-                  onValue={(v) => update({ discountMode: 'percent', discountPctMilli: v })}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      receivedRef.current?.focus();
-                    }
-                  }}
-                  aria-label="Discount percent"
-                />
-                <em>%</em>
-                <MoneyField
-                  value={f.discountMode === 'amount' ? f.discountPaise : math.discountPaise}
-                  blankZero
-                  onValue={(v) => update({ discountMode: 'amount', discountPaise: v })}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      receivedRef.current?.focus();
-                    }
-                  }}
-                  aria-label="Discount amount"
-                />
-                <em>Rs</em>
-              </span>
-            </div>
-            <div className="t-row">
-              <label className="check">
-                <input type="checkbox" checked={f.roundOff} onChange={(e) => update({ roundOff: e.target.checked })} /> Round off
-              </label>
-              <span className="muted">{math.roundOffPaise > 0 ? '+' : ''}{formatAmount(math.roundOffPaise)}</span>
-            </div>
-            <div className="t-row total-row">
-              <span>Total</span>
-              <Money paise={math.totalPaise} />
-            </div>
-            {info.money && (<>
-            <div className="t-row">
-              <span>{kind === 'purchase' ? 'Paid now' : kind === 'sale_return' ? 'Paid back now' : kind === 'purchase_return' ? 'Received back now' : 'Received now'}</span>
-              <span className="received-inputs">
-                <MoneyField
-                  ref={receivedRef}
-                  value={received}
-                  onValue={(v) => update({ receivedPaise: v, receivedTouched: true })}
-                  aria-label="Received now"
-                />
-                <select
-                  value={f.paymentTypeId ?? ''}
-                  onChange={(e) => update({ paymentTypeId: e.target.value || null })}
-                  aria-label="Payment type"
-                >
-                  {lookups.paymentTypes.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </span>
-            </div>
-            {isCheque && received > 0 && (
+            <div className="totals-part">
               <div className="t-row">
-                <span>Cheque no.</span>
-                <input className="cheque-no" value={f.reference} onChange={(e) => update({ reference: e.target.value })} aria-label="Cheque number" />
+                <span>Subtotal</span>
+                <Money paise={math.subtotalPaise} />
               </div>
-            )}
-            {f.linkedPaise > 0 && (
-              <div className="t-row muted">
-                <span>Paid later or returned (linked)</span>
-                <Money paise={f.linkedPaise} />
+              <div className="t-row discount-row">
+                <span>Discount</span>
+                <span className="discount-inputs">
+                  <PercentField
+                    ref={discountRef}
+                    value={f.discountMode === 'percent' ? f.discountPctMilli : math.discountPctMilli}
+                    onValue={(v) => update({ discountMode: 'percent', discountPctMilli: v })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        receivedRef.current?.focus();
+                      }
+                    }}
+                    aria-label="Discount percent"
+                  />
+                  <em>%</em>
+                  <MoneyField
+                    value={f.discountMode === 'amount' ? f.discountPaise : math.discountPaise}
+                    blankZero
+                    onValue={(v) => update({ discountMode: 'amount', discountPaise: v })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        receivedRef.current?.focus();
+                      }
+                    }}
+                    aria-label="Discount amount"
+                  />
+                  <em>Rs</em>
+                </span>
               </div>
-            )}
-            {info.returnOf ? (
-              <div className="t-row due-row advance">
-                <span>{kind === 'sale_return' ? 'Off the customer\'s balance' : 'Off what the shop owes'}</span>
-                <Money paise={Math.max(0, due)} />
+              <div className="t-row">
+                <label className="check">
+                  <input type="checkbox" checked={f.roundOff} onChange={(e) => update({ roundOff: e.target.checked })} /> Round off
+                </label>
+                <span className="muted">{math.roundOffPaise > 0 ? '+' : ''}{formatAmount(math.roundOffPaise)}</span>
               </div>
-            ) : (
-              <div className={`t-row due-row ${due < 0 ? 'advance' : ''}`}>
-                <span>{due < 0 ? 'Advance (in party\'s favour)' : 'Balance due'}</span>
-                <Money paise={Math.abs(due)} />
+            </div>
+            <div className="totals-part">
+              <div className="t-row total-row">
+                <span>Total</span>
+                <Money paise={math.totalPaise} />
               </div>
-            )}
-            {walkIn && due > 0 && <div className="warn-text">{kind === 'sale_return' ? 'A walk-in return must be paid back in full.' : 'A walk-in sale must be paid in full.'}</div>}
-            {isCounter && due > 0 && (
-              <div className="warn-text">
-                Rs {formatAmount(due)} left unpaid is added to the balance of {f.party!.name}.
+              {info.money && (<>
+              <div className="t-row">
+                <span>{kind === 'purchase' ? 'Paid now' : kind === 'sale_return' ? 'Paid back now' : kind === 'purchase_return' ? 'Received back now' : 'Received now'}</span>
+                <span className="received-inputs">
+                  <MoneyField
+                    ref={receivedRef}
+                    value={received}
+                    onValue={(v) => update({ receivedPaise: v, receivedTouched: true })}
+                    aria-label="Received now"
+                  />
+                  <select
+                    value={f.paymentTypeId ?? ''}
+                    onChange={(e) => update({ paymentTypeId: e.target.value || null })}
+                    aria-label="Payment type"
+                  >
+                    {lookups.paymentTypes.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </span>
               </div>
-            )}
-            {f.dueDate && due > 0 && !info.returnOf && <div className="muted small">Due on {formatDate(f.dueDate)}</div>}
-            </>)}
-            {info.document && <div className="muted small">{info.label}: no stock and no balance change until it is converted.</div>}
+              {isCheque && received > 0 && (
+                <div className="t-row">
+                  <span>Cheque no.</span>
+                  <input className="cheque-no" value={f.reference} onChange={(e) => update({ reference: e.target.value })} aria-label="Cheque number" />
+                </div>
+              )}
+              {f.linkedPaise > 0 && (
+                <div className="t-row muted">
+                  <span>Paid later or returned (linked)</span>
+                  <Money paise={f.linkedPaise} />
+                </div>
+              )}
+              {info.returnOf ? (
+                <div className="t-row due-row advance">
+                  <span>{kind === 'sale_return' ? 'Off the customer\'s balance' : 'Off what the shop owes'}</span>
+                  <Money paise={Math.max(0, due)} />
+                </div>
+              ) : (
+                <div className={`t-row due-row ${due < 0 ? 'advance' : ''}`}>
+                  <span>{due < 0 ? 'Advance (in party\'s favour)' : 'Balance due'}</span>
+                  <Money paise={Math.abs(due)} />
+                </div>
+              )}
+              {walkIn && due > 0 && <div className="warn-text">{kind === 'sale_return' ? 'A walk-in return must be paid back in full.' : 'A walk-in sale must be paid in full.'}</div>}
+              {isCounter && due > 0 && (
+                <div className="warn-text">
+                  Rs {formatAmount(due)} left unpaid is added to the balance of {f.party!.name}.
+                </div>
+              )}
+              {f.dueDate && due > 0 && !info.returnOf && <div className="muted small">Due on {formatDate(f.dueDate)}</div>}
+              </>)}
+              {info.document && <div className="muted small">{info.label}: no stock and no balance change until it is converted.</div>}
+            </div>
           </div>
         </section>
       </fieldset>
+
+      {!f.deleted && (
+        <FormActions>
+          {CAN.print && (
+            <button type="button" className="btn" disabled={saving} onClick={() => receiptAction('print')}>
+              {isNew || dirty ? 'Save and print' : 'Print'} <Kbd>Ctrl+P</Kbd>
+            </button>
+          )}
+          <button type="button" className="btn" disabled={saving} onClick={() => save(true)}>
+            Save and new <Kbd>{keyLabel(FORM_KEYS.saveAndNew)}</Kbd>
+          </button>
+          <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(false)}>
+            Save <Kbd>Ctrl+S</Kbd>
+          </button>
+        </FormActions>
+      )}
 
       <ShortcutBar
         items={[

@@ -75,6 +75,11 @@ as the setup in `docs/install.md`:
     scp "shop01:AppData/Roaming/ArsalSoft Billing/phone-pass/shop01-phone-pass.json" ~/arsalsoft-passes/
     npm run android:shop -- --pass ~/arsalsoft-passes/shop01-phone-pass.json
 
+Without a build, from the update APK of a release (same key; adds the pass and signs again, 2 seconds):
+
+    npm run android:shop -- --pass ~/arsalsoft-passes/shop01-phone-pass.json --from ArsalSoft-Billing-android-<version>.apk
+
+
 Never by WhatsApp, email or a shared folder; never into the repo.
 
 A lost phone:

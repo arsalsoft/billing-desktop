@@ -14,8 +14,8 @@ const LOW = `(i.stock_qty_milli <= i.min_stock_qty_milli)`;
 /** The item has a live batch with this number. */
 const BATCH_LIKE = `EXISTS (SELECT 1 FROM item_batches b WHERE b.item_id = i.id AND b.deleted_at IS NULL AND b.batch_no LIKE @like ESCAPE '\\')`;
 
-/** Item search for the bill screens: name, code or batch number, best matches first. */
-export function searchItems(db: Db, text: string, limit = 20): ItemOption[] {
+/** Item search for the bill screens: name, code or batch number, best matches first. Every match, so the whole list can be scrolled. */
+export function searchItems(db: Db, text: string, limit = 2000): ItemOption[] {
   const t = text.trim();
   return db
     .prepare(

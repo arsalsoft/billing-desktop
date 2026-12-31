@@ -466,7 +466,7 @@ export const UR_WORDS: Record<string, string> = {
   'Add unit': 'اکائی شامل کریں',
   Code: 'کوڈ',
   Category: 'قسم',
-  'Minimum stock (low stock warning)': 'کم از کم اسٹاک (کم اسٹاک کی تنبیہ)',
+  'Minimum stock (warning)': 'کم از کم اسٹاک (کم اسٹاک کی تنبیہ)',
   'Edit item': 'شے میں ترمیم',
   'Stock added': 'اسٹاک شامل',
   'Stock reduced': 'اسٹاک کم',
@@ -701,7 +701,7 @@ export const UR_WORDS: Record<string, string> = {
   'Show on the receipt': 'رسید پر دکھائیں',
   'Previous balance and total balance': 'پچھلا بیلنس اور کل بیلنس',
   '"You save" line': '"آپ کی بچت" لائن',
-  'Bill note': 'بل کا نوٹ',
+  'Description / note': 'تفصیل / نوٹ',
   'Terms text': 'شرائط',
   'Signature line (A4)': 'دستخط کی لائن (A4)',
   'Unit column': 'اکائی کا کالم',
@@ -981,6 +981,10 @@ export const UR_WORDS: Record<string, string> = {
   'sale bill': 'فروخت کا بل',
   'purchase bill': 'خریداری کا بل',
   ': no stock and no balance change until it is converted.': ': بل بننے تک اسٹاک اور بیلنس میں کوئی تبدیلی نہیں۔',
+  Description: 'تفصیل',
+  'Optional. The box grows as you type.': 'اختیاری۔ لکھنے کے ساتھ خانہ بڑا ہوتا ہے۔',
+  'Nothing in': 'کوئی اندراج نہیں:',
+  'with these filters.': '(ان فلٹرز کے ساتھ)۔',
 };
 
 /** Labels with numbers, dates, names or key names in them. */

@@ -3,7 +3,7 @@ import type { ItemOption, PartyDetail, PartyRow, PartyStatement, PartyType } fro
 import { TXN_LABELS } from '../../../shared/api-types';
 import { formatAmount, formatDate, formatTime, isoDate } from '../../../shared/format';
 import { api, newId } from '../api';
-import { Balance, Money, PageHeader, ShortcutBar, useRowNav } from '../components/common';
+import { Balance, FormActions, Money, PageHeader, ShortcutBar, useRowNav } from '../components/common';
 import { DateField, MoneyField } from '../components/fields';
 import { SearchSelect } from '../components/SearchSelect';
 import { useKeys } from '../keys';
@@ -492,7 +492,7 @@ export function PartyScreen({ id }: { id: string }) {
         </span>
       </div>
       <PartySums st={st} />
-      <div className="card table-card">
+      <div className="card table-card record-table">
         <div className="table-wrap">
           {view === 'items' ? (
             <PartyItemsTable st={st} />
@@ -667,11 +667,7 @@ export function PartyForm({ id }: { id?: string }) {
   if (loading) return <div className="loading">Loading…</div>;
   return (
     <div className="screen form-screen">
-      <PageHeader title={id ? `Edit party` : 'New party'}>
-        <button type="button" className="btn btn-primary" onClick={save}>
-          Save <Kbd>Ctrl+S</Kbd>
-        </button>
-      </PageHeader>
+      <PageHeader title={id ? `Edit party` : 'New party'} />
       <div className="form-grid">
         <section className="card">
           <label className="field">
@@ -794,6 +790,11 @@ export function PartyForm({ id }: { id?: string }) {
           </table>
         </section>
       </div>
+      <FormActions>
+        <button type="button" className="btn btn-primary" onClick={save}>
+          Save <Kbd>Ctrl+S</Kbd>
+        </button>
+      </FormActions>
       <ShortcutBar items={[{ keys: 'Tab', label: 'next field' }, { keys: 'Ctrl+S', label: 'save' }, { keys: 'Esc', label: 'back' }]} />
     </div>
   );
