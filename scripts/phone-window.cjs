@@ -6,6 +6,8 @@ const { app, BrowserWindow } = require('electron');
 const { join } = require('node:path');
 
 app.setPath('userData', process.env.PHONE_USERDATA);
+// a phone draws its scroll bars over the page; Linux and Windows would take 15 px of the width
+app.commandLine.appendSwitch('hide-scrollbars');
 app.whenReady().then(() => {
   const win = new BrowserWindow({
     width: 390,
